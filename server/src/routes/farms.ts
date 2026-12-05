@@ -113,10 +113,27 @@ async function alerts(c: Ctx, farmId: string) {
         and not exists (select 1 from health_events h2 where h2.animal_id = h.animal_id and h2.date >= h.followup_date and h2.id <> h.id)
       order by h.followup_date`, [farmId]);
   for (const r of follow.rows) out.push({ type: 'health_followup', animal_id: r.animal_id, animal: r.animal, due_date: r.followup_date });
+  // Délai d'attente compté à partir de la fin du traitement (durée)
   const withdrawal = await c.db.query(
-    `select h.animal_id, coalesce(a.name, a.internal_id) animal, h.product, h.date + h.withdrawal_days as until from health_events h join animals a on a.id = h.animal_id
-      where h.farm_id = $1 and h.withdrawal_days > 0 and h.date + h.withdrawal_days >= current_date`, [farmId]);
+    `select h.animal_id, coalesce(a.name, a.internal_id) animal, h.product, h.date + coalesce(h.duration_days, 1) - 1 + h.withdrawal_days as until from health_events h join animals a on a.id = h.animal_id
+      where h.farm_id = $1 and h.withdrawal_days > 0 and h.date + coalesce(h.duration_days, 1) - 1 + h.withdrawal_days >= current_date`, [farmId]);
   for (const r of withdrawal.rows) out.push({ type: 'withdrawal_period', animal_id: r.animal_id, animal: r.animal, product: r.product, due_date: r.until });
+  // Rappel de traitement (vermifuge, vaccin…) : 7 jours avant, tant qu'aucun traitement n'a été enregistré depuis
+  const recall = await c.db.query(
+    `select h.animal_id, coalesce(a.name, a.internal_id) animal, coalesce(h.product, h.molecule, h.treatment) product, h.recall_date from health_events h join animals a on a.id = h.animal_id
+      where h.farm_id = $1 and h.recall_date is not null and h.recall_date <= current_date + 7 and a.status = 'active'
+        and not exists (select 1 from health_events h2 where h2.animal_id = h.animal_id and h2.type = 'treatment' and h2.date >= h.recall_date - 3 and h2.id <> h.id)
+      order by h.recall_date`, [farmId]);
+  for (const r of recall.rows) out.push({ type: 'treatment_recall', animal_id: r.animal_id, animal: r.animal, product: r.product ?? '', due_date: r.recall_date });
+  // Préconisations du vétérinaire : début et rappels à venir (7 jours)
+  const recs = await c.db.query(`select id, label, start_date, recall_days, animal_ids from vet_recommendations where farm_id = $1 and status = 'active'`, [farmId]);
+  const horizon = addDays(t, 7);
+  for (const r of recs.rows) {
+    const start = typeof r.start_date === 'string' ? r.start_date : new Date(r.start_date).toISOString().slice(0, 10);
+    const dates = [start, ...(r.recall_days ?? []).map((d: number) => addDays(start, d))];
+    const next = dates.find((d) => d >= addDays(t, -3) && d <= horizon);
+    if (next) out.push({ type: 'vet_recommendation', rec_id: r.id, animal: r.label, product: r.label, due_date: next, recall: next !== start });
+  }
   const lambing = await c.db.query(
     `select r.ewe_id animal_id, coalesce(a.name, a.internal_id) animal, (r.date + (coalesce(r.end_date, r.date) - r.date) / 2 + 150) as due from repro_events r join animals a on a.id = r.ewe_id
       where r.farm_id = $1 and r.type = 'mating' and r.date + (coalesce(r.end_date, r.date) - r.date) / 2 + 150 between current_date - 5 and current_date + 21

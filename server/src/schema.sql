@@ -812,6 +812,77 @@ begin
   end loop;
 end $$;
 
+
+-- ===================== Santé : photos, analyses choisies, préconisations du vétérinaire =====================
+alter table files drop constraint if exists files_kind_check;
+alter table files add constraint files_kind_check check (kind in ('copro_source','copro_signed','health_photo'));
+alter table files add column if not exists health_event_id uuid references health_events(id) on delete cascade;
+create index if not exists files_health_event on files(health_event_id) where health_event_id is not null;
+
+alter table health_events add column if not exists treatment_kind text;
+alter table health_events add column if not exists molecule text;
+alter table health_events add column if not exists duration_days integer;
+alter table health_events add column if not exists recall_date date;
+alter table health_events add column if not exists recommendation_id uuid;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'health_events_treatment_kind_check') then
+    alter table health_events add constraint health_events_treatment_kind_check check (treatment_kind is null or treatment_kind in
+      ('dewormer','anticoccidial','antibiotic','anti_inflammatory','vaccine','supplement','external_parasites','other'));
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'health_events_duration_check') then
+    alter table health_events add constraint health_events_duration_check check (duration_days is null or duration_days between 1 and 365);
+  end if;
+end $$;
+
+-- Analyses retenues par l'exploitation (codes du référentiel + analyses libres)
+create table if not exists health_prefs (
+  farm_id uuid primary key references farms(id) on delete cascade,
+  analyses text[] not null default '{}',
+  custom_analyses text[] not null default '{}',
+  updated_by uuid references users(id),
+  updated_at timestamptz not null default now()
+);
+
+-- Préconisations saisies par le vétérinaire en consultation (analyses, vermifuges, compléments)
+create table if not exists vet_recommendations (
+  id uuid primary key default gen_random_uuid(),
+  farm_id uuid not null references farms(id) on delete cascade,
+  kind text not null check (kind in ('analysis','dewormer','supplement')),
+  species text check (species in ('ovine','caprine')),
+  animal_ids uuid[] not null default '{}',
+  code text,
+  label text not null,
+  product text,
+  dose text,
+  start_date date not null,
+  duration_days integer check (duration_days between 1 and 365),
+  recall_days integer[] not null default '{}',
+  withdrawal_days integer check (withdrawal_days between 0 and 365),
+  note text,
+  status text not null default 'active' check (status in ('active','done','cancelled')),
+  vet_id uuid references users(id),
+  vet_name text,
+  vet_ordinal text,
+  done_at timestamptz,
+  done_by uuid references users(id),
+  created_at timestamptz not null default now()
+);
+create index if not exists vet_recommendations_farm on vet_recommendations(farm_id, status);
+
+do $$
+declare t text;
+begin
+  foreach t in array array['health_prefs','vet_recommendations']
+  loop
+    execute format('alter table %I enable row level security', t);
+    execute format('alter table %I force row level security', t);
+    execute format('drop policy if exists p_read on %I', t);
+    execute format('drop policy if exists p_write on %I', t);
+    execute format('create policy p_read on %I for select using (app_can_read(farm_id))', t);
+    execute format('create policy p_write on %I for all using (app_can_write(farm_id) or app_vet_can(farm_id)) with check (app_can_write(farm_id) or app_vet_can(farm_id))', t);
+  end loop;
+end $$;
+
 -- ===================== Référentiels =====================
 
 insert into territories (code, name_fr, name_en, timezone, language, active) values

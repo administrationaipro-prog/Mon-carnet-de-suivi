@@ -173,7 +173,7 @@ try {
   await expectText(farmer, 'n’établit aucun diagnostic');
   await selectByText(farmer.getByLabel('Choisir un animal'), 'B2 — Bélier 2');
   await farmer.getByLabel(/^Type/).selectOption('analysis');
-  await farmer.getByLabel('Analyse (ex. coproscopie)').fill('Coproscopie');
+  await farmer.getByLabel('Analyse (ex. coproscopie)').selectOption({ label: 'Coproscopie — strongles digestifs (OPG)' });
   await farmer.getByLabel(/^Résultat/).fill('850 OPG');
   await farmer.getByLabel('Score FAMACHA (1–5)').fill('3');
   await farmer.getByRole('button', { name: 'Ajouter' }).click();
@@ -458,6 +458,47 @@ try {
   const pub = await (await browser.newContext()).newPage();
   await pub.goto(`${BASE}/verifier/${copro.number}`);
   await expectText(pub, `Document authentique : rapport ${copro.number}`);
+  // Santé : observation avec photo (vue par le vétérinaire), préconisation du vétérinaire, vermifuge avec rappel, complément avec durée, analyses choisies
+  const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
+  await desk.goto(`${BASE}/health`);
+  await selectByText(desk.getByLabel('Choisir un animal'), 'B1 — ');
+  await desk.getByLabel(/^Symptômes/).fill('Boiterie antérieure gauche, plaie entre les onglons');
+  await desk.getByLabel('Photos').setInputFiles({ name: 'pied.png', mimeType: 'image/png', buffer: PNG1 });
+  await desk.locator('.photo-thumb img').first().waitFor();
+  await desk.getByRole('button', { name: 'Ajouter' }).click();
+  await desk.locator('td .photo-thumb img').first().waitFor();
+  await vetP.goto(`${BASE}/health`);
+  await vetP.locator('td .photo-thumb img').first().waitFor();
+  if (!(await vetP.locator('td .photo-thumb img').first().evaluate((i) => i.complete && i.naturalWidth > 0))) throw new Error('photo non visible par le vétérinaire');
+  await vetP.getByRole('button', { name: '＋ Préconiser' }).click();
+  await vetP.getByLabel('Choisir dans la liste').selectOption({ label: 'Closantel' });
+  await vetP.locator('.rec-form').getByLabel(/^Dose/).fill('Selon le poids, voie orale');
+  await vetP.locator('.rec-form').getByLabel(/Délai d’attente/).fill('28');
+  await vetP.locator('.rec-form').getByRole('button', { name: '21 j' }).click();
+  await vetP.locator('.rec-form label.pick', { hasText: 'Bélier 1' }).click();
+  await vetP.locator('.rec-form').getByLabel(/^Note/).fill('Haemonchus : traitement ciblé, rappel à 21 jours.');
+  await vetP.getByRole('button', { name: 'Enregistrer la préconisation' }).click();
+  await expectText(vetP, 'Dr Marie Laurent');
+  await shot(vetP, '10d-veto-preconisation');
+  await desk.goto(`${BASE}/health`);
+  await expectText(desk, 'Préconisations du vétérinaire');
+  await desk.getByRole('button', { name: 'Enregistrer ce qui a été fait' }).first().click();
+  await desk.getByLabel('Nom commercial').fill('Produit vétérinaire X');
+  await desk.getByRole('button', { name: 'Ajouter' }).click();
+  await expectText(desk, 'Préconisé par le vétérinaire');
+  await desk.getByText(/Rappel le/).first().waitFor();
+  await selectByText(desk.getByLabel('Choisir un animal'), 'B1 — ');
+  await desk.getByLabel(/^Type/).selectOption('treatment');
+  await desk.getByLabel(/^Catégorie/).selectOption('supplement');
+  await desk.getByLabel(/^Complément/).fill('Calcium / phosphore');
+  await desk.getByRole('button', { name: 'Ajouter' }).click();
+  await expectText(desk, 'pendant 14 j');
+  await desk.getByRole('button', { name: 'Choisir mes analyses' }).click();
+  await desk.locator('label.pick', { hasText: 'Fièvre Q' }).click();
+  await desk.getByRole('button', { name: /^Enregistrer \(/ }).click();
+  await desk.getByLabel(/^Type/).selectOption('analysis');
+  await desk.getByLabel('Analyse (ex. coproscopie)').locator('option', { hasText: 'Fièvre Q' }).waitFor({ state: 'attached', timeout: 8000 }).catch(() => { throw new Error('analyse choisie absente'); });
+  await shot(desk, '10e-sante-photos-traitements');
   // l'éleveur retire l'accès : le vétérinaire ne voit plus l'exploitation
   await desk.goto(`${BASE}/veterinaire`);
   desk.once('dialog', (dlg) => dlg.accept());
@@ -465,7 +506,7 @@ try {
   await expectText(desk, 'retiré');
   const after = await vetP.evaluate(async (fid) => (await fetch(`/api/farms/${fid}/copro`)).status, copro && (await db.query('select farm_id from vet_access order by created_at desc limit 1')).rows[0].farm_id);
   if (after !== 404) throw new Error('accès vétérinaire non retiré : ' + after);
-  log('Vétérinaire : compte vérifié, code de consultation, avis signé, tournée « 5 points », coproscopie importée (lecture auto), signée, PDF vérifiable, accès retiré');
+  log('Vétérinaire : compte vérifié, code de consultation, avis signé, tournée « 5 points », coproscopie importée (lecture auto), signée, PDF vérifiable, photo vue, préconisation de vermifuge enregistrée par l’éleveur, complément avec durée, analyses choisies, accès retiré');
 
   // ---------- Saillies entre élevages : publication, catalogue, simulation à deux, proposition acceptée ----------
   const F2 = { email: `eleveur2-${RUN}@example.org`, password: 'Brebis-Francois-2026' };

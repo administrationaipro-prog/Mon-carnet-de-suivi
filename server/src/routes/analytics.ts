@@ -114,8 +114,8 @@ const H: Record<string, Record<'fr' | 'en', string[]>> = {
     en: ['animal', 'lot', 'feed', 'quantity_kg', 'basis', 'kind', 'frequency', 'water', 'start', 'end', 'cost_eur', 'note'],
   },
   health: {
-    fr: ['animal', 'date', 'type', 'symptomes', 'statut_diagnostic', 'diagnostic', 'analyse', 'resultat', 'famacha', 'etat_corporel', 'traitement', 'produit', 'dose', 'delai_attente_j', 'suivi_le', 'note'],
-    en: ['animal', 'date', 'type', 'symptoms', 'diagnosis_status', 'diagnosis', 'analysis', 'result', 'famacha', 'body_condition', 'treatment', 'product', 'dose', 'withdrawal_days', 'followup_date', 'note'],
+    fr: ['animal', 'date', 'type', 'symptomes', 'statut_diagnostic', 'diagnostic', 'analyse', 'resultat', 'famacha', 'etat_corporel', 'traitement', 'produit', 'dose', 'delai_attente_j', 'suivi_le', 'note', 'categorie_traitement', 'molecule', 'duree_j', 'rappel_le'],
+    en: ['animal', 'date', 'type', 'symptoms', 'diagnosis_status', 'diagnosis', 'analysis', 'result', 'famacha', 'body_condition', 'treatment', 'product', 'dose', 'withdrawal_days', 'followup_date', 'note', 'treatment_kind', 'molecule', 'duration_days', 'recall_date'],
   },
   repro: {
     fr: ['brebis', 'type', 'date', 'belier', 'resultat', 'nes_vivants', 'nes_morts', 'sevres', 'note'],
@@ -148,7 +148,7 @@ analyticsRouter.get('/export/:kind.csv', h(async (c) => {
   } else if (kind === 'health') {
     rows = (await c.db.query(
       `select a.internal_id, h.date, h.type, h.symptoms, h.diagnosis_status, h.diagnosis, h.analysis_type, h.analysis_result, h.famacha, h.body_condition,
-              h.treatment, h.product, h.dose, h.withdrawal_days, h.followup_date, h.note
+              h.treatment, h.product, h.dose, h.withdrawal_days, h.followup_date, h.note, h.treatment_kind, h.molecule, h.duration_days, h.recall_date
          from health_events h join animals a on a.id = h.animal_id where h.farm_id = $1 order by h.date`, [f])).rows.map(Object.values);
   } else {
     rows = (await c.db.query(

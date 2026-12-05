@@ -44,7 +44,7 @@ export function AlertList({ alerts, limit = 30 }: { alerts: any[]; limit?: numbe
         const chip = n < 0 ? <span className="chip err">{t('late_days', { n: -n })}</span> : n === 0 ? <span className="chip warn">{t('today_lbl')}</span> : <span className={`chip ${a.type === 'weighing_due' ? 'ok' : a.type === 'health_followup' ? 'info' : 'warn'}`}>{t('in_days', { n })}</span>;
         return (
           <li key={i} className={a.type.startsWith('stock') ? 'stock_alert' : a.type}>
-            <Link to={a.type.startsWith('stock') ? '/stock' : `/herd/${a.animal_id}`} className="t-main">
+            <Link to={a.type.startsWith('stock') ? '/stock' : a.type === 'vet_recommendation' ? '/health' : `/herd/${a.animal_id}`} className="t-main">
               <div className="t-title">{t(`alert_t.${a.type}`, { day: a.day, product: a.product ?? '' })}{a.type.startsWith('stock') ? ` : ${a.animal}` : ''}</div>
               <div className="t-sub">{a.type.startsWith('stock') ? `${t('stock_left', { qty: num(a.qty, 1), unit: a.unit })} · ${t('stock_rupture', { date: d(a.due_date) })}` : `${a.animal} · ${d(a.due_date)}`}</div>
             </Link>
@@ -128,6 +128,7 @@ function useTasks(alerts: any[]): Task[] {
     out.push({ key: `s${a.item_id}`, to: '/stock', icon: 'box', color: 'gold', title: `${t(`alert_t.${a.type}`)} : ${a.animal}`, sub: `${t('stock_left', { qty: num(a.qty, 1), unit: a.unit })} · ${t('stock_rupture', { date: d(a.due_date) })}`, chip: chipFor(a.due_date) });
   }
   for (const a of alerts.filter((x) => !x.type.startsWith('stock') && !x.type.startsWith('weighing'))) {
+    if (a.type === 'vet_recommendation') { out.push({ key: `vr${a.rec_id}${a.due_date}`, to: '/health', icon: 'health', color: 'blue', title: t('alert_t.vet_recommendation'), sub: `${a.animal} · ${d(a.due_date)}`, chip: chipFor(a.due_date) }); continue; }
     const repro = a.type.startsWith('repro_') || a.type === 'lambing_expected';
     const icon: IconName = repro ? 'repro' : 'health';
     out.push({ key: `${a.type}${a.animal_id}${a.due_date}`, to: a.type.startsWith('repro_') ? '/repro/protocole' : `/herd/${a.animal_id}`, icon, color: repro ? 'gold' : 'blue', title: t(`alert_t.${a.type}`, { product: a.product ?? '' }), sub: `${a.animal} · ${d(a.due_date)}`, chip: chipFor(a.due_date) });
