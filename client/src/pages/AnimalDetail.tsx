@@ -64,6 +64,10 @@ export function AnimalDetail() {
         <div className="stat mango" title={t('next_weighing')}><div className="stat-label">{t('next_short')}</div><div className="stat-value">{g.schedule.next ? `J${g.schedule.next.day}` : '—'}</div>{g.schedule.next && <div className="stat-sub">{d(g.schedule.next.date)}</div>}</div>
         <div className="stat hide-mobile"><div className="stat-label">{t('weighings_n')}</div><div className="stat-value">{g.count}</div></div>
       </div>
+      {(x.withdrawal?.meat || x.withdrawal?.milk) && <div className="withdraw-badges">
+        {x.withdrawal.meat && <div className="withdraw">⛔ {t('dw_badge_meat', { date: d(x.withdrawal.meat.until), product: x.withdrawal.meat.product })}</div>}
+        {x.withdrawal.milk && <div className="withdraw milk">🥛 {x.withdrawal.milk.excluded ? t('dw_badge_milk_excl', { product: x.withdrawal.milk.product, date: d(x.withdrawal.milk.until) }) : t('dw_badge_milk', { date: d(x.withdrawal.milk.until), product: x.withdrawal.milk.product })}</div>}
+      </div>}
       {canWrite && <div className="row wrap">
         <button className="btn primary" onClick={() => setWeighOpen(true)}><Icon name="scale" />{t('nav_weigh')}</button>
         <Link className="btn" to={`/herd/${x.id}/edit`}><Icon name="edit" size={18} />{t('edit')}</Link>
@@ -187,9 +191,16 @@ export function AnimalDetail() {
       )}
       </>}
       {tab === 'health' && <div className="grid2">
-        <Card title={t('health_title')} actions={canWrite && <Link className="btn small" to={`/health?animal=${x.id}`}>＋</Link>}>
+        <Card title={t('health_title')} actions={canWrite && <span className="row"><Link className="btn small" to={`/health/vermifuge?animals=${x.id}`}>＋ {t('dw_new')}</Link><Link className="btn small" to={`/health?animal=${x.id}`}>＋</Link></span>}>
           {x.health.length === 0 ? <p className="muted">—</p> : <ul className="list small">{x.health.map((h: any) => (
-            <li key={h.id}>{d(h.date)} · <strong>{t(`htype.${h.type}`)}</strong>{h.symptoms ? ` · ${h.symptoms}` : ''}{h.diagnosis ? ` · ${t(`dstatus.${h.diagnosis_status}`)} : ${h.diagnosis}` : ''}{h.treatment || h.product ? ` · ${h.treatment ?? ''} ${h.product ?? ''}` : ''}{h.analysis_result ? ` · ${h.analysis_type ?? ''} ${h.analysis_result}` : ''}</li>
+            <li key={h.id} className={h.decided_by ? `ev ${h.decided_by}` : undefined}>
+              {h.decided_by && <div className={`dtag ${h.decided_by}`}>{t(`dw_tag.${h.decided_by}`)}</div>}
+              {d(h.date)} · <strong>{h.treatment_kind ? t(`tkind.${h.treatment_kind}`) : t(`htype.${h.type}`)}</strong>{h.symptoms ? ` · ${h.symptoms}` : ''}{h.diagnosis ? ` · ${t(`dstatus.${h.diagnosis_status}`)} : ${h.diagnosis}` : ''}
+              {h.decided_by ? <> · {h.product}{h.molecule && h.molecule !== h.product ? ` (${h.molecule})` : ''} · <b>{h.dose}</b>{h.route ? ` · ${h.route}` : ''}{h.weight_kg ? ` · ${t('dw_weight')} ${String(h.weight_kg).replace('.', ',')} kg` : ''}</>
+                : (h.treatment || h.product ? ` · ${h.treatment ?? ''} ${h.product ?? ''}` : '')}{h.analysis_result ? ` · ${h.analysis_type ?? ''} ${h.analysis_result}` : ''}
+              {h.decided_by && <div className="muted">{h.prescription_ref ? `${t('dw_ref')} ${h.prescription_ref} · ` : ''}{h.delivery ? t(`dw_deliv.${h.delivery}`) : ''}{h.recall_date ? ` · ${t('hp_recall_on', { date: d(h.recall_date) })}` : ''}</div>}
+              {h.declaration && <div className="muted">{t('dw_decl_line', { name: h.declaration.name, date: dt(h.declaration.at), hash: String(h.declaration.hash).slice(0, 10) })}</div>}
+            </li>
           ))}</ul>}
         </Card>
         <Card title={t('feeding_title')}>

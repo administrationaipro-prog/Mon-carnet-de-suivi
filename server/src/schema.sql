@@ -883,6 +883,33 @@ begin
   end loop;
 end $$;
 
+
+-- ===================== Traitements : qui décide, dose selon le poids, déclaration de responsabilité =====================
+alter table health_events add column if not exists decided_by text;
+alter table health_events add column if not exists delivery text;
+alter table health_events add column if not exists prescription_ref text;
+alter table health_events add column if not exists weight_kg numeric(6,2);
+alter table health_events add column if not exists dose_ml numeric(8,2);
+alter table health_events add column if not exists route text;
+alter table health_events add column if not exists withdrawal_milk_days integer;
+alter table health_events add column if not exists milk_excluded boolean not null default false;
+alter table health_events add column if not exists batch_id uuid;
+alter table health_events add column if not exists declaration jsonb;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'health_events_decided_by_check') then
+    alter table health_events add constraint health_events_decided_by_check check (decided_by is null or decided_by in ('vet','farmer'));
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'health_events_delivery_check') then
+    alter table health_events add constraint health_events_delivery_check check (delivery is null or delivery in ('prescription','care_protocol','none'));
+  end if;
+  -- automédication : la déclaration de responsabilité est obligatoire
+  if not exists (select 1 from pg_constraint where conname = 'health_events_selfmed_check') then
+    alter table health_events add constraint health_events_selfmed_check check (decided_by is distinct from 'farmer' or (declaration is not null and delivery is not null));
+  end if;
+end $$;
+alter table vet_recommendations add column if not exists kg_per_ml numeric(8,3);
+alter table vet_recommendations add column if not exists route text;
+
 -- ===================== Référentiels =====================
 
 insert into territories (code, name_fr, name_en, timezone, language, active) values

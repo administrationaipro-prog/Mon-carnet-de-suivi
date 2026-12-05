@@ -475,6 +475,7 @@ try {
   await vetP.getByLabel('Choisir dans la liste').selectOption({ label: 'Closantel (Seponver)' });
   await vetP.locator('.rec-form').getByLabel(/^Dose/).fill('Selon le poids, voie orale');
   await vetP.locator('.rec-form').getByLabel(/Délai d’attente/).fill('28');
+  await vetP.locator('.rec-form').getByLabel('1 mL pour … kg').fill('5');
   await vetP.locator('.rec-form').getByRole('button', { name: '21 j' }).click();
   await vetP.locator('.rec-form label.pick', { hasText: 'Bélier 1' }).click();
   await vetP.locator('.rec-form').getByLabel(/^Note/).fill('Haemonchus : traitement ciblé, rappel à 21 jours.');
@@ -483,11 +484,36 @@ try {
   await shot(vetP, '10d-veto-preconisation');
   await desk.goto(`${BASE}/health`);
   await expectText(desk, 'Préconisations du vétérinaire');
-  await desk.getByRole('button', { name: 'Enregistrer ce qui a été fait' }).first().click();
-  await desk.getByLabel('Nom commercial').fill('Produit vétérinaire X');
-  await desk.getByRole('button', { name: 'Ajouter' }).click();
-  await expectText(desk, 'Préconisé par le vétérinaire');
-  await desk.getByText(/Rappel le/).first().waitFor();
+  // vermifuge préconisé : l'assistant calcule la dose selon le poids (posologie du vétérinaire), sans case à cocher
+  await desk.getByRole('link', { name: 'Enregistrer ce qui a été fait' }).first().click();
+  await expectText(desk, 'Préconisation : Closantel');
+  await desk.getByLabel('Poids de Bélier 1').fill('42');
+  await expectText(desk, '8,4 mL');
+  await shot(desk, '10e1-vermifuge-veto');
+  await desk.getByRole('button', { name: /Valider le traitement/ }).click();
+  await expectText(desk, 'Traitement enregistré pour 1 animal');
+  // automédication : extrait de notice, déclaration de responsabilité obligatoire
+  await desk.goto(`${BASE}/health/vermifuge?animals=${b1.id}`);
+  await desk.getByLabel(/^Nom commercial/).fill('Cydectine 0,1 % solution orale pour ovins');
+  await expectText(desk, 'Extrait de la notice — pas un conseil');
+  await desk.getByLabel('Poids de Bélier 1').fill('42');
+  await expectText(desk, '8,4 mL');
+  await desk.getByRole('radio', { name: 'Sur ordonnance' }).check();
+  await desk.getByLabel('N° d’ordonnance').fill('ORD-2026-118');
+  if (await desk.getByRole('button', { name: /Valider le traitement/ }).isEnabled()) throw new Error('validation possible sans la déclaration');
+  await shot(desk, '10e2-automedication');
+  await desk.locator('label.declaration input').check();
+  await desk.getByRole('button', { name: /Valider le traitement/ }).click();
+  await expectText(desk, 'Preuve de la déclaration');
+  await desk.goto(`${BASE}/herd/${b1.id}`);
+  await expectText(desk, 'Ne pas abattre avant le');
+  await desk.getByRole('tab', { name: 'Santé' }).click();
+  await expectText(desk, 'Automédication — sous la responsabilité de l’éleveur');
+  await expectText(desk, 'Prescrit par le vétérinaire');
+  await shot(desk, '10e3-fiche-delai-attente');
+  const regRes = await desk.request.get(`${BASE}/api/farms/${farmId}/health/register.pdf`);
+  if ((await regRes.body()).subarray(0, 5).toString() !== '%PDF-') throw new Error('registre des traitements indisponible');
+  await desk.goto(`${BASE}/health`);
   // nom commercial connu des éleveurs → molécule remplie automatiquement
   await desk.getByLabel(/^Type/).selectOption('treatment');
   await desk.getByLabel(/^Catégorie/).selectOption('dewormer');
@@ -512,7 +538,7 @@ try {
   await expectText(desk, 'retiré');
   const after = await vetP.evaluate(async (fid) => (await fetch(`/api/farms/${fid}/copro`)).status, copro && (await db.query('select farm_id from vet_access order by created_at desc limit 1')).rows[0].farm_id);
   if (after !== 404) throw new Error('accès vétérinaire non retiré : ' + after);
-  log('Vétérinaire : compte vérifié, code de consultation, avis signé, tournée « 5 points », coproscopie importée (lecture auto), signée, PDF vérifiable, photo vue, préconisation de vermifuge enregistrée par l’éleveur, complément avec durée, analyses choisies, accès retiré');
+  log('Vétérinaire : compte vérifié, code de consultation, avis signé, tournée « 5 points », coproscopie importée (lecture auto), signée, PDF vérifiable, photo vue, vermifuge préconisé (dose selon le poids), automédication avec déclaration, délai d’attente sur la fiche, registre PDF, complément avec durée, analyses choisies, accès retiré');
 
   // ---------- Saillies entre élevages : publication, catalogue, simulation à deux, proposition acceptée ----------
   const F2 = { email: `eleveur2-${RUN}@example.org`, password: 'Brebis-Francois-2026' };

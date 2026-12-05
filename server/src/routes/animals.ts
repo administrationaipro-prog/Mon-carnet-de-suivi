@@ -194,7 +194,7 @@ animalsRouter.get('/animals/:id', h(async (c) => {
       birth.rows[0]?.birth_weight_kg && a.birth_date ? [...ws.rows, { date: a.birth_date, weight_kg: birth.rows[0].birth_weight_kg }] : ws.rows,
       protocol, tol, today()) },
     completeness: round(filled / (expected.length + 2), 2),
-    health: health.rows, feeding: feeding.rows, repro: repro.rows,
+    health: health.rows, feeding: feeding.rows, repro: repro.rows, withdrawal: withdrawalOf(health.rows, today()),
   };
 }));
 
@@ -447,3 +447,18 @@ animalsRouter.delete('/repro/:id', h(async (c) => {
   await recordHistory(c.db, { farmId: fid(c), table: 'repro_events', recordId: cur.rows[0].id, actor: c.user.id, action: 'delete', before: cur.rows[0] });
   await c.db.query('delete from repro_events where id = $1', [cur.rows[0].id]);
 }));
+
+/** Délais d'attente en cours (viande, lait), comptés depuis la fin du traitement. */
+function withdrawalOf(rows: any[], t: string) {
+  const iso = (d: unknown) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
+  const add = (d: string, n: number) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  let meat: { until: string; product: string } | null = null, milk: { until: string; product: string; excluded: boolean } | null = null;
+  for (const h of rows) {
+    if (h.type !== 'treatment') continue;
+    const end = add(iso(h.date), (h.duration_days ?? 1) - 1), product = h.product ?? h.molecule ?? h.treatment ?? '';
+    if (h.withdrawal_days != null) { const u = add(end, h.withdrawal_days); if (u >= t && (!meat || u > meat.until)) meat = { until: u, product }; }
+    if (h.milk_excluded) { const u = add(end, h.withdrawal_days ?? 0); if (u >= t && (!milk || u > milk.until)) milk = { until: u, product, excluded: true }; }
+    else if (h.withdrawal_milk_days != null) { const u = add(end, h.withdrawal_milk_days); if (u >= t && (!milk || u > milk.until)) milk = { until: u, product, excluded: false }; }
+  }
+  return { meat, milk };
+}
