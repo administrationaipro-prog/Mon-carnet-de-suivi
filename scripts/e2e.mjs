@@ -525,6 +525,15 @@ try {
   await expectText(desk, 'Luttes et gestations en cours');
   await desk.locator('.gest-bar').first().waitFor();
   await shot(desk, '12a-lutte-gestation');
+  // protocole alimentation + vermifuges, daté sur la lutte
+  await desk.getByRole('button', { name: 'Voir le protocole' }).first().click();
+  await expectText(desk, 'Début de gestation (1er tiers)');
+  await expectText(desk, 'albendazole est contre-indiqué');
+  await shot(desk, '12b-protocole-lutte');
+  await desk.getByRole('link', { name: 'Protocole alimentation et vermifuges' }).first().click();
+  await expectText(desk, 'Lactation (8 premières semaines)');
+  await expectText(desk, 'ce n’est pas une prescription');
+  await shot(desk, '12c-protocole-guide');
   await desk.goto(`${BASE}/account`);
   await desk.getByRole('button', { name: 'Sombre', exact: true }).click();
   if ((await desk.evaluate(() => document.documentElement.dataset.theme)) !== 'dark') throw new Error('thème sombre non appliqué');

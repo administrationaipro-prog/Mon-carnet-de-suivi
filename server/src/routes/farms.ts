@@ -123,6 +123,20 @@ async function alerts(c: Ctx, farmId: string) {
         and not exists (select 1 from repro_events m where m.ewe_id = r.ewe_id and m.type = 'mating' and m.date > r.date)
         and not exists (select 1 from repro_events x where x.ewe_id = r.ewe_id and x.type in ('lambing','abortion') and x.date > r.date)`, [farmId]);
   for (const r of lambing.rows) out.push({ type: 'lambing_expected', animal_id: r.animal_id, animal: r.animal, due_date: r.due });
+  // Protocole de reproduction : entrée dans les 6 dernières semaines (ration) et examen parasitaire avant mise bas
+  const gest = await c.db.query(
+    `select r.ewe_id animal_id, coalesce(a.name, a.internal_id) animal, (r.date + (coalesce(r.end_date, r.date) - r.date) / 2 + 150) as due from repro_events r join animals a on a.id = r.ewe_id
+      where r.farm_id = $1 and r.type = 'mating' and a.status = 'active'
+        and r.date + (coalesce(r.end_date, r.date) - r.date) / 2 + 150 between current_date + 14 and current_date + 49
+        and not exists (select 1 from repro_events x where x.ewe_id = r.ewe_id and x.type in ('lambing','abortion','mating') and x.date > r.date)`, [farmId]);
+  for (const r of gest.rows) {
+    const due = new Date(r.due + 'T12:00:00Z');
+    const lateStart = new Date(due.getTime() - 42 * 86400000).toISOString().slice(0, 10);
+    const parasite = new Date(due.getTime() - 21 * 86400000).toISOString().slice(0, 10);
+    const t = new Date().toISOString().slice(0, 10);
+    if (t >= lateStart && t <= new Date(due.getTime() - 35 * 86400000).toISOString().slice(0, 10)) out.push({ type: 'repro_late_feeding', animal_id: r.animal_id, animal: r.animal, due_date: lateStart });
+    if (t >= new Date(due.getTime() - 28 * 86400000).toISOString().slice(0, 10) && t <= new Date(due.getTime() - 14 * 86400000).toISOString().slice(0, 10)) out.push({ type: 'repro_parasite_check', animal_id: r.animal_id, animal: r.animal, due_date: parasite });
+  }
   // Stocks à commander
   const items = await c.db.query('select * from stock_items where farm_id = $1 and active', [farmId]);
   for (const it of items.rows) {

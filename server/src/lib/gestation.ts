@@ -28,3 +28,27 @@ export function gestation(start: string, end: string | null, today: string) {
   else status = 'pregnant';
   return { start, end: end ?? null, mid, expected, earliest, latest, day, progress: Math.round((day / GESTATION_DAYS) * 100), days_left: Math.max(0, diff(today, expected)), status };
 }
+
+/**
+ * Protocole d'accompagnement de la reproduction (repères techniques, jamais une prescription) :
+ * préparation à la lutte → lutte → début de gestation (1er tiers ≈ 50 j) → milieu → 6 dernières semaines → lactation.
+ */
+export type PhaseKey = 'prep' | 'mating' | 'early' | 'mid' | 'late' | 'lactation';
+export function phases(start: string, end: string | null) {
+  const stop = end && end > start ? end : start;
+  const mid = add(start, Math.floor(diff(start, stop) / 2));
+  const expected = add(mid, GESTATION_DAYS);
+  const all: { key: PhaseKey; from: string; to: string }[] = [
+    { key: 'prep', from: add(start, -30), to: add(start, -1) },
+    { key: 'mating', from: start, to: stop },
+    { key: 'early', from: add(stop, 1), to: add(mid, 50) },
+    { key: 'mid', from: add(mid, 51), to: add(expected, -43) },
+    { key: 'late', from: add(expected, -42), to: expected },
+    { key: 'lactation', from: add(expected, 1), to: add(expected, 56) },
+  ];
+  const list = all.filter((p) => p.from <= p.to);
+  return { list, parasite_check: { from: add(expected, -28), to: add(expected, -14) }, postpartum_check: { from: add(expected, 28), to: add(expected, 42) } };
+}
+export function currentPhase(list: { key: PhaseKey; from: string; to: string }[], today: string): PhaseKey | null {
+  return list.find((p) => today >= p.from && today <= p.to)?.key ?? (today < list[0].from ? null : 'lactation');
+}

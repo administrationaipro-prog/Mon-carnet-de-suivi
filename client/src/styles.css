@@ -519,3 +519,9 @@ button.task.br-share { width: 100%; cursor: pointer; border-color: color-mix(in 
 .auth-logo { display: inline-block; background: #FBF0E2; border-radius: 26px; padding: 14px 18px 10px; box-shadow: 0 18px 40px -12px rgba(0, 0, 0, .5); }
 .auth-logo svg { display: block; max-width: 100%; height: auto; }
 @media (max-width: 899px) { .auth-logo svg { width: 190px; } }
+
+/* Protocole de reproduction */
+.rp-box { border-left: 3px solid var(--accent, var(--primary)); padding-left: .7rem; }
+.rp-steps { margin: 0; padding-left: 1.2rem; display: grid; gap: .2rem; font-size: .9rem; }
+.rp-steps li.done { opacity: .55; }
+.rp-steps li.on b { color: var(--primary); }
