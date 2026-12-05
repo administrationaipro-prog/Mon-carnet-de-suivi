@@ -3,6 +3,7 @@ import { gestation, phases, currentPhase } from '../lib/gestation.js';
 import { z } from 'zod';
 import { h, parse, farmAccess, zDate, zOptText, today, type Ctx } from '../http.js';
 import { HttpError, bad, notFound, conflict } from '../lib/errors.js';
+import { TREATMENT_KINDS } from '../lib/healthCatalog.js';
 import { audit, recordHistory } from '../lib/audit.js';
 import { getSetting } from '../db.js';
 import { checkWeighing, gmqSeries, weightAtAge, weighingStatus, round } from '../lib/indicators.js';
@@ -342,13 +343,18 @@ const zHealth = z.object({
   analysis_type: zOptText(100), analysis_result: zOptText(300), famacha: z.number().int().min(1).max(5).nullable().optional(),
   body_condition: z.number().min(1).max(5).nullable().optional(), treatment: zOptText(300), product: zOptText(150), dose: zOptText(100),
   withdrawal_days: z.number().int().min(0).max(365).nullable().optional(), followup_date: zDate.nullable().optional(), note: zOptText(),
+  treatment_kind: z.enum(TREATMENT_KINDS).nullable().optional(), molecule: zOptText(100), duration_days: z.number().int().min(1).max(365).nullable().optional(),
+  recall_date: zDate.nullable().optional(), recommendation_id: z.string().uuid().nullable().optional(),
 }).refine((v) => v.diagnosis_status === 'none' || !!v.diagnosis, { message: 'diagnosis_required', path: ['diagnosis'] })
-  .refine((v) => !v.followup_date || v.followup_date >= v.date, { message: 'followup_before_date', path: ['followup_date'] });
+  .refine((v) => !v.followup_date || v.followup_date >= v.date, { message: 'followup_before_date', path: ['followup_date'] })
+  .refine((v) => !v.recall_date || v.recall_date > v.date, { message: 'recall_before_date', path: ['recall_date'] });
 
 animalsRouter.get('/health', h(async (c) => {
   await farmAccess(c, fid(c), 'read');
   const { rows } = await c.db.query(
-    `select h.*, a.internal_id, a.name as animal_name, u.first_name || ' ' || u.last_name as author_name from health_events h join animals a on a.id = h.animal_id
+    `select h.*, a.internal_id, a.name as animal_name, u.first_name || ' ' || u.last_name as author_name,
+            coalesce((select json_agg(json_build_object('id', f.id, 'name', f.name) order by f.created_at) from files f where f.health_event_id = h.id), '[]') as photos
+       from health_events h join animals a on a.id = h.animal_id
        left join users u on u.id = h.author_id where h.farm_id = $1 order by h.date desc, h.created_at desc limit 500`, [fid(c)]);
   return rows;
 }));
@@ -360,9 +366,11 @@ animalsRouter.post('/health', h(async (c) => {
   if (b.date > today()) throw bad('date_in_future');
   const { rows } = await c.db.query(
     `insert into health_events (farm_id, animal_id, date, type, symptoms, diagnosis_status, diagnosis, analysis_type, analysis_result, famacha, body_condition,
-       treatment, product, dose, withdrawal_days, followup_date, note, author_id) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) returning *`,
+       treatment, product, dose, withdrawal_days, followup_date, note, author_id, treatment_kind, molecule, duration_days, recall_date, recommendation_id)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) returning *`,
     [fid(c), a.id, b.date, b.type, b.symptoms, b.diagnosis_status, b.diagnosis, b.analysis_type, b.analysis_result, b.famacha ?? null, b.body_condition ?? null,
-     b.treatment, b.product, b.dose, b.withdrawal_days ?? null, b.followup_date ?? null, b.note, c.user.id]);
+     b.treatment, b.product, b.dose, b.withdrawal_days ?? null, b.followup_date ?? null, b.note, c.user.id,
+     b.treatment_kind ?? null, b.molecule, b.duration_days ?? null, b.recall_date ?? null, b.recommendation_id ?? null]);
   await audit(c.db, { actor: c.user.id, action: 'health.created', resource: 'health_event', resourceId: rows[0].id, farmId: fid(c), ip: c.ip });
   return rows[0];
 }));

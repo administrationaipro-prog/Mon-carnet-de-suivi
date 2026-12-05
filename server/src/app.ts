@@ -12,6 +12,7 @@ import { authRouter } from './routes/auth.js';
 import { registrationRouter } from './routes/registration.js';
 import { farmsRouter, invitationsRouter } from './routes/farms.js';
 import { animalsRouter } from './routes/animals.js';
+import { healthPlusRouter } from './routes/healthPlus.js';
 import { analyticsRouter, collectiveRouter } from './routes/analytics.js';
 import { matingRouter } from './routes/mating.js';
 import { stockRouter } from './routes/stock.js';
@@ -26,7 +27,7 @@ export function createApp() {
   app.disable('x-powered-by');
   app.use(helmet({
     contentSecurityPolicy: {
-      directives: { defaultSrc: ["'self'"], imgSrc: ["'self'", 'data:'], styleSrc: ["'self'", "'unsafe-inline'"], scriptSrc: ["'self'"], connectSrc: ["'self'"], workerSrc: ["'self'"], manifestSrc: ["'self'"],
+      directives: { defaultSrc: ["'self'"], imgSrc: ["'self'", 'data:', 'blob:'], styleSrc: ["'self'", "'unsafe-inline'"], scriptSrc: ["'self'"], connectSrc: ["'self'"], workerSrc: ["'self'"], manifestSrc: ["'self'"],
         upgradeInsecureRequests: config.cookieSecure ? [] : null },
     },
     crossOriginEmbedderPolicy: false,
@@ -34,7 +35,8 @@ export function createApp() {
   }));
   // Gros corps JSON (fichier encodé) réservé à l'import du compte rendu de laboratoire
   const bigJson = express.json({ limit: '30mb' }), smallJson = express.json({ limit: '1mb' });
-  app.use((req, res, next) => (/\/copro\/[0-9a-f-]{36}\/import$/.test(req.path) ? bigJson : smallJson)(req, res, next));
+  const photoJson = express.json({ limit: '5mb' });
+  app.use((req, res, next) => (/\/copro\/[0-9a-f-]{36}\/import$/.test(req.path) ? bigJson : /\/health\/[0-9a-f-]{36}\/photos$/.test(req.path) ? photoJson : smallJson)(req, res, next));
   app.use(cookieParser());
 
   const api = express.Router();
@@ -50,6 +52,7 @@ export function createApp() {
   api.use('/registration', registrationRouter);
   api.use('/invitations', invitationsRouter);
   api.use('/farms/:farmId', vetScopeGuard);
+  api.use('/farms/:farmId', healthPlusRouter);
   api.use('/farms/:farmId', animalsRouter);
   api.use('/farms/:farmId', parasiteRouter);
   api.use('/farms/:farmId', farmVetRouter);
