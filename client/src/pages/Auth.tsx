@@ -5,7 +5,8 @@ import { useApp } from '../state';
 import { ErrorMsg, Field, Notice, useSubmit } from '../components/ui';
 import { LangSwitch } from '../components/Layout';
 import { InstallButton } from '../components/Install';
-import { Icon, Sheep } from '../components/Icon';
+import { Icon } from '../components/Icon';
+import { BrandIcon, BrandLogo } from '../components/Brand';
 
 export function AuthShell({ title, children }: { title: string; children: React.ReactNode }) {
   const { t } = useApp();
@@ -13,7 +14,7 @@ export function AuthShell({ title, children }: { title: string; children: React.
     <div className="auth-wrap">
       <div className="auth-layout">
         <div className="auth-pitch">
-          <div className="logo"><Sheep size={54} wool="var(--primary)" /></div>
+          <div className="auth-logo"><BrandLogo width={260} /></div>
           <h2>{t('pitch_title_1')}<br />{t('pitch_title_2')}</h2>
           <p>{t('pitch_text')}</p>
           <div className="chips">
@@ -23,7 +24,7 @@ export function AuthShell({ title, children }: { title: string; children: React.
           </div>
         </div>
         <div className="auth-card">
-          <div className="auth-brand"><img src="/icon.svg" alt="" width={44} height={44} style={{ borderRadius: 14 }} /><div><strong>{t('app_name')}</strong><div className="muted small">{t('app_tagline')}</div></div><LangSwitch /></div>
+          <div className="auth-brand"><BrandIcon size={46} /><div><strong>{t('app_name')}</strong><div className="muted small">{t('app_tagline')}</div></div><LangSwitch /></div>
           <h1>{title}</h1>
           {children}
         </div>

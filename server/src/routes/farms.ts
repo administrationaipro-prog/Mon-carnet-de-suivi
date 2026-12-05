@@ -118,8 +118,9 @@ async function alerts(c: Ctx, farmId: string) {
       where h.farm_id = $1 and h.withdrawal_days > 0 and h.date + h.withdrawal_days >= current_date`, [farmId]);
   for (const r of withdrawal.rows) out.push({ type: 'withdrawal_period', animal_id: r.animal_id, animal: r.animal, product: r.product, due_date: r.until });
   const lambing = await c.db.query(
-    `select r.ewe_id animal_id, coalesce(a.name, a.internal_id) animal, (r.date + 150) as due from repro_events r join animals a on a.id = r.ewe_id
-      where r.farm_id = $1 and r.type = 'mating' and r.date + 150 between current_date - 5 and current_date + 21
+    `select r.ewe_id animal_id, coalesce(a.name, a.internal_id) animal, (r.date + (coalesce(r.end_date, r.date) - r.date) / 2 + 150) as due from repro_events r join animals a on a.id = r.ewe_id
+      where r.farm_id = $1 and r.type = 'mating' and r.date + (coalesce(r.end_date, r.date) - r.date) / 2 + 150 between current_date - 5 and current_date + 21
+        and not exists (select 1 from repro_events m where m.ewe_id = r.ewe_id and m.type = 'mating' and m.date > r.date)
         and not exists (select 1 from repro_events x where x.ewe_id = r.ewe_id and x.type in ('lambing','abortion') and x.date > r.date)`, [farmId]);
   for (const r of lambing.rows) out.push({ type: 'lambing_expected', animal_id: r.animal_id, animal: r.animal, due_date: r.due });
   // Stocks à commander

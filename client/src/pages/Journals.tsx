@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { del, post, put, todayIso } from '../api';
 import { useApp } from '../state';
+import { Gestations, estimateLambing } from '../components/Gestations';
 import { Card, ErrorMsg, Field, Notice, numOrNull, strOrNull, useLoad, useSubmit, downloadUrl, Badge } from '../components/ui';
 
 function AnimalSelect({ value, onChange, sex, required, label }: { value: string; onChange: (v: string) => void; sex?: 'M' | 'F'; required?: boolean; label: string }) {
@@ -156,13 +157,22 @@ export function Repro() {
   const { t, farm, d } = useApp();
   const [params] = useSearchParams();
   const list = useLoad<any[]>(farm ? `/farms/${farm.id}/repro` : null);
-  const init = { ewe_id: params.get('ewe') ?? '', type: 'mating', date: todayIso(), ram_id: '', result: '', born_alive: '', born_dead: '', weaned: '', note: '' };
+  const animals = useLoad<any[]>(farm ? `/farms/${farm.id}/animals` : null);
+  const [ewes, setEwes] = useState<Set<string>>(new Set(params.get('ewe') ? [params.get('ewe')!] : []));
+  const init = { ewe_id: params.get('ewe') ?? '', type: 'mating', date: todayIso(), end_date: '', ram_id: '', result: '', born_alive: '', born_dead: '', weaned: '', note: '' };
   const [f, setF] = useState(init);
+  const [gKey, setGKey] = useState(0);
   const s = useSubmit(async () => {
-    await post(`/farms/${farm!.id}/repro`, { ewe_id: f.ewe_id, type: f.type, date: f.date, ram_id: f.type === 'mating' ? strOrNull(f.ram_id) : null, result: strOrNull(f.result),
-      born_alive: f.type === 'lambing' ? numOrNull(f.born_alive) : null, born_dead: f.type === 'lambing' ? numOrNull(f.born_dead) : null, weaned: f.type === 'weaning' ? numOrNull(f.weaned) : null, note: strOrNull(f.note) });
-    setF({ ...init, ewe_id: '' }); list.reload();
+    const targets = f.type === 'mating' ? [...ewes] : [f.ewe_id];
+    for (const ewe of targets) {
+      await post(`/farms/${farm!.id}/repro`, { ewe_id: ewe, type: f.type, date: f.date, end_date: f.type === 'mating' ? strOrNull(f.end_date) : null, ram_id: f.type === 'mating' ? strOrNull(f.ram_id) : null, result: strOrNull(f.result),
+        born_alive: f.type === 'lambing' ? numOrNull(f.born_alive) : null, born_dead: f.type === 'lambing' ? numOrNull(f.born_dead) : null, weaned: f.type === 'weaning' ? numOrNull(f.weaned) : null, note: strOrNull(f.note) });
+    }
+    setF({ ...init, ewe_id: '' }); setEwes(new Set()); list.reload(); setGKey((k) => k + 1);
   });
+  const est = f.type === 'mating' ? estimateLambing(f.date, f.end_date) : null;
+  const females = (animals.data ?? []).filter((a) => a.sex === 'F' && a.status === 'active');
+  const toggleEwe = (id: string) => { const n = new Set(ewes); n.has(id) ? n.delete(id) : n.add(id); setEwes(n); };
   const rm = useSubmit(async (id: string) => { await del(`/farms/${farm!.id}/repro/${id}`); list.reload(); });
   if (!farm) return null;
   const up = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
@@ -173,9 +183,10 @@ export function Repro() {
         <Card>
           <form className="stack" onSubmit={(e) => { e.preventDefault(); s.run(); }}>
             <div className="grid3">
-              <AnimalSelect label={t('ewe')} sex="F" required value={f.ewe_id} onChange={(v) => setF({ ...f, ewe_id: v })} />
+              {f.type !== 'mating' && <AnimalSelect label={t('ewe')} sex="F" required value={f.ewe_id} onChange={(v) => setF({ ...f, ewe_id: v })} />}
               <Field label={t('repro_type')}><select value={f.type} onChange={up('type')}>{['mating', 'pregnancy_check', 'lambing', 'weaning', 'abortion'].map((x) => <option key={x} value={x}>{t(`rtype.${x}`)}</option>)}</select></Field>
-              <Field label={t('date')} required><input type="date" required max={todayIso()} value={f.date} onChange={up('date')} /></Field>
+              <Field label={f.type === 'mating' ? t('lutte_start') : t('date')} required><input type="date" required max={todayIso()} value={f.date} onChange={up('date')} /></Field>
+              {f.type === 'mating' && <Field label={t('lutte_end')} hint={t('lutte_end_hint')}><input type="date" min={f.date} value={f.end_date} onChange={up('end_date')} /></Field>}
               {f.type === 'mating' && <AnimalSelect label={t('ram')} sex="M" value={f.ram_id} onChange={(v) => setF({ ...f, ram_id: v })} />}
               {f.type === 'lambing' && <>
                 <Field label={t('born_alive')} required><input type="number" required min={0} max={8} value={f.born_alive} onChange={up('born_alive')} /></Field>
@@ -185,16 +196,27 @@ export function Repro() {
               <Field label={t('result')}><input value={f.result} onChange={up('result')} /></Field>
               <Field label={t('note')}><input value={f.note} onChange={up('note')} /></Field>
             </div>
+            {f.type === 'mating' && (
+              <div>
+                <div className="row between"><span className="field-label">{t('lutte_ewes', { n: ewes.size })} *</span>
+                  <span className="row"><button type="button" className="btn ghost small" onClick={() => setEwes(new Set(females.map((a) => a.id)))}>{t('all')}</button><button type="button" className="btn ghost small" onClick={() => setEwes(new Set())}>{t('none_lbl')}</button></span></div>
+                <div className="pick-grid">{females.map((a) => (
+                  <label key={a.id} className={`pick ${ewes.has(a.id) ? 'on' : ''}`}><input type="checkbox" checked={ewes.has(a.id)} onChange={() => toggleEwe(a.id)} />{a.name ?? a.internal_id}<small>{a.official_id ?? a.internal_id}</small></label>
+                ))}</div>
+              </div>
+            )}
+            {est && <div className="decision none"><b>{t('lutte_estimate', { date: d(est.expected) })}</b><small>{t('lutte_estimate_window', { a: d(est.earliest), b: d(est.latest) })}</small></div>}
             <ErrorMsg error={s.error} />
-            <button className="btn primary" disabled={s.busy}>{t('add')}</button>
+            <button className="btn primary" disabled={s.busy || (f.type === 'mating' && !ewes.size)}>{f.type === 'mating' ? t('lutte_save', { n: ewes.size }) : t('add')}</button>
           </form>
         </Card>
       )}
+      <Gestations key={gKey} />
       <ErrorMsg error={rm.error || list.error} />
       <div className="table-wrap"><table className="table">
         <thead><tr><th>{t('date')}</th><th>{t('ewe')}</th><th>{t('repro_type')}</th><th>{t('ram')}</th><th className="num">{t('born_alive')}</th><th className="num">{t('born_dead')}</th><th className="num">{t('weaned')}</th><th>{t('result')}</th>{canWrite(farm.role) && <th />}</tr></thead>
         <tbody>{(list.data ?? []).map((x) => (
-          <tr key={x.id}><td>{d(x.date)}</td><td><Link to={`/herd/${x.ewe_id}`}>{x.ewe_internal_id}</Link></td><td>{t(`rtype.${x.type}`)}</td><td>{x.ram_internal_id ?? ''}</td>
+          <tr key={x.id}><td>{d(x.date)}{x.end_date ? ` → ${d(x.end_date)}` : ''}</td><td><Link to={`/herd/${x.ewe_id}`}>{x.ewe_internal_id}</Link></td><td>{t(`rtype.${x.type}`)}</td><td>{x.ram_internal_id ?? ''}</td>
             <td className="num">{x.born_alive ?? ''}</td><td className="num">{x.born_dead ?? ''}</td><td className="num">{x.weaned ?? ''}</td><td>{x.result ?? ''}</td>
             {canWrite(farm.role) && <td><button className="btn small ghost" onClick={() => window.confirm(t('delete') + ' ?') && rm.run(x.id)}>✕</button></td>}</tr>
         ))}</tbody>

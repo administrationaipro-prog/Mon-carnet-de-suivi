@@ -9,6 +9,7 @@ import { Badge, Card, ErrorMsg, Field, Loading, Modal, Notice, numOrNull, useLoa
 import { WeighingForm } from '../components/WeighingForm';
 import { useBreeds } from './Herd';
 import { ShareForBreeding } from './Breeding';
+import { Gestations } from '../components/Gestations';
 
 function daysBetween(a: string, b: string) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000); }
 
@@ -197,6 +198,7 @@ export function AnimalDetail() {
           ))}</ul>}
         </Card>
       </div>}
+      {tab === 'repro' && x.sex === 'F' && <Gestations ewe={x.id} title={t('gest_current')} />}
       {tab === 'repro' && (
         <Card title={t('repro_title')} actions={canWrite && x.sex === 'F' && <Link className="btn small" to={`/repro?ewe=${x.id}`}>＋</Link>}>
           {x.repro.length === 0 ? <p className="muted">—</p> : <ul className="list small">{x.repro.map((r: any) => (

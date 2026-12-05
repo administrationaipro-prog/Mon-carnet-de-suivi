@@ -1,6 +1,17 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import QRCode from 'qrcode';
 
+const LOGO_TAG = 'M150 210 L232 178 C256 169 262 152 262 128 L262 108 C262 70 288 52 320 52 C352 52 378 70 378 108 L378 128 C378 152 384 169 408 178 L490 210 C528 224 548 252 548 290 L548 520 C548 556 524 580 488 580 L152 580 C116 580 92 556 92 520 L92 290 C92 252 112 224 150 210 Z';
+const LOGO_HEAD: { d: string; fill: string | null; stroke: string | null; w: number }[] = [
+  { d: 'M20 330 C0 290 12 240 55 214 C76 158 112 110 162 97 C202 87 232 100 250 119 C287 141 316 176 336 206 C343 219 341 233 333 241 C325 255 306 263 286 259 C266 263 241 253 226 251 C206 253 191 264 186 287 C183 307 186 320 180 330 Z', fill: '#FBF0E2', stroke: null, w: 0 },
+  { d: 'M130 138 C100 174 87 214 91 250 C94 274 111 283 124 272 C142 257 151 226 149 190 C148 168 142 150 130 138 Z', fill: '#FBF0E2', stroke: '#3B0A35', w: 7 },
+  { d: 'M131 196 C124 222 114 242 112 260 C126 251 137 232 137 210 Z', fill: '#E8741E', stroke: null, w: 0 },
+  { d: 'M212 140 Q226 128 242 141', fill: null, stroke: '#3B0A35', w: 7 },
+  { d: 'M312 206 Q322 210 327 219', fill: null, stroke: '#3B0A35', w: 6 },
+  { d: 'M276 244 Q298 252 322 243', fill: null, stroke: '#3B0A35', w: 6 },
+];
+const hex = (h: string) => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
+
 export type PdfReport = {
   number: string; phase: string; species: string; sample_date: string; sample_mode: string | null; reason: string | null;
   farm: { name: string; locality: string | null; ede: string | null; owner: string | null; territory: string | null; herd: number };
@@ -37,7 +48,7 @@ export async function buildCoproPdf(r: PdfReport): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(`Rapport de coproscopie ${r.number}`); doc.setAuthor(r.vet.name); doc.setCreator('Carnet de suivi');
   const font = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const green = rgb(0.08, 0.32, 0.23), blue = rgb(0.11, 0.21, 0.34), grey = rgb(0.35, 0.37, 0.36), line = rgb(0.8, 0.84, 0.82);
+  const green = rgb(0.23, 0.04, 0.21), blue = rgb(0.11, 0.21, 0.34), grey = rgb(0.35, 0.37, 0.36), line = rgb(0.8, 0.84, 0.82);
   const W = 595.28, H = 841.89, M = 42;
   let page: PDFPage = doc.addPage([W, H]);
   let y = H - M;
@@ -48,8 +59,16 @@ export async function buildCoproPdf(r: PdfReport): Promise<Uint8Array> {
     page.drawRectangle({ x, y: yy - h, width: w, height: h, borderColor: line, borderWidth: 0.8, color: fill });
 
   // En-tête
-  text('Carnet de suivi', M, y, { size: 13, f: bold, color: green });
-  text('Suivi et optimisation de la production ovine et caprine', M, y - 13, { size: 8.5, color: grey });
+  // Logo (boucle d'identification) : tracés vectoriels, sans image externe
+  const L = 0.07, lx = M - 6, ly = y + 16;
+  page.drawSvgPath(LOGO_TAG, { x: lx, y: ly, scale: L, color: hex('#3B0A35') });
+  page.drawCircle({ x: lx + 320 * L, y: ly - 112 * L, size: 22 * L, color: rgb(1, 1, 1) });
+  for (const p of LOGO_HEAD) {
+    page.drawSvgPath(p.d, { x: lx + 86 * L, y: ly - 196 * L, scale: 1.34 * L, color: p.fill ? hex(p.fill) : undefined, borderColor: p.stroke ? hex(p.stroke) : undefined, borderWidth: p.stroke ? p.w * 1.34 * L : undefined });
+  }
+  page.drawRectangle({ x: lx + 80 * L, y: ly - 660 * L, width: 480 * L, height: 80 * L, color: rgb(1, 1, 1) }); // rogne le cou sous la boucle
+  text('Carnet de suivi', M + 42, y, { size: 13, f: bold, color: hex('#3B0A35') });
+  text('Suivi et optimisation de la production ovine et caprine', M + 42, y - 13, { size: 8.5, color: grey });
   const rn = `Rapport n° ${r.number}`;
   text(rn, W - M - bold.widthOfTextAtSize(rn, 10), y, { size: 10, f: bold });
   const em = `Signé le ${fr(r.signed_at)}`;

@@ -4,7 +4,7 @@ import { useApp } from '../state';
 import { Card, ErrorMsg, Field, Notice, useLoad, useSubmit, downloadUrl, Badge } from '../components/ui';
 
 export function Account() {
-  const { t, me, dt, refresh, logout, setLang, lang } = useApp();
+  const { t, me, dt, refresh, logout, setLang, lang, theme, setTheme } = useApp();
   const sessions = useLoad<any[]>('/auth/sessions');
   const [p, setP] = useState({ first_name: me?.user?.first_name ?? '', last_name: me?.user?.last_name ?? '' });
   const [pw, setPw] = useState({ current: '', password: '' });
@@ -19,6 +19,12 @@ export function Account() {
     <div className="stack">
       <h1>{t('account_title')}</h1>
       {ok && <Notice kind="ok">{ok}</Notice>}
+      <Card title={t('theme')}>
+        <div className="segmented" role="group" aria-label={t('theme')}>
+          {(['light', 'dark', 'auto'] as const).map((v) => <button key={v} type="button" aria-pressed={theme === v} className={theme === v ? 'on' : ''} onClick={() => setTheme(v)}>{t(`theme.${v}`)}</button>)}
+        </div>
+        <p className="small muted" style={{ margin: '.5rem 0 0' }}>{t('theme_hint')}</p>
+      </Card>
       <div className="grid2">
         <Card title={t('profile')}>
           <form className="stack" onSubmit={(e) => { e.preventDefault(); sp.run(); }}>
