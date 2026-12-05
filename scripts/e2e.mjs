@@ -492,7 +492,7 @@ try {
   await expectText(desk, 'Publié dans le catalogue des saillies');
   // l'éleveur 2 le trouve dans le catalogue, simule avec Perle et envoie une proposition
   await f2.goto(`${BASE}/saillies`);
-  const brCard = f2.locator('.br-card', { hasText: 'Bélier 1' });
+  const brCard = f2.locator('.br-card', { hasText: `Habitation Bellevue ${RUN}` });
   await brCard.waitFor();
   await brCard.getByText('Compatible avec vos 1 animaux').waitFor();
   await shot(f2, '11a-catalogue-saillies');
@@ -512,6 +512,28 @@ try {
   await f2.goto(`${BASE}/saillies?tab=mine`);
   await f2.getByText('Acceptée').first().waitFor();
   log('Saillies entre élevages : publication depuis la fiche, catalogue (compatibilité), simulation à deux, proposition acceptée');
+
+  // ---------- Lutte bélier × brebis sur une période : estimation de la mise bas ; thème clair / sombre ----------
+  await desk.goto(`${BASE}/repro`);
+  const d40 = new Date(Date.now() - 40 * 86400000).toISOString().slice(0, 10), d10 = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
+  await desk.getByLabel(/^Début de la lutte/).fill(d40);
+  await desk.getByLabel(/^Fin de la lutte/).fill(d10);
+  await selectByText(desk.getByLabel(/^Bélier/), 'B1');
+  await desk.locator('label.pick', { hasText: 'Perle' }).or(desk.locator('label.pick').first()).first().click();
+  await expectText(desk, 'Mise bas prévue vers le');
+  await desk.getByRole('button', { name: /Enregistrer la lutte \(1 brebis\)/ }).click();
+  await expectText(desk, 'Luttes et gestations en cours');
+  await desk.locator('.gest-bar').first().waitFor();
+  await shot(desk, '12a-lutte-gestation');
+  await desk.goto(`${BASE}/account`);
+  await desk.getByRole('button', { name: 'Sombre', exact: true }).click();
+  if ((await desk.evaluate(() => document.documentElement.dataset.theme)) !== 'dark') throw new Error('thème sombre non appliqué');
+  await desk.reload(); await desk.waitForTimeout(300);
+  if ((await desk.evaluate(() => document.documentElement.dataset.theme)) !== 'dark') throw new Error('thème non mémorisé');
+  await desk.getByRole('button', { name: 'Clair', exact: true }).click();
+  if ((await desk.evaluate(() => getComputedStyle(document.body).backgroundColor)) === 'rgb(20, 13, 19)') throw new Error('thème clair non appliqué');
+  await desk.getByRole('button', { name: 'Automatique', exact: true }).click();
+  log('Lutte sur une période (bélier × brebis) : mise bas estimée et gestation suivie ; choix Clair / Sombre / Automatique mémorisé');
 
   // ---------- Aucune page ne doit déborder horizontalement sur un petit téléphone ----------
   await desk.setViewportSize({ width: 360, height: 740 });

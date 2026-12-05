@@ -345,6 +345,14 @@ const fr = {
   'err.share_code_invalid': 'Code invalide, expiré ou retiré.', 'err.target_required': 'Choisissez une annonce ou saisissez un code.', 'err.same_sex': 'Les deux animaux sont du même sexe.',
   'err.species_mismatch': 'Les deux animaux ne sont pas de la même espèce.', 'err.animal_not_active': 'Animal sorti du troupeau.', 'err.proposal_pending': 'Une proposition est déjà en attente pour ces deux animaux.',
   'err.not_recipient': 'Seul l’élevage destinataire peut répondre.', 'err.not_sender': 'Seul l’élevage qui a envoyé la proposition peut l’annuler.', 'err.proposal_closed': 'Cette proposition est déjà close.', 'err.same_animal': 'Il s’agit du même animal.',
+  theme: 'Affichage', 'theme.light': 'Clair', 'theme.dark': 'Sombre', 'theme.auto': 'Automatique', theme_next: 'toucher pour passer en {next}', theme_hint: 'Automatique : suit le réglage clair ou sombre de votre téléphone ou tablette. Le choix est mémorisé sur cet appareil.',
+  lutte_start: 'Début de la lutte', lutte_end: 'Fin de la lutte', lutte_end_hint: 'Facultatif : date de retrait du bélier', lutte_ewes: 'Brebis mises en lutte ({n})', lutte_save: 'Enregistrer la lutte ({n} brebis)',
+  lutte_estimate: 'Mise bas prévue vers le {date}', lutte_estimate_window: 'Fenêtre probable : du {a} au {b} (gestation de 150 jours ± 5).',
+  gest_title: 'Luttes et gestations en cours', gest_current: 'Gestation en cours', gest_none: 'Aucune lutte en cours.', gest_period: 'lutte du {a} au {b}', gest_single: 'saillie le {a}', gest_confirmed: 'gestation confirmée',
+  gest_day: 'jour {n} de gestation sur 150', gest_expected: 'mise bas vers le {date}', gest_window: 'entre le {a} et le {b}',
+  'gst.mating': 'Lutte en cours', 'gst.pregnant': 'Gestante · J-{n}', 'gst.due_soon': 'Mise bas proche · J-{n}', 'gst.due': 'Mise bas attendue', 'gst.overdue': 'Terme dépassé',
+  gest_note: 'Estimation : 150 jours de gestation (± 5) comptés depuis le milieu de la lutte. À confirmer par un constat de gestation (échographie). Enregistrez la mise bas pour clore la gestation.',
+  'err.mating_too_long': 'Une lutte ne peut pas dépasser 120 jours.',
   'err.end_before_start': 'La fin précède le début.', 'err.mail_not_configured': 'Envoi des courriels non configuré.', 'err.followup_before_date': 'Le suivi précède la date de l’événement.', 'err.account_suspended': 'Compte suspendu.',
 };
 
@@ -674,6 +682,14 @@ const en: Record<keyof typeof fr, string> = {
   'err.share_code_invalid': 'Invalid, expired or revoked code.', 'err.target_required': 'Choose a listing or enter a code.', 'err.same_sex': 'Both animals are the same sex.',
   'err.species_mismatch': 'The two animals are not the same species.', 'err.animal_not_active': 'Animal no longer in the herd.', 'err.proposal_pending': 'A proposal is already pending for these two animals.',
   'err.not_recipient': 'Only the receiving farm can reply.', 'err.not_sender': 'Only the sending farm can cancel it.', 'err.proposal_closed': 'This proposal is already closed.', 'err.same_animal': 'This is the same animal.',
+  theme: 'Display', 'theme.light': 'Light', 'theme.dark': 'Dark', 'theme.auto': 'Automatic', theme_next: 'tap to switch to {next}', theme_hint: 'Automatic: follows the light or dark setting of your phone or tablet. The choice is saved on this device.',
+  lutte_start: 'Mating period start', lutte_end: 'Mating period end', lutte_end_hint: 'Optional: date the ram was removed', lutte_ewes: 'Ewes put to the ram ({n})', lutte_save: 'Save the mating ({n} ewes)',
+  lutte_estimate: 'Lambing expected around {date}', lutte_estimate_window: 'Likely window: {a} to {b} (150-day gestation ± 5).',
+  gest_title: 'Current matings and pregnancies', gest_current: 'Current pregnancy', gest_none: 'No mating in progress.', gest_period: 'mating from {a} to {b}', gest_single: 'mated on {a}', gest_confirmed: 'pregnancy confirmed',
+  gest_day: 'day {n} of 150 of gestation', gest_expected: 'lambing around {date}', gest_window: 'between {a} and {b}',
+  'gst.mating': 'Mating in progress', 'gst.pregnant': 'Pregnant · D-{n}', 'gst.due_soon': 'Lambing soon · D-{n}', 'gst.due': 'Lambing due', 'gst.overdue': 'Past term',
+  gest_note: 'Estimate: 150 days of gestation (± 5) counted from the middle of the mating period. Confirm with a pregnancy check (scan). Record the lambing to close the pregnancy.',
+  'err.mating_too_long': 'A mating period cannot exceed 120 days.',
   'err.end_before_start': 'End is before start.', 'err.mail_not_configured': 'Email sending not configured.', 'err.followup_before_date': 'Follow-up is before the event date.', 'err.account_suspended': 'Account suspended.',
 };
 

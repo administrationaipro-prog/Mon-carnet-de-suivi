@@ -19,7 +19,9 @@ type Ctx = {
   num: (v?: number | null, digits?: number) => string; pct: (v?: number | null) => string;
   farmId: string | null; setFarmId: (id: string) => void; farm: NonNullable<Me['farms']>[number] | null;
   logout: () => Promise<void>; online: boolean;
+  theme: Theme; setTheme: (t: Theme) => void;
 };
+export type Theme = 'auto' | 'light' | 'dark';
 
 const AppCtx = createContext<Ctx>(null as any);
 export const useApp = () => useContext(AppCtx);
@@ -34,6 +36,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(storedLang);
   const [farmId, setFarmIdState] = useState<string | null>(() => { try { return localStorage.getItem('carnet.farm'); } catch { return null; } });
   const [online, setOnline] = useState(navigator.onLine);
+  const [theme, setThemeState] = useState<Theme>(() => { try { const v = localStorage.getItem('carnet.theme'); return v === 'light' || v === 'dark' ? v : 'auto'; } catch { return 'auto'; } });
+  const setTheme = useCallback((v: Theme) => {
+    setThemeState(v);
+    try { if (v === 'auto') localStorage.removeItem('carnet.theme'); else localStorage.setItem('carnet.theme', v); } catch { /* */ }
+  }, []);
+  useEffect(() => { if (theme === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', theme); }, [theme]);
 
   const refresh = useCallback(async () => {
     try {
@@ -75,8 +83,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Ctx>(() => ({
     me, refresh, lang, setLang, t: (k, v) => translate(lang, k, v), d: (iso) => fmtDate(lang, iso), dt: (iso) => fmtDateTime(lang, iso),
     num: (v, dg) => fmtNum(lang, v, dg), pct: (v) => fmtPct(lang, v),
-    farmId: farm?.id ?? null, setFarmId, farm, logout, online,
-  }), [me, refresh, lang, setLang, farm, setFarmId, logout, online]);
+    farmId: farm?.id ?? null, setFarmId, farm, logout, online, theme, setTheme,
+  }), [me, refresh, lang, setLang, farm, setFarmId, logout, online, theme, setTheme]);
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

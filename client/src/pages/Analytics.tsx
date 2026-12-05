@@ -5,7 +5,7 @@ import { useApp } from '../state';
 import { Card, ErrorMsg, Loading, Notice, useLoad, downloadUrl } from '../components/ui';
 import { Icon } from '../components/Icon';
 
-const PALETTE = ['#0F5C3A', '#EE8A3C', '#2F7FBF', '#9B4DCA', '#1F8A57', '#C9453B', '#6B8E23', '#B05A14'];
+const PALETTE = ['#5A1A4F', '#EE8A3C', '#2F7FBF', '#9B4DCA', '#1F8A57', '#C9453B', '#6B8E23', '#B05A14'];
 
 export function Analytics() {
   const { t, farm, lang, num, pct, d } = useApp();

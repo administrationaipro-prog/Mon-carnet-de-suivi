@@ -448,6 +448,9 @@ create table if not exists orders (
 create index if not exists orders_farm on orders(farm_id, created_at desc);
 
 
+-- Lutte : période de mise en contact bélier × brebis (date = début, end_date = fin facultative)
+alter table repro_events add column if not exists end_date date;
+
 -- ===================== Vétérinaires, parasitisme, coproscopie =====================
 alter table animals add column if not exists species text not null default 'ovine';
 do $$ begin

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { gestation } from '../lib/gestation.js';
 import { z } from 'zod';
 import { h, parse, farmAccess, zDate, zOptText, today, type Ctx } from '../http.js';
 import { HttpError, bad, notFound, conflict } from '../lib/errors.js';
@@ -377,7 +378,7 @@ animalsRouter.delete('/health/:id', h(async (c) => {
 // ---------- Reproduction ----------
 const zRepro = z.object({
   ewe_id: z.string().uuid(), type: z.enum(['mating', 'pregnancy_check', 'lambing', 'weaning', 'abortion']), date: zDate,
-  ram_id: z.string().uuid().nullable().optional(), result: zOptText(100),
+  ram_id: z.string().uuid().nullable().optional(), result: zOptText(100), end_date: zDate.nullable().optional(),
   born_alive: z.number().int().min(0).max(8).nullable().optional(), born_dead: z.number().int().min(0).max(8).nullable().optional(),
   weaned: z.number().int().min(0).max(8).nullable().optional(), note: zOptText(),
 });
@@ -388,6 +389,30 @@ animalsRouter.get('/repro', h(async (c) => {
        join animals e on e.id = r.ewe_id left join animals ram on ram.id = r.ram_id where r.farm_id = $1 order by r.date desc limit 500`, [fid(c)]);
   return rows;
 }));
+/**
+ * Luttes et gestations en cours : chaque lutte non suivie d'une mise bas, d'un avortement
+ * ou d'un constat de gestation négatif, avec la fenêtre de mise bas estimée.
+ */
+animalsRouter.get('/gestations', h(async (c) => {
+  await farmAccess(c, fid(c), 'read');
+  const ewe = typeof c.req.query.ewe === 'string' && /^[0-9a-f-]{36}$/i.test(c.req.query.ewe) ? c.req.query.ewe : null;
+  const { rows } = await c.db.query(
+    `select r.id, r.ewe_id, r.ram_id, r.date::text as start, r.end_date::text as end, e.internal_id as ewe_internal_id, e.name as ewe_name, e.species,
+            ram.internal_id as ram_internal_id, ram.name as ram_name,
+            (select x.result from repro_events x where x.ewe_id = r.ewe_id and x.type = 'pregnancy_check' and x.date > r.date order by x.date desc limit 1) as check_result
+       from repro_events r join animals e on e.id = r.ewe_id left join animals ram on ram.id = r.ram_id
+      where r.farm_id = $1 and r.type = 'mating' and ($2::uuid is null or r.ewe_id = $2) and e.status = 'active'
+        and coalesce(r.end_date, r.date) > current_date - 200
+        and not exists (select 1 from repro_events x where x.ewe_id = r.ewe_id and x.type in ('lambing','abortion') and x.date > r.date)
+        and not exists (select 1 from repro_events m where m.ewe_id = r.ewe_id and m.type = 'mating' and m.date > r.date)
+      order by r.date`, [fid(c), ewe]);
+  const t = today();
+  return rows
+    .filter((r) => !/^(n[ée]g|vide|non|-|empty|negative)/i.test((r.check_result ?? '').trim()))
+    .map((r) => ({ ...r, confirmed: r.check_result ? /^(pos|plein|gest|oui|\+)/i.test(r.check_result.trim()) : null, ...gestation(r.start, r.end, t) }))
+    .sort((a, b) => a.expected.localeCompare(b.expected));
+}));
+
 animalsRouter.post('/repro', h(async (c) => {
   await farmAccess(c, fid(c), 'write');
   const b = parse(zRepro, c.req.body);
@@ -396,11 +421,14 @@ animalsRouter.post('/repro', h(async (c) => {
   if (b.ram_id) { const ram = await getAnimal(c, b.ram_id); if (ram.sex !== 'M') throw bad('sire_must_be_male'); }
   if (b.date > today()) throw bad('date_in_future');
   if (b.type === 'lambing' && (b.born_alive ?? null) === null) throw bad('born_alive_required');
+  if (b.end_date && b.type !== 'mating') b.end_date = null;
+  if (b.end_date && b.end_date < b.date) throw bad('end_before_start');
+  if (b.end_date && Date.parse(b.end_date) - Date.parse(b.date) > 120 * 86400000) throw bad('mating_too_long');
   if (b.type === 'weaning' && (b.weaned ?? null) === null) throw bad('weaned_required');
   const { rows } = await c.db.query(
-    `insert into repro_events (farm_id, ewe_id, type, date, ram_id, result, born_alive, born_dead, weaned, note, author_id)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning *`,
-    [fid(c), ewe.id, b.type, b.date, b.ram_id ?? null, b.result, b.born_alive ?? null, b.born_dead ?? null, b.weaned ?? null, b.note, c.user.id]);
+    `insert into repro_events (farm_id, ewe_id, type, date, ram_id, result, born_alive, born_dead, weaned, note, author_id, end_date)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning *`,
+    [fid(c), ewe.id, b.type, b.date, b.ram_id ?? null, b.result, b.born_alive ?? null, b.born_dead ?? null, b.weaned ?? null, b.note, c.user.id, b.end_date ?? null]);
   return rows[0];
 }));
 animalsRouter.delete('/repro/:id', h(async (c) => {

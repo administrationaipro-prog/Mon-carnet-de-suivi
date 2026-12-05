@@ -5,6 +5,15 @@ import { readQueue, subscribe, flush } from '../offline';
 import { InstallButton } from './Install';
 import { Icon, type IconName } from './Icon';
 import { ActionSheet } from './ActionSheet';
+import { BrandIcon } from './Brand';
+
+/** Thème : automatique (réglage de l’appareil) → clair → sombre. */
+export function ThemeButton() {
+  const { t, theme, setTheme } = useApp();
+  const next = theme === 'auto' ? 'light' : theme === 'light' ? 'dark' : 'auto';
+  const icon: IconName = theme === 'light' ? 'sun' : theme === 'dark' ? 'moon' : 'contrast';
+  return <button type="button" className="icon-btn" onClick={() => setTheme(next)} aria-label={`${t('theme')} : ${t(`theme.${theme}`)} — ${t('theme_next', { next: t(`theme.${next}`) })}`} title={`${t('theme')} : ${t(`theme.${theme}`)}`}><Icon name={icon} /></button>;
+}
 
 export function LangSwitch() {
   const { lang, setLang, t } = useApp();
@@ -72,7 +81,7 @@ export function Layout({ children }: { children: ReactNode }) {
     <div className="app">
       <header className="topbar">
         <button className="icon-btn menu-btn" aria-label={t('nav_more')} aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name={menu ? 'x' : 'menu'} /></button>
-        <Link to="/" className="brand"><img src="/icon.svg" alt="" width={34} height={34} /><span>{t('app_name')}</span></Link>
+        <Link to="/" className="brand"><BrandIcon size={36} /><span>{t('app_name')}</span></Link>
         {me?.farms && me.farms.length > 1 ? (
           <select className="farm-select" aria-label={t('switch_farm')} value={farm?.id ?? ''} onChange={(e) => setFarmId(e.target.value)}>
             {me.farms.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
@@ -80,6 +89,7 @@ export function Layout({ children }: { children: ReactNode }) {
         ) : farm ? <span className="farm-name hide-mobile" title={t('farm')}>{farm.name}</span> : <span />}
         <div className="topbar-right">
           {canWrite && <button className="btn accent small add-btn" onClick={() => setSheet(true)}><Icon name="plus" size={18} stroke={2.4} />{t('v3_add')}</button>}
+          <ThemeButton />
           <LangSwitch />
           <Link to="/notifications" className="icon-btn" aria-label={t('nav_notifications')}><Icon name="bell" />{!!me?.unread_notifications && <span className="dot">{me.unread_notifications}</span>}</Link>
           <button className="btn ghost small hide-mobile" onClick={logout}><Icon name="logout" size={18} />{t('logout')}</button>
