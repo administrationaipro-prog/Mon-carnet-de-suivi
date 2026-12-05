@@ -66,6 +66,7 @@ export const DEWORMERS: DewormerDef[] = [
   { code: 'nitroxinil', family: 'other', label: 'Nitroxinil', targets: { fr: 'Haemonchus, douve', en: 'Haemonchus, fluke' }, brands: ['Dovenix'] },
   { code: 'monepantel', family: 'aad', label: 'Monépantel', targets: { fr: 'Strongles digestifs (dont souches résistantes)', en: 'Gut strongyles (incl. resistant strains)' }, brands: ['Zolvix'] },
   { code: 'derquantel_abamectin', family: 'spiroindoles', label: 'Derquantel + abamectine', targets: { fr: 'Strongles digestifs (dont souches résistantes)', en: 'Gut strongyles (incl. resistant strains)' }, brands: ['Startect'] },
+  { code: 'closantel_mebendazole', family: 'other', label: 'Closantel + mébendazole', targets: { fr: 'Strongles digestifs (dont Haemonchus), grande douve, ténias', en: 'Gut strongyles (incl. Haemonchus), liver fluke, tapeworms' }, brands: ['Supaverm'] },
   { code: 'praziquantel', family: 'other', label: 'Praziquantel', targets: { fr: 'Ténias (Moniezia)', en: 'Tapeworms (Moniezia)' }, brands: ['Cestocur'] },
   { code: 'diclazuril', family: 'anticoccidials', label: 'Diclazuril', targets: { fr: 'Coccidies', en: 'Coccidia' }, brands: ['Vecoxan'] },
   { code: 'toltrazuril', family: 'anticoccidials', label: 'Toltrazuril', targets: { fr: 'Coccidies', en: 'Coccidia' }, brands: ['Baycox'] },
