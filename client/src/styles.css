@@ -54,7 +54,7 @@ input, select, textarea {
   transition: border-color .15s, box-shadow .15s;
 }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary-bright); box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary-bright) 18%, transparent); }
-input[type=checkbox] { width: 20px; height: 20px; min-height: 0; accent-color: var(--primary); }
+input[type=checkbox], input[type=radio] { width: 20px; height: 20px; min-height: 0; accent-color: var(--primary); }
 button:focus-visible, a:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary-bright) 45%, transparent); outline-offset: 2px; }
 fieldset { border: 1.5px solid var(--border); border-radius: var(--radius-sm); padding: .6rem .9rem; }
 blockquote { margin: .5rem 0; padding: .6rem .9rem; border-left: 4px solid var(--primary-bright); background: var(--surface-2); border-radius: 8px; }
@@ -533,3 +533,30 @@ button.task.br-share { width: 100%; cursor: pointer; border-color: color-mix(in 
 .photo-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .photo-thumb .btn { position: absolute; top: 2px; right: 2px; padding: 0 .35rem; min-height: 0; background: var(--surface); }
 .rec-form { border: 1.5px dashed var(--border); border-radius: 14px; padding: .8rem; margin-bottom: .8rem; }
+
+/* Vermifuge : qui décide, notice, déclaration, délais d'attente */
+.choice-row { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.choice { display: flex; flex-direction: column; gap: .2rem; text-align: left; border: 2px solid var(--border); border-radius: 16px; padding: .75rem; background: var(--surface); color: var(--text); cursor: pointer; font: inherit; }
+.choice span { font-size: .85rem; color: var(--muted); }
+.choice.on { border-color: var(--primary-bright); background: var(--primary-softer); }
+.choice.on.vet { border-color: var(--info); background: var(--info-soft); }
+.notice-box { background: var(--warn-soft); border: 1.5px solid color-mix(in srgb, var(--warn) 30%, transparent); border-radius: 16px; padding: .8rem; }
+.notice-box h3 { color: var(--warn); font-size: 1rem; }
+.dl { display: grid; grid-template-columns: minmax(110px, 30%) 1fr; gap: .35rem .7rem; margin: 0; font-size: .9rem; }
+.dl dt { font-weight: 700; color: var(--muted); } .dl dd { margin: 0; }
+.declaration { display: flex; gap: .7rem; align-items: flex-start; border: 2px solid var(--mango); background: var(--accent-soft); border-radius: 16px; padding: .8rem; font-size: .9rem; line-height: 1.45; cursor: pointer; }
+.declaration input { width: 22px; height: 22px; flex: none; margin-top: .1rem; accent-color: var(--primary); }
+.declaration.on { border-color: var(--primary-bright); }
+.radio-list { border: 0; padding: 0; margin: 0; display: grid; gap: .35rem; }
+.radio-list input { accent-color: var(--primary); flex: none; }
+.radio-list label.row { gap: .5rem; align-items: center; flex-wrap: nowrap; }
+.w-num { width: 6.5rem; }
+.dose { color: var(--primary); }
+.warn-text { color: var(--warn); font-weight: 600; }
+.dtag { font-size: .7rem; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; }
+.dtag.farmer { color: var(--mango-ink); } .dtag.vet { color: var(--info); }
+li.ev { border-left: 4px solid var(--mango); padding-left: .6rem; } li.ev.vet { border-left-color: var(--info); }
+.withdraw-badges { display: grid; gap: .4rem; }
+.withdraw { background: var(--danger-soft); color: var(--danger); border-radius: 12px; padding: .55rem .8rem; font-weight: 700; font-size: .9rem; }
+.withdraw.milk { background: var(--info-soft); color: var(--info); }
+@media (max-width: 560px) { .choice-row { grid-template-columns: 1fr; } }

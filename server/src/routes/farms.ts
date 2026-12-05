@@ -118,6 +118,10 @@ async function alerts(c: Ctx, farmId: string) {
     `select h.animal_id, coalesce(a.name, a.internal_id) animal, h.product, h.date + coalesce(h.duration_days, 1) - 1 + h.withdrawal_days as until from health_events h join animals a on a.id = h.animal_id
       where h.farm_id = $1 and h.withdrawal_days > 0 and h.date + coalesce(h.duration_days, 1) - 1 + h.withdrawal_days >= current_date`, [farmId]);
   for (const r of withdrawal.rows) out.push({ type: 'withdrawal_period', animal_id: r.animal_id, animal: r.animal, product: r.product, due_date: r.until });
+  const milkW = await c.db.query(
+    `select h.animal_id, coalesce(a.name, a.internal_id) animal, h.product, h.date + coalesce(h.duration_days, 1) - 1 + h.withdrawal_milk_days as until from health_events h join animals a on a.id = h.animal_id
+      where h.farm_id = $1 and h.withdrawal_milk_days > 0 and h.date + coalesce(h.duration_days, 1) - 1 + h.withdrawal_milk_days >= current_date`, [farmId]);
+  for (const r of milkW.rows) out.push({ type: 'milk_withdrawal', animal_id: r.animal_id, animal: r.animal, product: r.product ?? '', due_date: r.until });
   // Rappel de traitement (vermifuge, vaccin…) : 7 jours avant, tant qu'aucun traitement n'a été enregistré depuis
   const recall = await c.db.query(
     `select h.animal_id, coalesce(a.name, a.internal_id) animal, coalesce(h.product, h.molecule, h.treatment) product, h.recall_date from health_events h join animals a on a.id = h.animal_id

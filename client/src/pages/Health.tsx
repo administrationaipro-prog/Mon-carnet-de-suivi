@@ -11,6 +11,8 @@ type Catalog = {
   families: Record<string, L>;
   supplements: { code: string; label: L; hint: L; days?: number; warn?: L }[];
   treatment_kinds: string[];
+  notices?: { brand: string; kg_per_ml: number; route: L; meat_days: number }[];
+  declaration?: { version: string; fr: string; en: string };
 };
 
 const canWrite = (role?: string) => role === 'owner' || role === 'collaborator';
@@ -116,6 +118,8 @@ export function Health() {
     <div className="stack">
       <div className="row between wrap"><h1>{t('health_title')}</h1>
         <div className="row wrap">{writer && <button className="btn" onClick={() => setChoose(true)}>{t('hp_choose')}</button>}
+          {writer && <Link className="btn primary" to="/health/vermifuge">＋ {t('dw_new')}</Link>}
+          <button className="btn" onClick={() => downloadUrl(`/api/farms/${farm.id}/health/register.pdf`)}>{t('dw_register')}</button>
           <button className="btn" onClick={() => downloadUrl(`/api/farms/${farm.id}/export/health.csv`)}>{t('export_csv')}</button></div></div>
       <Notice kind="warn">{t('health_disclaimer')}</Notice>
 
@@ -239,7 +243,9 @@ export function Health() {
               })}</div>}</td>
             <td>{x.diagnosis_status !== 'none' ? <><Badge kind={x.diagnosis_status === 'confirmed' ? 'error' : 'warn'}>{t(`dstatus.${x.diagnosis_status}`)}</Badge> {x.diagnosis}</> : '—'}</td>
             <td>{x.analysis_type ? `${x.analysis_type} : ${x.analysis_result ?? ''}` : ''}</td>
-            <td>{x.treatment_kind && <Badge kind="info">{t(`tkind.${x.treatment_kind}`)}</Badge>} {[x.molecule, x.treatment, x.product, x.dose].filter(Boolean).join(' · ')}
+            <td>{x.decided_by && <div className={`dtag ${x.decided_by}`}>{t(`dw_tag.${x.decided_by}`)}</div>}
+              {x.treatment_kind && <Badge kind="info">{t(`tkind.${x.treatment_kind}`)}</Badge>} {[x.product, x.molecule && x.molecule !== x.product ? `(${x.molecule})` : null, x.decided_by ? null : x.treatment, x.dose].filter(Boolean).join(' · ')}
+              {x.weight_kg ? <div className="small muted">{t('dw_weight')} : {String(x.weight_kg).replace('.', ',')} kg{x.route ? ` · ${x.route}` : ''}</div> : null}
               {x.duration_days ? <div className="small muted">{t('hp_for_days', { n: x.duration_days })}</div> : null}
               {x.withdrawal_days ? <div className="small muted">{t('withdrawal_days')} : {x.withdrawal_days}</div> : null}
               {x.recall_date ? <div className="small">{t('hp_recall_on', { date: d(x.recall_date) })}</div> : null}
@@ -331,7 +337,8 @@ function Recommendations({ recs, writer, isVet, onRecord, cat, L }: { recs: Retu
             </div>
             {r.note && <div className="small muted">« {r.note} »</div>}
             {(writer || isVet) && <div className="row wrap">
-              {writer && <button className="btn small primary" onClick={() => onRecord(r)}>{t('hp_rec_record')}</button>}
+              {writer && (r.kind === 'dewormer' ? <Link className="btn small primary" to={`/health/vermifuge?rec=${r.id}`}>{t('hp_rec_record')}</Link>
+                : <button className="btn small primary" onClick={() => onRecord(r)}>{t('hp_rec_record')}</button>)}
               {writer && <button className="btn small" onClick={() => st.run(r.id, 'done')}>{t('hp_rec_done')}</button>}
               {isVet && <button className="btn small ghost" onClick={() => window.confirm(t('hp_rec_cancel') + ' ?') && st.run(r.id, 'cancelled')}>{t('hp_rec_cancel')}</button>}
               {r.records > 0 && <span className="small muted">{t('hp_rec_records', { n: r.records })}</span>}
@@ -347,7 +354,7 @@ function Recommendations({ recs, writer, isVet, onRecord, cat, L }: { recs: Retu
 function RecForm({ cat, L, onDone }: { cat: Catalog; L: (x?: L) => string; onDone: () => void }) {
   const { t, farm } = useApp();
   const animals = useLoad<any[]>(farm ? `/farms/${farm.id}/animals` : null);
-  const [f, setF] = useState({ kind: 'dewormer', species: '', code: '', label: '', product: '', dose: '', start_date: todayIso(), duration_days: '', withdrawal_days: '', note: '' });
+  const [f, setF] = useState({ kind: 'dewormer', species: '', code: '', label: '', product: '', dose: '', start_date: todayIso(), duration_days: '', withdrawal_days: '', note: '', kg_per_ml: '', route: '' });
   const [recalls, setRecalls] = useState<number[]>([]);
   const [who, setWho] = useState<Set<string>>(new Set());
   const up = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
@@ -355,6 +362,7 @@ function RecForm({ cat, L, onDone }: { cat: Catalog; L: (x?: L) => string; onDon
     await post(`/farms/${farm!.id}/health/recommendations`, {
       kind: f.kind, species: strOrNull(f.species), animal_ids: [...who], code: strOrNull(f.code), label: f.label, product: strOrNull(f.product), dose: strOrNull(f.dose),
       start_date: f.start_date, duration_days: numOrNull(f.duration_days), recall_days: recalls, withdrawal_days: numOrNull(f.withdrawal_days), note: strOrNull(f.note),
+      kg_per_ml: f.kind === 'dewormer' ? numOrNull(f.kg_per_ml) : null, route: f.kind === 'analysis' ? null : strOrNull(f.route),
     });
     onDone();
   });
@@ -383,8 +391,12 @@ function RecForm({ cat, L, onDone }: { cat: Catalog; L: (x?: L) => string; onDon
         <Field label={t('hp_rec_label')} required><input required minLength={2} value={f.label} onChange={up('label')} /></Field>
         {f.kind !== 'analysis' && <Field label={t('hp_product')}><input list={f.kind === 'dewormer' ? 'vet-dewormer-brands' : undefined} value={f.product} onChange={(e) => {
           const v = e.target.value; const m = f.kind === 'dewormer' ? brandOf(cat, v) : undefined;
-          setF({ ...f, product: v, ...(m && !f.code ? { code: m.code, label: m.label } : {}) });
+          const n = f.kind === 'dewormer' ? cat.notices?.find((x) => v.toLowerCase().startsWith(x.brand.toLowerCase())) : undefined;
+          setF({ ...f, product: v, ...(m && !f.code ? { code: m.code, label: m.label } : {}),
+            ...(n ? { kg_per_ml: String(Math.round(n.kg_per_ml * 1000) / 1000), route: L(n.route), withdrawal_days: f.withdrawal_days || String(n.meat_days) } : {}) });
         }} /></Field>}
+        {f.kind === 'dewormer' && <Field label={t('dw_kg_per_ml')} hint={t('dw_kg_per_ml_vet_hint')}><input type="number" min={0.1} step="any" value={f.kg_per_ml} onChange={up('kg_per_ml')} /></Field>}
+        {f.kind !== 'analysis' && <Field label={t('dw_route')}><input value={f.route} onChange={up('route')} /></Field>}
         {f.kind !== 'analysis' && <Field label={t('dose')}><input value={f.dose} onChange={up('dose')} placeholder={t('hp_dose_ph')} /></Field>}
         <Field label={f.kind === 'analysis' ? t('hp_rec_when') : t('hp_rec_start')} required><input type="date" required value={f.start_date} onChange={up('start_date')} /></Field>
         {f.kind !== 'analysis' && <Field label={t('hp_duration')}><input type="number" min={1} max={365} value={f.duration_days} onChange={up('duration_days')} /></Field>}

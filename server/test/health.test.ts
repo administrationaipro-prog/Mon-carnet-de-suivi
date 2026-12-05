@@ -87,3 +87,54 @@ describe('Santé : photos, analyses, vermifuges, compléments, préconisations',
     expect((await G.get(`/api/farms/${F.farmId}/health/recommendations`)).status).toBe(404);
   });
 });
+
+describe('Vermifuge : vétérinaire ou automédication sous la responsabilité de l’éleveur', () => {
+  it('notices et déclaration fournies avec le référentiel', async () => {
+    const c = (await F.get(`/api/farms/${F.farmId}/health/catalog`)).body;
+    expect(c.notices.map((n: any) => n.brand)).toEqual(['Cydectine', 'Cestocur', 'Panacur', 'Capizol', 'Ivomec', 'Synanthic', 'Supaverm', 'Oramec']);
+    expect(c.notices.find((n: any) => n.brand === 'Supaverm')).toMatchObject({ kg_per_ml: 5, meat_days: 65, milk_excluded: true });
+    expect(c.declaration.version).toBe('2026-12-v1');
+  });
+  const base = () => ({ decided_by: 'farmer', date: day(0), product: 'Cydectine 0,1 % solution orale pour ovins', molecule: 'Moxidectine', kg_per_ml: 5, route: 'Orale',
+    withdrawal_days: 14, withdrawal_milk_days: 5, delivery: 'prescription', prescription_ref: 'ORD-118', animals: [{ animal_id: ids.B1, weight_kg: 42 }, { animal_id: ids.B2, weight_kg: 39 }] });
+  it('automédication refusée sans la case cochée ni la provenance du produit', async () => {
+    expect((await post(F, `/api/farms/${F.farmId}/health/treatments`, base())).body.error).toBe('declaration_required');
+    expect((await post(F, `/api/farms/${F.farmId}/health/treatments`, { ...base(), declaration_accepted: true, declaration_version: 'ancienne' })).body.error).toBe('declaration_required');
+    expect((await post(F, `/api/farms/${F.farmId}/health/treatments`, { ...base(), delivery: null, declaration_accepted: true, declaration_version: '2026-12-v1' })).body.error).toBe('delivery_required');
+    expect((await post(vet, `/api/farms/${F.farmId}/health/treatments`, { ...base(), declaration_accepted: true, declaration_version: '2026-12-v1' })).body.error).toBe('read_only');
+  });
+  it('automédication validée : doses calculées selon le poids, déclaration horodatée, inscrite dans chaque fiche', async () => {
+    const r = await post(F, `/api/farms/${F.farmId}/health/treatments`, { ...base(), declaration_accepted: true, declaration_version: '2026-12-v1' });
+    expect(r.status).toBe(200);
+    expect(r.body.doses.map((d: any) => d.dose_ml)).toEqual([8.4, 7.8]);
+    expect(r.body.declaration_hash).toMatch(/^[0-9a-f]{64}$/);
+    const a = (await F.get(`/api/farms/${F.farmId}/animals/${ids.B1}`)).body;
+    const ev = a.health.find((h: any) => h.batch_id === r.body.batch_id);
+    expect(ev).toMatchObject({ decided_by: 'farmer', dose: '8,4 mL', delivery: 'prescription', prescription_ref: 'ORD-118' });
+    expect(Number(ev.dose_ml)).toBe(8.4);
+    expect(ev.declaration).toMatchObject({ version: '2026-12-v1', name: 'Test User', hash: r.body.declaration_hash });
+    expect(ev.declaration.text).toMatch(/sous mon entière responsabilité/);
+    expect(a.withdrawal.meat).toEqual({ until: day(14), product: 'Cydectine 0,1 % solution orale pour ovins' });
+    expect(a.withdrawal.milk).toMatchObject({ until: day(5), excluded: false });
+    const audit = await pool.query(`select details from audit_logs where action = 'health.self_medication_declared'`);
+    expect(audit.rows[0].details.hash).toBe(r.body.declaration_hash);
+    expect((await F.get(`/api/farms/${F.farmId}/alerts`)).body.some((x: any) => x.type === 'milk_withdrawal' && x.animal_id === ids.B2)).toBe(true);
+    // plafond de la notice (Capizol : 25 mL max.)
+    const cap = await post(F, `/api/farms/${F.farmId}/health/treatments`, { ...base(), product: 'Capizol', kg_per_ml: 2, max_ml: 25, animals: [{ animal_id: ids.B2, weight_kg: 60 }], declaration_accepted: true, declaration_version: '2026-12-v1' });
+    expect(cap.body.doses[0].dose_ml).toBe(25);
+  });
+  it('préconisation du vétérinaire : pas de déclaration, dose par kg du vétérinaire', async () => {
+    const rec = (await post(vet, `/api/farms/${F.farmId}/health/recommendations`, { kind: 'dewormer', code: 'oxfendazole', label: 'Oxfendazole', product: 'Synanthic', start_date: day(0), kg_per_ml: 4.5, route: 'Orale', withdrawal_days: 14 })).body;
+    expect(rec).toMatchObject({ kg_per_ml: 4.5, route: 'Orale' });
+    expect((await post(F, `/api/farms/${F.farmId}/health/treatments`, { decided_by: 'vet', date: day(0), product: 'Synanthic', animals: [{ animal_id: ids.B1, weight_kg: 45 }] })).body.error).toBe('prescription_required');
+    const r = await post(F, `/api/farms/${F.farmId}/health/treatments`, { decided_by: 'vet', recommendation_id: rec.id, date: day(0), product: 'Synanthic', route: 'Orale', animals: [{ animal_id: ids.B1, weight_kg: 45 }] });
+    expect(r.body).toMatchObject({ count: 1, declaration_hash: null, doses: [{ dose_ml: 10 }] });
+    const ev = (await F.get(`/api/farms/${F.farmId}/health`)).body.find((h: any) => h.batch_id === r.body.batch_id);
+    expect(ev).toMatchObject({ decided_by: 'vet', recommendation_id: rec.id, molecule: 'Oxfendazole', withdrawal_days: 14, delivery: 'prescription' });
+  });
+  it('registre des traitements en PDF', async () => {
+    const pdf = await F.get(`/api/farms/${F.farmId}/health/register.pdf`).buffer(true).parse((res: any, cb: any) => { const d: Buffer[] = []; res.on('data', (x: Buffer) => d.push(x)); res.on('end', () => cb(null, Buffer.concat(d))); });
+    expect(pdf.headers['content-type']).toBe('application/pdf');
+    expect(pdf.body.subarray(0, 5).toString()).toBe('%PDF-');
+  });
+});
