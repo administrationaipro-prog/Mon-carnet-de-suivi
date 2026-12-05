@@ -46,28 +46,30 @@ export const ANALYSES: AnalysisDef[] = [
   { code: 'blood_count', group: 'diagnosis', species: ['ovine', 'caprine'], label: { fr: 'Numération formule sanguine', en: 'Complete blood count' }, hint: { fr: 'Bilan général', en: 'General check-up' } },
 ];
 
-export type DewormerDef = { code: string; family: string; label: string; targets: L; note?: L };
-// Molécules (dénomination commune), regroupées par famille. Le nom commercial se saisit à part.
+export type DewormerDef = { code: string; family: string; label: string; targets: L; note?: L; brands?: string[] };
+// Molécules (dénomination commune), regroupées par famille, avec quelques noms commerciaux courants (liste indicative :
+// vérifier la composition sur la notice ; l'éleveur peut saisir tout autre nom).
 export const DEWORMERS: DewormerDef[] = [
-  { code: 'albendazole', family: 'benzimidazoles', label: 'Albendazole', targets: { fr: 'Strongles, ténias, douve adulte', en: 'Strongyles, tapeworms, adult fluke' }, note: { fr: 'Contre-indiqué pendant le premier tiers de la gestation', en: 'Contraindicated during the first third of pregnancy' } },
-  { code: 'fenbendazole', family: 'benzimidazoles', label: 'Fenbendazole', targets: { fr: 'Strongles, ténias', en: 'Strongyles, tapeworms' } },
-  { code: 'oxfendazole', family: 'benzimidazoles', label: 'Oxfendazole', targets: { fr: 'Strongles, ténias', en: 'Strongyles, tapeworms' } },
+  { code: 'albendazole', family: 'benzimidazoles', label: 'Albendazole', targets: { fr: 'Strongles, ténias, douve adulte', en: 'Strongyles, tapeworms, adult fluke' }, note: { fr: 'Contre-indiqué pendant le premier tiers de la gestation', en: 'Contraindicated during the first third of pregnancy' }, brands: ['Valbazen'] },
+  { code: 'fenbendazole', family: 'benzimidazoles', label: 'Fenbendazole', targets: { fr: 'Strongles, ténias', en: 'Strongyles, tapeworms' }, brands: ['Panacur'] },
+  { code: 'oxfendazole', family: 'benzimidazoles', label: 'Oxfendazole', targets: { fr: 'Strongles, ténias', en: 'Strongyles, tapeworms' }, brands: ['Synanthic'] },
   { code: 'mebendazole', family: 'benzimidazoles', label: 'Mébendazole', targets: { fr: 'Strongles, ténias', en: 'Strongyles, tapeworms' } },
   { code: 'netobimin', family: 'benzimidazoles', label: 'Nétobimin', targets: { fr: 'Strongles, ténias, douve', en: 'Strongyles, tapeworms, fluke' } },
-  { code: 'triclabendazole', family: 'benzimidazoles', label: 'Triclabendazole', targets: { fr: 'Grande douve (toutes formes)', en: 'Liver fluke (all stages)' } },
-  { code: 'ivermectin', family: 'macrocyclic_lactones', label: 'Ivermectine', targets: { fr: 'Strongles, œstres, gale', en: 'Strongyles, nasal bots, mange' } },
-  { code: 'doramectin', family: 'macrocyclic_lactones', label: 'Doramectine', targets: { fr: 'Strongles, œstres, gale', en: 'Strongyles, nasal bots, mange' } },
-  { code: 'moxidectin', family: 'macrocyclic_lactones', label: 'Moxidectine', targets: { fr: 'Strongles (action prolongée), gale', en: 'Strongyles (persistent action), mange' } },
-  { code: 'eprinomectin', family: 'macrocyclic_lactones', label: 'Éprinomectine', targets: { fr: 'Strongles', en: 'Strongyles' } },
-  { code: 'levamisole', family: 'imidazothiazoles', label: 'Lévamisole', targets: { fr: 'Strongles digestifs et respiratoires', en: 'Gut and lung strongyles' } },
-  { code: 'closantel', family: 'salicylanilides', label: 'Closantel', targets: { fr: 'Haemonchus, douve, œstres', en: 'Haemonchus, fluke, nasal bots' } },
+  { code: 'triclabendazole', family: 'benzimidazoles', label: 'Triclabendazole', targets: { fr: 'Grande douve (toutes formes)', en: 'Liver fluke (all stages)' }, brands: ['Fasinex'] },
+  { code: 'ivermectin', family: 'macrocyclic_lactones', label: 'Ivermectine', targets: { fr: 'Strongles, œstres, gale', en: 'Strongyles, nasal bots, mange' }, brands: ['Ivomec', 'Oramec'] },
+  { code: 'doramectin', family: 'macrocyclic_lactones', label: 'Doramectine', targets: { fr: 'Strongles, œstres, gale', en: 'Strongyles, nasal bots, mange' }, brands: ['Dectomax'] },
+  { code: 'moxidectin', family: 'macrocyclic_lactones', label: 'Moxidectine', targets: { fr: 'Strongles (action prolongée), gale', en: 'Strongyles (persistent action), mange' }, brands: ['Cydectine'] },
+  { code: 'eprinomectin', family: 'macrocyclic_lactones', label: 'Éprinomectine', targets: { fr: 'Strongles', en: 'Strongyles' }, brands: ['Eprinex'] },
+  { code: 'levamisole', family: 'imidazothiazoles', label: 'Lévamisole', targets: { fr: 'Strongles digestifs et respiratoires', en: 'Gut and lung strongyles' }, brands: ['Capizol'] },
+  { code: 'closantel', family: 'salicylanilides', label: 'Closantel', targets: { fr: 'Haemonchus, douve, œstres', en: 'Haemonchus, fluke, nasal bots' }, brands: ['Seponver'] },
   { code: 'rafoxanide', family: 'salicylanilides', label: 'Rafoxanide', targets: { fr: 'Haemonchus, douve', en: 'Haemonchus, fluke' } },
-  { code: 'nitroxinil', family: 'other', label: 'Nitroxinil', targets: { fr: 'Haemonchus, douve', en: 'Haemonchus, fluke' } },
-  { code: 'monepantel', family: 'aad', label: 'Monépantel', targets: { fr: 'Strongles digestifs (dont souches résistantes)', en: 'Gut strongyles (incl. resistant strains)' } },
-  { code: 'derquantel_abamectin', family: 'spiroindoles', label: 'Derquantel + abamectine', targets: { fr: 'Strongles digestifs (dont souches résistantes)', en: 'Gut strongyles (incl. resistant strains)' } },
-  { code: 'praziquantel', family: 'other', label: 'Praziquantel', targets: { fr: 'Ténias (Moniezia)', en: 'Tapeworms (Moniezia)' } },
-  { code: 'diclazuril', family: 'anticoccidials', label: 'Diclazuril', targets: { fr: 'Coccidies', en: 'Coccidia' } },
-  { code: 'toltrazuril', family: 'anticoccidials', label: 'Toltrazuril', targets: { fr: 'Coccidies', en: 'Coccidia' } },
+  { code: 'nitroxinil', family: 'other', label: 'Nitroxinil', targets: { fr: 'Haemonchus, douve', en: 'Haemonchus, fluke' }, brands: ['Dovenix'] },
+  { code: 'monepantel', family: 'aad', label: 'Monépantel', targets: { fr: 'Strongles digestifs (dont souches résistantes)', en: 'Gut strongyles (incl. resistant strains)' }, brands: ['Zolvix'] },
+  { code: 'derquantel_abamectin', family: 'spiroindoles', label: 'Derquantel + abamectine', targets: { fr: 'Strongles digestifs (dont souches résistantes)', en: 'Gut strongyles (incl. resistant strains)' }, brands: ['Startect'] },
+  { code: 'closantel_mebendazole', family: 'other', label: 'Closantel + mébendazole', targets: { fr: 'Strongles digestifs (dont Haemonchus), grande douve, ténias', en: 'Gut strongyles (incl. Haemonchus), liver fluke, tapeworms' }, brands: ['Supaverm'] },
+  { code: 'praziquantel', family: 'other', label: 'Praziquantel', targets: { fr: 'Ténias (Moniezia)', en: 'Tapeworms (Moniezia)' }, brands: ['Cestocur'] },
+  { code: 'diclazuril', family: 'anticoccidials', label: 'Diclazuril', targets: { fr: 'Coccidies', en: 'Coccidia' }, brands: ['Vecoxan'] },
+  { code: 'toltrazuril', family: 'anticoccidials', label: 'Toltrazuril', targets: { fr: 'Coccidies', en: 'Coccidia' }, brands: ['Baycox'] },
 ];
 export const DEWORMER_FAMILIES: Record<string, L> = {
   benzimidazoles: { fr: 'Benzimidazoles (« blancs »)', en: 'Benzimidazoles (“white drenches”)' },
