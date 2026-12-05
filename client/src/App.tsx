@@ -23,6 +23,7 @@ import { Icon } from './components/Icon';
 import { VetSpace, FarmVetAccess, VerifyPage } from './pages/Vet';
 import { BreedingHome, ListingPage, BreedingSimulation, ProposalPage } from './pages/Breeding';
 import { ParasiteHome, ExamTour, ParasiteSettingsPage, CoproPage } from './pages/Parasite';
+import { ReproProtocolPage } from './components/ReproProtocol';
 
 function AdminFarm() { const { id } = useParams(); return <AdminFarmView id={id!} />; }
 
@@ -68,6 +69,7 @@ function Routed() {
         <Route path="/boutique" element={needFarm(<Shop />)} />
         <Route path="/health" element={needFarm(<Health />)} />
         <Route path="/repro" element={needFarm(<Repro />)} />
+        <Route path="/repro/protocole" element={needFarm(<ReproProtocolPage />)} />
         <Route path="/simulateur" element={needFarm(<Mating />)} />
         <Route path="/parcels" element={needFarm(<Parcels />)} />
         <Route path="/members" element={needFarm(<Members />)} />

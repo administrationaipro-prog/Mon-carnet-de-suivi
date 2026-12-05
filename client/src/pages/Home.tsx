@@ -128,8 +128,9 @@ function useTasks(alerts: any[]): Task[] {
     out.push({ key: `s${a.item_id}`, to: '/stock', icon: 'box', color: 'gold', title: `${t(`alert_t.${a.type}`)} : ${a.animal}`, sub: `${t('stock_left', { qty: num(a.qty, 1), unit: a.unit })} · ${t('stock_rupture', { date: d(a.due_date) })}`, chip: chipFor(a.due_date) });
   }
   for (const a of alerts.filter((x) => !x.type.startsWith('stock') && !x.type.startsWith('weighing'))) {
-    const icon: IconName = a.type === 'lambing_expected' ? 'repro' : 'health';
-    out.push({ key: `${a.type}${a.animal_id}${a.due_date}`, to: `/herd/${a.animal_id}`, icon, color: a.type === 'lambing_expected' ? 'gold' : 'blue', title: t(`alert_t.${a.type}`, { product: a.product ?? '' }), sub: `${a.animal} · ${d(a.due_date)}`, chip: chipFor(a.due_date) });
+    const repro = a.type.startsWith('repro_') || a.type === 'lambing_expected';
+    const icon: IconName = repro ? 'repro' : 'health';
+    out.push({ key: `${a.type}${a.animal_id}${a.due_date}`, to: a.type.startsWith('repro_') ? '/repro/protocole' : `/herd/${a.animal_id}`, icon, color: repro ? 'gold' : 'blue', title: t(`alert_t.${a.type}`, { product: a.product ?? '' }), sub: `${a.animal} · ${d(a.due_date)}`, chip: chipFor(a.due_date) });
   }
   if (soon.length) {
     const n = names(soon);

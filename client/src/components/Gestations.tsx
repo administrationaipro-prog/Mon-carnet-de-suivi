@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { useApp } from '../state';
 import { Card, ErrorMsg, useLoad } from './ui';
 import { Icon } from './Icon';
+import { ProtocolTimeline } from './ReproProtocol';
 
 // Même règle que server/src/lib/gestation.ts : 150 j ± 5, depuis le milieu de la lutte.
 export const GESTATION_DAYS = 150;
@@ -35,10 +36,11 @@ export function Gestations({ ewe, title }: { ewe?: string; title?: string }) {
             <div className="gest-bar" role="progressbar" aria-valuemin={0} aria-valuemax={GESTATION_DAYS} aria-valuenow={x.day} aria-label={t('gest_day', { n: x.day })}><i style={{ width: `${x.progress}%` }} /></div>
             <div className="row between small"><span className="muted">{t('gest_day', { n: x.day })}</span>
               <span><Icon name="calendar" size={15} /> {t('gest_expected', { date: d(x.expected) })} <span className="muted">({t('gest_window', { a: d(x.earliest), b: d(x.latest) })})</span></span></div>
+            <ProtocolTimeline g={x} />
           </li>
         ))}</ul>
       )}
-      <p className="small muted" style={{ margin: '.6rem 0 0' }}>{t('gest_note')}</p>
+      <p className="small muted" style={{ margin: '.6rem 0 0' }}>{t('gest_note')} <Link to="/repro/protocole">{t('rp_link')}</Link></p>
     </Card>
   );
 }

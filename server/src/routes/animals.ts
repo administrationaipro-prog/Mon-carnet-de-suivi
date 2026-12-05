@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { gestation } from '../lib/gestation.js';
+import { gestation, phases, currentPhase } from '../lib/gestation.js';
 import { z } from 'zod';
 import { h, parse, farmAccess, zDate, zOptText, today, type Ctx } from '../http.js';
 import { HttpError, bad, notFound, conflict } from '../lib/errors.js';
@@ -409,7 +409,7 @@ animalsRouter.get('/gestations', h(async (c) => {
   const t = today();
   return rows
     .filter((r) => !/^(n[ée]g|vide|non|-|empty|negative)/i.test((r.check_result ?? '').trim()))
-    .map((r) => ({ ...r, confirmed: r.check_result ? /^(pos|plein|gest|oui|\+)/i.test(r.check_result.trim()) : null, ...gestation(r.start, r.end, t) }))
+    .map((r) => { const ph = phases(r.start, r.end); return { ...r, confirmed: r.check_result ? /^(pos|plein|gest|oui|\+)/i.test(r.check_result.trim()) : null, ...gestation(r.start, r.end, t), phases: ph.list, phase: currentPhase(ph.list, t), parasite_check: ph.parasite_check, postpartum_check: ph.postpartum_check }; })
     .sort((a, b) => a.expected.localeCompare(b.expected));
 }));
 

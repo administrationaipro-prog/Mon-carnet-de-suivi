@@ -178,7 +178,7 @@ export function Repro() {
   const up = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   return (
     <div className="stack">
-      <div className="row between wrap"><h1>{t('repro_title')}</h1><button className="btn" onClick={() => downloadUrl(`/api/farms/${farm.id}/export/repro.csv`)}>{t('export_csv')}</button></div>
+      <div className="row between wrap"><h1>{t('repro_title')}</h1><div className="row wrap"><Link className="btn" to="/repro/protocole">{t('rp_link')}</Link><button className="btn" onClick={() => downloadUrl(`/api/farms/${farm.id}/export/repro.csv`)}>{t('export_csv')}</button></div></div>
       {canWrite(farm.role) && (
         <Card>
           <form className="stack" onSubmit={(e) => { e.preventDefault(); s.run(); }}>

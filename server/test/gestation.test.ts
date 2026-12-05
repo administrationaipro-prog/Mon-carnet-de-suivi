@@ -41,3 +41,17 @@ describe('Luttes enregistrées et gestations en cours', () => {
     expect((await F.get(`/api/farms/${F.farmId}/gestations`)).body).toHaveLength(0);
   });
 });
+
+import { phases, currentPhase } from '../src/lib/gestation.js';
+describe('Protocole de reproduction : phases', () => {
+  it('lutte du 1er au 31 mars : préparation, lutte, 1er tiers, milieu, 6 dernières semaines, lactation', () => {
+    const p = phases('2026-03-01', '2026-03-31');
+    expect(p.list.map((x) => [x.key, x.from, x.to])).toEqual([
+      ['prep', '2026-01-30', '2026-02-28'], ['mating', '2026-03-01', '2026-03-31'], ['early', '2026-04-01', '2026-05-05'],
+      ['mid', '2026-05-06', '2026-07-01'], ['late', '2026-07-02', '2026-08-13'], ['lactation', '2026-08-14', '2026-10-08'],
+    ]);
+    expect(p.parasite_check).toEqual({ from: '2026-07-16', to: '2026-07-30' });
+    expect(currentPhase(p.list, '2026-07-10')).toBe('late');
+    expect(currentPhase(p.list, '2026-01-01')).toBeNull();
+  });
+});
