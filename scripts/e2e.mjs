@@ -29,6 +29,7 @@ function watch(page, who) {
 }
 const expectText = async (page, text, timeout = 8000) => { await page.getByText(text, { exact: false }).filter({ visible: true }).first().waitFor({ timeout }); };
 async function selectByText(sel, text) {
+  for (let i = 0; i < 40 && !(await sel.evaluate((el, t) => [...el.options].some((o) => o.textContent.startsWith(t)), text)); i++) await new Promise((r) => setTimeout(r, 100));
   const v = await sel.evaluate((el, t) => [...el.options].find((o) => o.textContent.startsWith(t))?.value, text);
   if (!v) throw new Error('option introuvable : ' + text);
   await sel.selectOption(v);
@@ -471,7 +472,7 @@ try {
   await vetP.locator('td .photo-thumb img').first().waitFor();
   if (!(await vetP.locator('td .photo-thumb img').first().evaluate((i) => i.complete && i.naturalWidth > 0))) throw new Error('photo non visible par le vétérinaire');
   await vetP.getByRole('button', { name: '＋ Préconiser' }).click();
-  await vetP.getByLabel('Choisir dans la liste').selectOption({ label: 'Closantel' });
+  await vetP.getByLabel('Choisir dans la liste').selectOption({ label: 'Closantel (Seponver)' });
   await vetP.locator('.rec-form').getByLabel(/^Dose/).fill('Selon le poids, voie orale');
   await vetP.locator('.rec-form').getByLabel(/Délai d’attente/).fill('28');
   await vetP.locator('.rec-form').getByRole('button', { name: '21 j' }).click();
@@ -487,6 +488,11 @@ try {
   await desk.getByRole('button', { name: 'Ajouter' }).click();
   await expectText(desk, 'Préconisé par le vétérinaire');
   await desk.getByText(/Rappel le/).first().waitFor();
+  // nom commercial connu des éleveurs → molécule remplie automatiquement
+  await desk.getByLabel(/^Type/).selectOption('treatment');
+  await desk.getByLabel(/^Catégorie/).selectOption('dewormer');
+  await desk.getByLabel(/^Nom commercial/).fill('Cydectine 1 %');
+  if ((await desk.getByLabel(/^Molécule/).inputValue()) !== 'Moxidectine') throw new Error('molécule non déduite du nom commercial');
   await selectByText(desk.getByLabel('Choisir un animal'), 'B1 — ');
   await desk.getByLabel(/^Type/).selectOption('treatment');
   await desk.getByLabel(/^Catégorie/).selectOption('supplement');

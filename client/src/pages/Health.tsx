@@ -7,7 +7,7 @@ import { Badge, Card, ErrorMsg, Field, Modal, Notice, downloadUrl, numOrNull, st
 type L = { fr: string; en: string };
 type Catalog = {
   analyses: { code: string; group: string; species: ('ovine' | 'caprine')[]; label: L; hint: L; default?: boolean }[];
-  dewormers: { code: string; family: string; label: string; targets: L; note?: L }[];
+  dewormers: { code: string; family: string; label: string; targets: L; note?: L; brands?: string[] }[];
   families: Record<string, L>;
   supplements: { code: string; label: L; hint: L; days?: number; warn?: L }[];
   treatment_kinds: string[];
@@ -17,6 +17,12 @@ const canWrite = (role?: string) => role === 'owner' || role === 'collaborator';
 const addDays = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const ANALYSIS_GROUPS = ['parasites', 'repro', 'chronic', 'udder', 'nutrition', 'diagnosis'];
 const RECALL_PRESETS = [14, 21, 28, 42];
+/** Molécule d'un nom commercial connu (« Cydectine 1 % » → moxidectine). */
+const brandOf = (cat: Catalog | null | undefined, name: string) => {
+  const n = name.trim().toLowerCase();
+  return n.length < 3 ? undefined : cat?.dewormers.find((x) => (x.brands ?? []).some((b) => n.startsWith(b.toLowerCase())));
+};
+const molLabel = (x: { label: string; brands?: string[] }) => (x.brands?.length ? `${x.label} (${x.brands.join(', ')})` : x.label);
 
 /** Réduit une photo (1600 px max, JPEG) avant l'envoi : rapide sur le réseau mobile. */
 async function shrink(file: File): Promise<{ name: string; mime: string; data_base64: string }> {
@@ -64,6 +70,13 @@ export function Health() {
     return [...new Set([...fromVet, ...fromCat, ...prefs.data.custom_analyses])];
   }, [cat, prefs.data, recs.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Noms commerciaux : référentiel + noms déjà utilisés dans l'exploitation
+  const brandOptions = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const x of cat?.dewormers ?? []) for (const b of x.brands ?? []) m.set(b, x.label);
+    for (const h of list.data ?? []) if ((h.treatment_kind === 'dewormer' || h.treatment_kind === 'anticoccidial') && h.product && !m.has(h.product)) m.set(h.product, h.molecule ?? '');
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [cat, list.data]);
   const s = useSubmit(async () => {
     const n = strOrNull;
     const analysis = f.analysis_type === '__other' ? f.analysis_custom : f.analysis_type;
@@ -156,11 +169,19 @@ export function Health() {
                   <Field label={t('hp_kind')} required><select required value={f.treatment_kind} onChange={(e) => setF({ ...f, treatment_kind: e.target.value, molecule: '', product: '' })}>
                     <option value="">—</option>{(cat?.treatment_kinds ?? []).map((k) => <option key={k} value={k}>{t(`tkind.${k}`)}</option>)}</select></Field>
                   {(f.treatment_kind === 'dewormer' || f.treatment_kind === 'anticoccidial') && (
+                    <Field label={t('hp_product')} hint={t('hp_brand_hint')}>
+                      <input list="dewormer-brands" value={f.product} onChange={(e) => {
+                        const v = e.target.value; const m = brandOf(cat, v);
+                        setF({ ...f, product: v, ...(m ? { molecule: m.label, treatment_kind: m.family === 'anticoccidials' ? 'anticoccidial' : 'dewormer' } : {}) });
+                      }} />
+                    </Field>
+                  )}
+                  {(f.treatment_kind === 'dewormer' || f.treatment_kind === 'anticoccidial') && (
                     <Field label={t('hp_molecule')} hint={dew ? L(dew.targets) : t('hp_molecule_hint')}>
                       <select value={f.molecule} onChange={up('molecule')}>
                         <option value="">—</option>
                         {Object.keys(cat?.families ?? {}).filter((fam) => (f.treatment_kind === 'anticoccidial') === (fam === 'anticoccidials')).map((fam) => (
-                          <optgroup key={fam} label={L(cat!.families[fam])}>{cat!.dewormers.filter((x) => x.family === fam).map((x) => <option key={x.code} value={x.label}>{x.label}</option>)}</optgroup>
+                          <optgroup key={fam} label={L(cat!.families[fam])}>{cat!.dewormers.filter((x) => x.family === fam).map((x) => <option key={x.code} value={x.label}>{molLabel(x)}</option>)}</optgroup>
                         ))}
                       </select>
                     </Field>
@@ -175,7 +196,7 @@ export function Health() {
                   ) : f.treatment_kind && f.treatment_kind !== 'dewormer' && f.treatment_kind !== 'anticoccidial' ? (
                     <Field label={t('treatment')}><input value={f.treatment} onChange={up('treatment')} /></Field>
                   ) : null}
-                  {f.treatment_kind !== 'supplement' && <Field label={t('hp_product')}><input value={f.product} onChange={up('product')} /></Field>}
+                  {f.treatment_kind && !['supplement', 'dewormer', 'anticoccidial'].includes(f.treatment_kind) && <Field label={t('hp_product')}><input value={f.product} onChange={up('product')} /></Field>}
                   <Field label={t('dose')}><input value={f.dose} onChange={up('dose')} placeholder={t('hp_dose_ph')} /></Field>
                   <Field label={t('hp_duration')} hint={endDate ? t('hp_until', { date: d(endDate) }) : undefined}><input type="number" min={1} max={365} value={f.duration_days} onChange={up('duration_days')} /></Field>
                   <Field label={t('withdrawal_days')} hint={f.duration_days ? t('hp_withdrawal_hint') : undefined}><input type="number" min={0} value={f.withdrawal_days} onChange={up('withdrawal_days')} /></Field>
@@ -188,6 +209,7 @@ export function Health() {
                 )}
                 {dew?.note && <Notice kind="warn">{dew.label} : {L(dew.note)}</Notice>}
                 {sup?.warn && <Notice kind="warn">{L(sup.label)} : {L(sup.warn)}</Notice>}
+                <datalist id="dewormer-brands">{brandOptions.map(([b, m]) => <option key={b} value={b}>{m}</option>)}</datalist>
                 <datalist id="supplements">{(cat?.supplements ?? []).map((x) => <option key={x.code} value={L(x.label)} />)}</datalist>
               </div>
             )}
@@ -354,18 +376,22 @@ function RecForm({ cat, L, onDone }: { cat: Catalog; L: (x?: L) => string; onDon
           <select value={f.code} onChange={(e) => pick(e.target.value)}>
             <option value="">{t('hp_free_entry')}</option>
             {f.kind === 'analysis' && cat.analyses.filter((a) => !sp || a.species.includes(sp)).map((a) => <option key={a.code} value={a.code}>{L(a.label)}</option>)}
-            {f.kind === 'dewormer' && Object.keys(cat.families).map((fam) => <optgroup key={fam} label={L(cat.families[fam])}>{cat.dewormers.filter((x) => x.family === fam).map((x) => <option key={x.code} value={x.code}>{x.label}</option>)}</optgroup>)}
+            {f.kind === 'dewormer' && Object.keys(cat.families).map((fam) => <optgroup key={fam} label={L(cat.families[fam])}>{cat.dewormers.filter((x) => x.family === fam).map((x) => <option key={x.code} value={x.code}>{molLabel(x)}</option>)}</optgroup>)}
             {f.kind === 'supplement' && cat.supplements.map((a) => <option key={a.code} value={a.code}>{L(a.label)}</option>)}
           </select>
         </Field>
         <Field label={t('hp_rec_label')} required><input required minLength={2} value={f.label} onChange={up('label')} /></Field>
-        {f.kind !== 'analysis' && <Field label={t('hp_product')}><input value={f.product} onChange={up('product')} /></Field>}
+        {f.kind !== 'analysis' && <Field label={t('hp_product')}><input list={f.kind === 'dewormer' ? 'vet-dewormer-brands' : undefined} value={f.product} onChange={(e) => {
+          const v = e.target.value; const m = f.kind === 'dewormer' ? brandOf(cat, v) : undefined;
+          setF({ ...f, product: v, ...(m && !f.code ? { code: m.code, label: m.label } : {}) });
+        }} /></Field>}
         {f.kind !== 'analysis' && <Field label={t('dose')}><input value={f.dose} onChange={up('dose')} placeholder={t('hp_dose_ph')} /></Field>}
         <Field label={f.kind === 'analysis' ? t('hp_rec_when') : t('hp_rec_start')} required><input type="date" required value={f.start_date} onChange={up('start_date')} /></Field>
         {f.kind !== 'analysis' && <Field label={t('hp_duration')}><input type="number" min={1} max={365} value={f.duration_days} onChange={up('duration_days')} /></Field>}
         {f.kind !== 'analysis' && <Field label={t('withdrawal_days')}><input type="number" min={0} max={365} value={f.withdrawal_days} onChange={up('withdrawal_days')} /></Field>}
       </div>
       {dew?.note && <Notice kind="warn">{dew.label} : {L(dew.note)}</Notice>}
+      <datalist id="vet-dewormer-brands">{cat.dewormers.flatMap((x) => (x.brands ?? []).map((b) => <option key={b} value={b}>{x.label}</option>))}</datalist>
       <div className="row wrap small"><span className="field-label">{t('hp_recalls')}</span>{RECALL_PRESETS.concat([56, 90, 180]).map((n) => (
         <button key={n} type="button" aria-pressed={recalls.includes(n)} className={`btn small ${recalls.includes(n) ? 'primary' : 'ghost'}`}
           onClick={() => setRecalls(recalls.includes(n) ? recalls.filter((x) => x !== n) : [...recalls, n].sort((a, b) => a - b).slice(0, 6))}>{t('hp_days', { n })}</button>

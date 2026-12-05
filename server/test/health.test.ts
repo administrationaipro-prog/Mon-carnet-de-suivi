@@ -28,6 +28,8 @@ describe('Santé : photos, analyses, vermifuges, compléments, préconisations',
     expect(c.analyses.find((a: any) => a.code === 'maedi_visna').species).toEqual(['ovine']);
     expect(c.dewormers.find((d: any) => d.code === 'albendazole').note.fr).toMatch(/premier tiers/);
     expect(c.supplements.find((s: any) => s.code === 'copper').warn.fr).toMatch(/ovins/);
+    const by = (b: string) => c.dewormers.find((d: any) => (d.brands ?? []).includes(b))?.code;
+    expect(['Cydectine', 'Cestocur', 'Panacur', 'Capizol', 'Ivomec', 'Synanthic'].map(by)).toEqual(['moxidectin', 'praziquantel', 'fenbendazole', 'levamisole', 'ivermectin', 'oxfendazole']);
   });
   it('l’éleveur choisit ses analyses ; le vétérinaire ne peut pas les modifier', async () => {
     expect((await F.get(`/api/farms/${F.farmId}/health/prefs`)).body).toMatchObject({ configured: false });
