@@ -118,8 +118,8 @@ const H: Record<string, Record<'fr' | 'en', string[]>> = {
     en: ['animal', 'date', 'type', 'symptoms', 'diagnosis_status', 'diagnosis', 'analysis', 'result', 'famacha', 'body_condition', 'treatment', 'product', 'dose', 'withdrawal_days', 'followup_date', 'note', 'treatment_kind', 'molecule', 'duration_days', 'recall_date'],
   },
   repro: {
-    fr: ['brebis', 'type', 'date', 'belier', 'resultat', 'nes_vivants', 'nes_morts', 'sevres', 'note'],
-    en: ['ewe', 'type', 'date', 'ram', 'result', 'born_alive', 'born_dead', 'weaned', 'note'],
+    fr: ['brebis', 'type', 'date', 'belier', 'resultat', 'nes_vivants', 'nes_morts', 'sevres', 'note', 'fin_lutte', 'saillie_constatee'],
+    en: ['ewe', 'type', 'date', 'ram', 'result', 'born_alive', 'born_dead', 'weaned', 'note', 'mating_end', 'mating_observed'],
   },
 };
 
@@ -152,7 +152,7 @@ analyticsRouter.get('/export/:kind.csv', h(async (c) => {
          from health_events h join animals a on a.id = h.animal_id where h.farm_id = $1 order by h.date`, [f])).rows.map(Object.values);
   } else {
     rows = (await c.db.query(
-      `select e.internal_id, r.type, r.date, ram.internal_id, r.result, r.born_alive, r.born_dead, r.weaned, r.note
+      `select e.internal_id, r.type, r.date, ram.internal_id, r.result, r.born_alive, r.born_dead, r.weaned, r.note, r.end_date, r.observed_date
          from repro_events r join animals e on e.id = r.ewe_id left join animals ram on ram.id = r.ram_id where r.farm_id = $1 order by r.date`, [f])).rows.map(Object.values);
   }
   await audit(c.db, { actor: c.user.id, action: 'export.csv', resource: kind, farmId: f, details: { rows: rows.length }, ip: c.ip });

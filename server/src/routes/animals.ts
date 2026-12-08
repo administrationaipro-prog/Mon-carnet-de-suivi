@@ -386,7 +386,7 @@ animalsRouter.delete('/health/:id', h(async (c) => {
 // ---------- Reproduction ----------
 const zRepro = z.object({
   ewe_id: z.string().uuid(), type: z.enum(['mating', 'pregnancy_check', 'lambing', 'weaning', 'abortion']), date: zDate,
-  ram_id: z.string().uuid().nullable().optional(), result: zOptText(100), end_date: zDate.nullable().optional(),
+  ram_id: z.string().uuid().nullable().optional(), result: zOptText(100), end_date: zDate.nullable().optional(), observed_date: zDate.nullable().optional(),
   born_alive: z.number().int().min(0).max(8).nullable().optional(), born_dead: z.number().int().min(0).max(8).nullable().optional(),
   weaned: z.number().int().min(0).max(8).nullable().optional(), note: zOptText(),
 });
@@ -405,7 +405,7 @@ animalsRouter.get('/gestations', h(async (c) => {
   await farmAccess(c, fid(c), 'read');
   const ewe = typeof c.req.query.ewe === 'string' && /^[0-9a-f-]{36}$/i.test(c.req.query.ewe) ? c.req.query.ewe : null;
   const { rows } = await c.db.query(
-    `select r.id, r.ewe_id, r.ram_id, r.date::text as start, r.end_date::text as end, e.internal_id as ewe_internal_id, e.name as ewe_name, e.species,
+    `select r.id, r.ewe_id, r.ram_id, r.date::text as start, r.end_date::text as end, r.observed_date::text as observed, e.internal_id as ewe_internal_id, e.name as ewe_name, e.species,
             ram.internal_id as ram_internal_id, ram.name as ram_name,
             (select x.result from repro_events x where x.ewe_id = r.ewe_id and x.type = 'pregnancy_check' and x.date > r.date order by x.date desc limit 1) as check_result
        from repro_events r join animals e on e.id = r.ewe_id left join animals ram on ram.id = r.ram_id
@@ -417,7 +417,7 @@ animalsRouter.get('/gestations', h(async (c) => {
   const t = today();
   return rows
     .filter((r) => !/^(n[ée]g|vide|non|-|empty|negative)/i.test((r.check_result ?? '').trim()))
-    .map((r) => { const ph = phases(r.start, r.end); return { ...r, confirmed: r.check_result ? /^(pos|plein|gest|oui|\+)/i.test(r.check_result.trim()) : null, ...gestation(r.start, r.end, t), phases: ph.list, phase: currentPhase(ph.list, t), parasite_check: ph.parasite_check, postpartum_check: ph.postpartum_check }; })
+    .map((r) => { const ph = phases(r.start, r.end, r.observed); return { ...r, confirmed: r.check_result ? /^(pos|plein|gest|oui|\+)/i.test(r.check_result.trim()) : null, ...gestation(r.start, r.end, t, r.observed), phases: ph.list, phase: currentPhase(ph.list, t), parasite_check: ph.parasite_check, postpartum_check: ph.postpartum_check }; })
     .sort((a, b) => a.expected.localeCompare(b.expected));
 }));
 
@@ -433,10 +433,32 @@ animalsRouter.post('/repro', h(async (c) => {
   if (b.end_date && b.end_date < b.date) throw bad('end_before_start');
   if (b.end_date && Date.parse(b.end_date) - Date.parse(b.date) > 120 * 86400000) throw bad('mating_too_long');
   if (b.type === 'weaning' && (b.weaned ?? null) === null) throw bad('weaned_required');
+  if (b.type !== 'mating') b.observed_date = null;
+  if (b.observed_date) checkObserved(b.observed_date, b.date, b.end_date ?? null);
   const { rows } = await c.db.query(
-    `insert into repro_events (farm_id, ewe_id, type, date, ram_id, result, born_alive, born_dead, weaned, note, author_id, end_date)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning *`,
-    [fid(c), ewe.id, b.type, b.date, b.ram_id ?? null, b.result, b.born_alive ?? null, b.born_dead ?? null, b.weaned ?? null, b.note, c.user.id, b.end_date ?? null]);
+    `insert into repro_events (farm_id, ewe_id, type, date, ram_id, result, born_alive, born_dead, weaned, note, author_id, end_date, observed_date)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning *`,
+    [fid(c), ewe.id, b.type, b.date, b.ram_id ?? null, b.result, b.born_alive ?? null, b.born_dead ?? null, b.weaned ?? null, b.note, c.user.id, b.end_date ?? null, b.observed_date ?? null]);
+  return rows[0];
+}));
+/** La saillie constatée doit tomber dans la période de lutte (début → fin, ou aujourd'hui si la lutte continue). */
+function checkObserved(observed: string, start: string, end: string | null) {
+  if (observed > today()) throw bad('date_in_future');
+  if (observed < start || (end && observed > end)) throw bad('observed_outside_mating');
+}
+/** Préciser après coup le jour de la saillie constatée (ou l'effacer). */
+animalsRouter.patch('/repro/:id', h(async (c) => {
+  await farmAccess(c, fid(c), 'write');
+  if (!isUuid(c.req.params.id)) throw notFound();
+  const b = parse(z.object({ observed_date: zDate.nullable() }), c.req.body);
+  const cur = await c.db.query('select * from repro_events where id = $1 and farm_id = $2', [c.req.params.id, fid(c)]);
+  const r = cur.rows[0];
+  if (!r) throw notFound();
+  if (r.type !== 'mating') throw bad('not_a_mating');
+  const span = (await c.db.query('select date::text as d, end_date::text as e from repro_events where id = $1', [r.id])).rows[0];
+  if (b.observed_date) checkObserved(b.observed_date, span.d, span.e);
+  const { rows } = await c.db.query('update repro_events set observed_date = $2 where id = $1 returning *', [r.id, b.observed_date]);
+  await recordHistory(c.db, { farmId: fid(c), table: 'repro_events', recordId: r.id, actor: c.user.id, action: 'update', before: r, after: rows[0] });
   return rows[0];
 }));
 animalsRouter.delete('/repro/:id', h(async (c) => {

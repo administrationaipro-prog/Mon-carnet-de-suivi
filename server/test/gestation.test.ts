@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { pool } from '../src/db.js';
 import { gestation } from '../src/lib/gestation.js';
-import { setup, makeAdmin, approvedFarmer, post } from './helpers.js';
+import { setup, makeAdmin, approvedFarmer, post, patch } from './helpers.js';
 
 describe('Estimation de la mise bas à partir d’une lutte', () => {
   it('lutte du 1er au 31 mars : mise bas vers le 13 août, fenêtre 24 juillet → 2 septembre', () => {
@@ -17,6 +17,13 @@ describe('Estimation de la mise bas à partir d’une lutte', () => {
     expect(gestation('2026-03-01', '2026-03-31', '2026-07-15').status).toBe('due_soon');
     expect(gestation('2026-03-01', '2026-03-31', '2026-08-10').status).toBe('due');
     expect(gestation('2026-03-01', '2026-03-31', '2026-09-10').status).toBe('overdue');
+  });
+  it('saillie constatée le 10 mars dans une lutte du 1er au 31 : 150 j ± 5 depuis ce jour', () => {
+    expect(gestation('2026-03-01', '2026-03-31', '2026-05-01', '2026-03-10')).toMatchObject({ observed: '2026-03-10', expected: '2026-08-07', earliest: '2026-08-02', latest: '2026-08-12', status: 'pregnant', day: 52 });
+    // bélier encore présent mais saillie vue : la brebis est comptée gestante
+    expect(gestation('2026-03-01', '2026-03-31', '2026-03-20', '2026-03-10').status).toBe('pregnant');
+    // une date hors lutte est ignorée par le calcul
+    expect(gestation('2026-03-01', '2026-03-31', '2026-05-01', '2026-02-01').expected).toBe('2026-08-13');
   });
 });
 
@@ -34,11 +41,29 @@ describe('Luttes enregistrées et gestations en cours', () => {
     expect(g).toHaveLength(1);
     expect(g[0]).toMatchObject({ ewe_name: 'Brebis B', ram_name: 'Bélier A', start, end, status: 'pregnant', day: 25 });
     expect((await F.get(`/api/farms/${F.farmId}/gestations?ewe=${ewe}`)).body).toHaveLength(1);
+    // l'éleveur a vu la saillie : il précise le jour, la mise bas est recalculée depuis ce jour
+    const iso = (n: number) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+    const add150 = (d: string) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + 150); return x.toISOString().slice(0, 10); };
+    expect((await patch(F, `/api/farms/${F.farmId}/repro/${g[0].id}`, { observed_date: iso(50) })).body.error).toBe('observed_outside_mating');
+    expect((await patch(F, `/api/farms/${F.farmId}/repro/${g[0].id}`, { observed_date: iso(5) })).body.error).toBe('observed_outside_mating');
+    expect((await patch(F, `/api/farms/${F.farmId}/repro/${g[0].id}`, { observed_date: iso(33) })).status).toBe(200);
+    const g2 = (await F.get(`/api/farms/${F.farmId}/gestations`)).body[0];
+    expect(g2).toMatchObject({ observed: iso(33), expected: add150(iso(33)), day: 33 });
+    expect((await F.get(`/api/farms/${F.farmId}/history?record=${g[0].id}`)).body.filter((h: any) => h.action === 'update')).toHaveLength(1);
+    expect((await patch(F, `/api/farms/${F.farmId}/repro/${g[0].id}`, { observed_date: null })).body.observed_date).toBeNull();
+    expect((await patch(F, `/api/farms/${F.farmId}/repro/${g[0].id}`, { observed_date: iso(33) })).status).toBe(200);
+    // saisie directe à l'enregistrement d'une lutte, refusée dans le futur
+    const ewe2 = await mk({ internal_id: 'C', name: 'Brebis C', sex: 'F' });
+    expect((await post(F, `/api/farms/${F.farmId}/repro`, { ewe_id: ewe2, type: 'mating', date: iso(3), observed_date: iso(-1) })).body.error).toBe('date_in_future');
+    const m2 = (await post(F, `/api/farms/${F.farmId}/repro`, { ewe_id: ewe2, type: 'mating', date: iso(3), observed_date: iso(2) })).body;
+    expect(m2.observed_date).toBeTruthy();
+    expect((await F.get(`/api/farms/${F.farmId}/gestations?ewe=${ewe2}`)).body[0]).toMatchObject({ observed: iso(2), status: 'pregnant' });
     // constat de gestation positif puis mise bas : la gestation disparaît
     await post(F, `/api/farms/${F.farmId}/repro`, { ewe_id: ewe, type: 'pregnancy_check', date: new Date().toISOString().slice(0, 10), result: 'positif' });
-    expect((await F.get(`/api/farms/${F.farmId}/gestations`)).body[0].confirmed).toBe(true);
-    await post(F, `/api/farms/${F.farmId}/repro`, { ewe_id: ewe, type: 'lambing', date: new Date().toISOString().slice(0, 10), born_alive: 2 });
-    expect((await F.get(`/api/farms/${F.farmId}/gestations`)).body).toHaveLength(0);
+    expect((await F.get(`/api/farms/${F.farmId}/gestations?ewe=${ewe}`)).body[0].confirmed).toBe(true);
+    const lamb = (await post(F, `/api/farms/${F.farmId}/repro`, { ewe_id: ewe, type: 'lambing', date: new Date().toISOString().slice(0, 10), born_alive: 2 })).body;
+    expect((await F.get(`/api/farms/${F.farmId}/gestations?ewe=${ewe}`)).body).toHaveLength(0);
+    expect((await patch(F, `/api/farms/${F.farmId}/repro/${lamb.id}`, { observed_date: iso(20) })).body.error).toBe('not_a_mating');
   });
 });
 

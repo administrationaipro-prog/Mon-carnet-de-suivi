@@ -450,6 +450,8 @@ create index if not exists orders_farm on orders(farm_id, created_at desc);
 
 -- Lutte : période de mise en contact bélier × brebis (date = début, end_date = fin facultative)
 alter table repro_events add column if not exists end_date date;
+-- Saillie constatée par l'éleveur (jour précis dans la période de lutte) : la mise bas est alors calculée depuis ce jour
+alter table repro_events add column if not exists observed_date date;
 
 -- ===================== Vétérinaires, parasitisme, coproscopie =====================
 alter table animals add column if not exists species text not null default 'ovine';

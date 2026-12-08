@@ -139,16 +139,16 @@ async function alerts(c: Ctx, farmId: string) {
     if (next) out.push({ type: 'vet_recommendation', rec_id: r.id, animal: r.label, product: r.label, due_date: next, recall: next !== start });
   }
   const lambing = await c.db.query(
-    `select r.ewe_id animal_id, coalesce(a.name, a.internal_id) animal, (r.date + (coalesce(r.end_date, r.date) - r.date) / 2 + 150) as due from repro_events r join animals a on a.id = r.ewe_id
-      where r.farm_id = $1 and r.type = 'mating' and r.date + (coalesce(r.end_date, r.date) - r.date) / 2 + 150 between current_date - 5 and current_date + 21
+    `select r.ewe_id animal_id, coalesce(a.name, a.internal_id) animal, (coalesce(r.observed_date, r.date + (coalesce(r.end_date, r.date) - r.date) / 2) + 150) as due from repro_events r join animals a on a.id = r.ewe_id
+      where r.farm_id = $1 and r.type = 'mating' and coalesce(r.observed_date, r.date + (coalesce(r.end_date, r.date) - r.date) / 2) + 150 between current_date - 5 and current_date + 21
         and not exists (select 1 from repro_events m where m.ewe_id = r.ewe_id and m.type = 'mating' and m.date > r.date)
         and not exists (select 1 from repro_events x where x.ewe_id = r.ewe_id and x.type in ('lambing','abortion') and x.date > r.date)`, [farmId]);
   for (const r of lambing.rows) out.push({ type: 'lambing_expected', animal_id: r.animal_id, animal: r.animal, due_date: r.due });
   // Protocole de reproduction : entrée dans les 6 dernières semaines (ration) et examen parasitaire avant mise bas
   const gest = await c.db.query(
-    `select r.ewe_id animal_id, coalesce(a.name, a.internal_id) animal, (r.date + (coalesce(r.end_date, r.date) - r.date) / 2 + 150) as due from repro_events r join animals a on a.id = r.ewe_id
+    `select r.ewe_id animal_id, coalesce(a.name, a.internal_id) animal, (coalesce(r.observed_date, r.date + (coalesce(r.end_date, r.date) - r.date) / 2) + 150) as due from repro_events r join animals a on a.id = r.ewe_id
       where r.farm_id = $1 and r.type = 'mating' and a.status = 'active'
-        and r.date + (coalesce(r.end_date, r.date) - r.date) / 2 + 150 between current_date + 14 and current_date + 49
+        and coalesce(r.observed_date, r.date + (coalesce(r.end_date, r.date) - r.date) / 2) + 150 between current_date + 14 and current_date + 49
         and not exists (select 1 from repro_events x where x.ewe_id = r.ewe_id and x.type in ('lambing','abortion','mating') and x.date > r.date)`, [farmId]);
   for (const r of gest.rows) {
     const due = new Date(r.due + 'T12:00:00Z');

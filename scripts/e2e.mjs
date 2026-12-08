@@ -594,9 +594,21 @@ try {
   await selectByText(desk.getByLabel(/^Bélier/), 'B1');
   await desk.locator('label.pick', { hasText: 'Perle' }).or(desk.locator('label.pick').first()).first().click();
   await expectText(desk, 'Mise bas prévue vers le');
+  // saillie constatée par l'éleveur : le jour précis remplace le milieu de la lutte
+  const fr = (iso) => iso.split('-').reverse().join('/');
+  const d30 = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10), d25 = new Date(Date.now() - 25 * 86400000).toISOString().slice(0, 10);
+  await desk.getByLabel(/^Saillie constatée le/).fill(d30);
+  const due30 = new Date(Date.parse(d30 + 'T12:00:00Z') + 150 * 86400000).toISOString().slice(0, 10);
+  await expectText(desk, `Mise bas prévue vers le ${fr(due30)}`);
   await desk.getByRole('button', { name: /Enregistrer la lutte \(1 brebis\)/ }).click();
   await expectText(desk, 'Luttes et gestations en cours');
   await desk.locator('.gest-bar').first().waitFor();
+  await expectText(desk, `saillie constatée le ${fr(d30)}`);
+  await desk.getByRole('button', { name: 'Modifier le jour de saillie' }).first().click();
+  await desk.getByLabel(/^Jour de la saillie constatée/).fill(d25);
+  await desk.locator('.list').getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await expectText(desk, `saillie constatée le ${fr(d25)}`);
+  await desk.locator('table').getByText(`saillie constatée le ${fr(d25)}`).waitFor();
   await shot(desk, '12a-lutte-gestation');
   // protocole alimentation + vermifuges, daté sur la lutte
   await desk.getByRole('button', { name: 'Voir le protocole' }).first().click();
@@ -615,7 +627,7 @@ try {
   await desk.getByRole('button', { name: 'Clair', exact: true }).click();
   if ((await desk.evaluate(() => getComputedStyle(document.body).backgroundColor)) === 'rgb(20, 13, 19)') throw new Error('thème clair non appliqué');
   await desk.getByRole('button', { name: 'Automatique', exact: true }).click();
-  log('Lutte sur une période (bélier × brebis) : mise bas estimée et gestation suivie ; choix Clair / Sombre / Automatique mémorisé');
+  log('Lutte sur une période (bélier × brebis) : mise bas estimée, saillie constatée précisée (date exacte), gestation suivie ; choix Clair / Sombre / Automatique mémorisé');
 
   // ---------- Aucune page ne doit déborder horizontalement sur un petit téléphone ----------
   await desk.setViewportSize({ width: 360, height: 740 });
