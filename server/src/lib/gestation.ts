@@ -12,21 +12,28 @@ const diff = (a: string, b: string) => Math.round((Date.parse(b + 'T12:00:00Z') 
 
 export type GestationStatus = 'mating' | 'pregnant' | 'due_soon' | 'due' | 'overdue';
 
-export function gestation(start: string, end: string | null, today: string) {
+/** Jour de référence : la saillie constatée si l'éleveur l'a vue, sinon le milieu de la lutte. */
+function reference(start: string, end: string | null, observed?: string | null) {
   const stop = end && end > start ? end : start;
-  const mid = add(start, Math.floor(diff(start, stop) / 2));
+  const obs = observed && observed >= start ? observed : null;
+  return { stop, obs, mid: obs ?? add(start, Math.floor(diff(start, stop) / 2)) };
+}
+
+export function gestation(start: string, end: string | null, today: string, observed?: string | null) {
+  const { stop, obs, mid } = reference(start, end, observed);
   const expected = add(mid, GESTATION_DAYS);
-  const earliest = add(start, GESTATION_DAYS - GESTATION_MARGIN);
-  const latest = add(stop, GESTATION_DAYS + GESTATION_MARGIN);
+  // saillie constatée : 150 j ± 5 depuis ce jour ; sinon fenêtre couvrant toute la lutte
+  const earliest = add(obs ?? start, GESTATION_DAYS - GESTATION_MARGIN);
+  const latest = add(obs ?? stop, GESTATION_DAYS + GESTATION_MARGIN);
   // jours de gestation comptés depuis le milieu de la lutte (borné entre 0 et 150)
   const day = Math.max(0, Math.min(GESTATION_DAYS, diff(mid, today)));
   let status: GestationStatus;
-  if (today <= stop) status = 'mating';
+  if (today <= stop && !obs) status = 'mating';
   else if (today > latest) status = 'overdue';
   else if (today >= earliest) status = 'due';
   else if (diff(today, earliest) <= 14) status = 'due_soon';
   else status = 'pregnant';
-  return { start, end: end ?? null, mid, expected, earliest, latest, day, progress: Math.round((day / GESTATION_DAYS) * 100), days_left: Math.max(0, diff(today, expected)), status };
+  return { start, end: end ?? null, observed: obs, mid, expected, earliest, latest, day, progress: Math.round((day / GESTATION_DAYS) * 100), days_left: Math.max(0, diff(today, expected)), status };
 }
 
 /**
@@ -34,9 +41,8 @@ export function gestation(start: string, end: string | null, today: string) {
  * préparation à la lutte → lutte → début de gestation (1er tiers ≈ 50 j) → milieu → 6 dernières semaines → lactation.
  */
 export type PhaseKey = 'prep' | 'mating' | 'early' | 'mid' | 'late' | 'lactation';
-export function phases(start: string, end: string | null) {
-  const stop = end && end > start ? end : start;
-  const mid = add(start, Math.floor(diff(start, stop) / 2));
+export function phases(start: string, end: string | null, observed?: string | null) {
+  const { stop, mid } = reference(start, end, observed);
   const expected = add(mid, GESTATION_DAYS);
   const all: { key: PhaseKey; from: string; to: string }[] = [
     { key: 'prep', from: add(start, -30), to: add(start, -1) },

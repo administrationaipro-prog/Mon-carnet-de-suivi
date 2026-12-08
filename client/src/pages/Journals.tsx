@@ -88,18 +88,18 @@ export function Repro() {
   const list = useLoad<any[]>(farm ? `/farms/${farm.id}/repro` : null);
   const animals = useLoad<any[]>(farm ? `/farms/${farm.id}/animals` : null);
   const [ewes, setEwes] = useState<Set<string>>(new Set(params.get('ewe') ? [params.get('ewe')!] : []));
-  const init = { ewe_id: params.get('ewe') ?? '', type: 'mating', date: todayIso(), end_date: '', ram_id: '', result: '', born_alive: '', born_dead: '', weaned: '', note: '' };
+  const init = { ewe_id: params.get('ewe') ?? '', type: 'mating', date: todayIso(), end_date: '', observed_date: '', ram_id: '', result: '', born_alive: '', born_dead: '', weaned: '', note: '' };
   const [f, setF] = useState(init);
   const [gKey, setGKey] = useState(0);
   const s = useSubmit(async () => {
     const targets = f.type === 'mating' ? [...ewes] : [f.ewe_id];
     for (const ewe of targets) {
-      await post(`/farms/${farm!.id}/repro`, { ewe_id: ewe, type: f.type, date: f.date, end_date: f.type === 'mating' ? strOrNull(f.end_date) : null, ram_id: f.type === 'mating' ? strOrNull(f.ram_id) : null, result: strOrNull(f.result),
+      await post(`/farms/${farm!.id}/repro`, { ewe_id: ewe, type: f.type, date: f.date, end_date: f.type === 'mating' ? strOrNull(f.end_date) : null, observed_date: f.type === 'mating' && ewes.size === 1 ? strOrNull(f.observed_date) : null, ram_id: f.type === 'mating' ? strOrNull(f.ram_id) : null, result: strOrNull(f.result),
         born_alive: f.type === 'lambing' ? numOrNull(f.born_alive) : null, born_dead: f.type === 'lambing' ? numOrNull(f.born_dead) : null, weaned: f.type === 'weaning' ? numOrNull(f.weaned) : null, note: strOrNull(f.note) });
     }
     setF({ ...init, ewe_id: '' }); setEwes(new Set()); list.reload(); setGKey((k) => k + 1);
   });
-  const est = f.type === 'mating' ? estimateLambing(f.date, f.end_date) : null;
+  const est = f.type === 'mating' ? estimateLambing(f.date, f.end_date, ewes.size === 1 ? f.observed_date : null) : null;
   const females = (animals.data ?? []).filter((a) => a.sex === 'F' && a.status === 'active');
   const toggleEwe = (id: string) => { const n = new Set(ewes); n.has(id) ? n.delete(id) : n.add(id); setEwes(n); };
   const rm = useSubmit(async (id: string) => { await del(`/farms/${farm!.id}/repro/${id}`); list.reload(); });
@@ -116,6 +116,7 @@ export function Repro() {
               <Field label={t('repro_type')}><select value={f.type} onChange={up('type')}>{['mating', 'pregnancy_check', 'lambing', 'weaning', 'abortion'].map((x) => <option key={x} value={x}>{t(`rtype.${x}`)}</option>)}</select></Field>
               <Field label={f.type === 'mating' ? t('lutte_start') : t('date')} required><input type="date" required max={todayIso()} value={f.date} onChange={up('date')} /></Field>
               {f.type === 'mating' && <Field label={t('lutte_end')} hint={t('lutte_end_hint')}><input type="date" min={f.date} value={f.end_date} onChange={up('end_date')} /></Field>}
+              {f.type === 'mating' && ewes.size <= 1 && <Field label={t('lutte_observed')} hint={t('lutte_observed_hint')}><input type="date" min={f.date} max={f.end_date && f.end_date < todayIso() ? f.end_date : todayIso()} value={f.observed_date} onChange={up('observed_date')} /></Field>}
               {f.type === 'mating' && <AnimalSelect label={t('ram')} sex="M" value={f.ram_id} onChange={(v) => setF({ ...f, ram_id: v })} />}
               {f.type === 'lambing' && <>
                 <Field label={t('born_alive')} required><input type="number" required min={0} max={8} value={f.born_alive} onChange={up('born_alive')} /></Field>
@@ -134,18 +135,19 @@ export function Repro() {
                 ))}</div>
               </div>
             )}
+            {f.type === 'mating' && ewes.size > 1 && <p className="small muted" style={{ margin: 0 }}>{t('lutte_observed_many')}</p>}
             {est && <div className="decision none"><b>{t('lutte_estimate', { date: d(est.expected) })}</b><small>{t('lutte_estimate_window', { a: d(est.earliest), b: d(est.latest) })}</small></div>}
             <ErrorMsg error={s.error} />
             <button className="btn primary" disabled={s.busy || (f.type === 'mating' && !ewes.size)}>{f.type === 'mating' ? t('lutte_save', { n: ewes.size }) : t('add')}</button>
           </form>
         </Card>
       )}
-      <Gestations key={gKey} />
+      <Gestations key={gKey} onChange={list.reload} />
       <ErrorMsg error={rm.error || list.error} />
       <div className="table-wrap"><table className="table">
         <thead><tr><th>{t('date')}</th><th>{t('ewe')}</th><th>{t('repro_type')}</th><th>{t('ram')}</th><th className="num">{t('born_alive')}</th><th className="num">{t('born_dead')}</th><th className="num">{t('weaned')}</th><th>{t('result')}</th>{canWrite(farm.role) && <th />}</tr></thead>
         <tbody>{(list.data ?? []).map((x) => (
-          <tr key={x.id}><td>{d(x.date)}{x.end_date ? ` → ${d(x.end_date)}` : ''}</td><td><Link to={`/herd/${x.ewe_id}`}>{x.ewe_internal_id}</Link></td><td>{t(`rtype.${x.type}`)}</td><td>{x.ram_internal_id ?? ''}</td>
+          <tr key={x.id}><td>{d(x.date)}{x.end_date ? ` → ${d(x.end_date)}` : ''}{x.observed_date ? <div className="small muted">{t('gest_observed', { a: d(x.observed_date) })}</div> : null}</td><td><Link to={`/herd/${x.ewe_id}`}>{x.ewe_internal_id}</Link></td><td>{t(`rtype.${x.type}`)}</td><td>{x.ram_internal_id ?? ''}</td>
             <td className="num">{x.born_alive ?? ''}</td><td className="num">{x.born_dead ?? ''}</td><td className="num">{x.weaned ?? ''}</td><td>{x.result ?? ''}</td>
             {canWrite(farm.role) && <td><button className="btn small ghost" onClick={() => window.confirm(t('delete') + ' ?') && rm.run(x.id)}>✕</button></td>}</tr>
         ))}</tbody>
