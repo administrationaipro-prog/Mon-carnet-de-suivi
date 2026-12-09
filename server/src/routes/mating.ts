@@ -19,6 +19,25 @@ const GESTATION_DAYS = 150;
  * - performances OBSERVÉES (parents, descendants) — descriptives : l'héritabilité n'est pas appliquée ;
  * - taux de réussite historique des saillies (saillies suivies d'une mise bas 100–200 j plus tard), avec intervalle et effectif.
  */
+/** Parenté d'un bélier avec chaque femelle active : affichée directement au moment de la mise en lutte. */
+matingRouter.get('/mating/check', h(async (c) => {
+  await farmAccess(c, fid(c), 'read');
+  const q = parse(z.object({ ram: zUuid }), c.req.query);
+  const animals = (await c.db.query('select id, sex, status, sire_id, dam_id from animals where farm_id = $1', [fid(c)])).rows;
+  const ram = animals.find((a) => a.id === q.ram);
+  if (!ram) throw notFound('animal_not_found');
+  if (ram.sex !== 'M') throw bad('sire_must_be_male');
+  const ped = new Pedigree(animals);
+  const lim = await inbreedingLimits(c.db);
+  const out: { ewe_id: string; coefficient_percent: number | null; level: string }[] = [];
+  for (const e of animals) {
+    if (e.sex !== 'F' || e.status !== 'active') continue;
+    try { const k = ped.kinship(ram.id, e.id); out.push({ ewe_id: e.id, coefficient_percent: toPercent(k), level: inbreedingVerdict(k, lim.warn, lim.max) }); }
+    catch { out.push({ ewe_id: e.id, coefficient_percent: null, level: 'refused' }); }
+  }
+  return { warn: lim.warn, max: lim.max, ewes: out };
+}));
+
 matingRouter.get('/mating-simulator', h(async (c) => {
   await farmAccess(c, fid(c), 'read');
   const q = parse(z.object({ ram: zUuid, ewe: zUuid, date: zDate.optional() }), c.req.query);

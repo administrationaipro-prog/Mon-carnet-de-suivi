@@ -609,39 +609,98 @@ try {
   await f2.getByText('Acceptée').first().waitFor();
   log('Saillies entre élevages : publication depuis la fiche, catalogue (compatibilité), simulation à deux, proposition acceptée');
 
-  // ---------- Lutte bélier × brebis sur une période : estimation de la mise bas ; thème clair / sombre ----------
-  await desk.goto(`${BASE}/repro`);
-  const d40 = new Date(Date.now() - 40 * 86400000).toISOString().slice(0, 10), d10 = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
-  await desk.getByLabel(/^Début de la lutte/).fill(d40);
-  await desk.getByLabel(/^Fin de la lutte/).fill(d10);
-  await selectByText(desk.getByLabel(/^Bélier/), 'B1');
-  await desk.locator('label.pick', { hasText: 'Perle' }).or(desk.locator('label.pick').first()).first().click();
-  await expectText(desk, 'Mise bas prévue vers le');
-  // saillie constatée par l'éleveur : le jour précis remplace le milieu de la lutte
+  // ---------- Reproduction : une seule page (suivi, tester un couple, carrières) ----------
   const fr = (iso) => iso.split('-').reverse().join('/');
-  const d30 = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10), d25 = new Date(Date.now() - 25 * 86400000).toISOString().slice(0, 10);
-  await desk.getByLabel(/^Saillie constatée le/).fill(d30);
+  const ago = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+  const d40 = ago(40), d30 = ago(30), d10 = ago(10);
+  await desk.goto(`${BASE}/repro`);
+  await desk.getByRole('tab', { name: /Suivi/ }).waitFor();
+  await expectText(desk, 'Aucun bélier en lutte en ce moment.');
+  // 1) mise en lutte : la parenté s'affiche dès le choix du bélier
+  await desk.getByRole('link', { name: 'Mettre en lutte', exact: true }).click();
+  await desk.locator('.pick-card', { hasText: 'PERE-X' }).click();
+  await desk.locator('.ewe-row', { hasText: 'MERE-X' }).locator('.lvl.ok').waitFor();
+  await desk.locator('.ewe-row', { hasText: 'SOEUR-X' }).locator('.lvl.refused').waitFor();
+  if (!(await desk.getByRole('checkbox', { name: 'SOEUR-X', exact: true }).isDisabled())) throw new Error('la fille du bélier devrait être bloquée');
+  await desk.getByRole('checkbox', { name: 'MERE-X', exact: true }).check();
+  await desk.getByLabel(/^Bélier mis le/).fill(d40);
+  await expectText(desk, 'Mises bas attendues du');
+  await shot(desk, '12a0-mise-en-lutte');
+  await desk.getByRole('button', { name: /Mettre 1 brebis en lutte/ }).click();
+  // 2) lutte en cours : saillie vue d'un toucher, puis retrait du bélier
+  await expectText(desk, 'avec 1 brebis · depuis 40 j');
+  await desk.locator('.lutte-box').getByRole('button', { name: 'MERE-X', exact: true }).click();
+  await desk.getByLabel('Saillie constatée le').fill(d30);
+  await desk.locator('.lutte-box').getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await expectText(desk, `✓ MERE-X · vue ${fr(d30).slice(0, 5)}`);
+  await shot(desk, '12a-lutte-en-cours');
+  await desk.getByRole('button', { name: /Retirer le bélier/ }).click();
+  await desk.getByLabel('Fin de la lutte').fill(d10);
+  await desk.getByRole('button', { name: /Confirmer/ }).click();
+  await expectText(desk, 'Aucun bélier en lutte en ce moment.');
   const due30 = new Date(Date.parse(d30 + 'T12:00:00Z') + 150 * 86400000).toISOString().slice(0, 10);
-  await expectText(desk, `Mise bas prévue vers le ${fr(due30)}`);
-  await desk.getByRole('button', { name: /Enregistrer la lutte \(1 brebis\)/ }).click();
-  await expectText(desk, 'Luttes et gestations en cours');
-  await desk.locator('.gest-bar').first().waitFor();
-  await expectText(desk, `saillie constatée le ${fr(d30)}`);
-  await desk.getByRole('button', { name: 'Modifier le jour de saillie' }).first().click();
-  await desk.getByLabel(/^Jour de la saillie constatée/).fill(d25);
-  await desk.locator('.list').getByRole('button', { name: 'Enregistrer', exact: true }).click();
-  await expectText(desk, `saillie constatée le ${fr(d25)}`);
-  await desk.locator('table').getByText(`saillie constatée le ${fr(d25)}`).waitFor();
-  await shot(desk, '12a-lutte-gestation');
-  // protocole alimentation + vermifuges, daté sur la lutte
+  await expectText(desk, `Saillie vue le ${fr(d30)}`);
+  await expectText(desk, `prévue le ${fr(due30)}`);
+  // 3) échographie en un geste
+  await desk.getByRole('button', { name: /Noter l’échographie/ }).first().click();
+  await desk.getByRole('button', { name: 'MERE-X est pleine' }).click();
+  await expectText(desk, 'gestation confirmée');
+  await shot(desk, '12b-suivi-gestation');
+  // protocole alimentation + vermifuges, daté sur la gestation
   await desk.getByRole('button', { name: 'Voir le protocole' }).first().click();
-  await expectText(desk, 'Début de gestation (1er tiers)');
   await expectText(desk, 'albendazole est contre-indiqué');
-  await shot(desk, '12b-protocole-lutte');
   await desk.getByRole('link', { name: 'Protocole alimentation et vermifuges' }).first().click();
   await expectText(desk, 'Lactation (8 premières semaines)');
   await expectText(desk, 'ce n’est pas une prescription');
   await shot(desk, '12c-protocole-guide');
+  // 4) mise bas : 2 agneaux créés dans le cheptel avec mère et père
+  await desk.goto(`${BASE}/repro`);
+  await desk.getByRole('link', { name: 'Mise bas', exact: true }).click();
+  await desk.locator('.ewe-pick', { hasText: 'MERE-X' }).click();
+  await expectText(desk, 'gestante de PERE-X');
+  await desk.getByRole('button', { name: 'Plus — Nés vivants' }).click();
+  const cards = desk.locator('.lamb-card');
+  await cards.nth(0).getByRole('button', { name: /Mâle/ }).click();
+  await cards.nth(1).getByRole('button', { name: /Femelle/ }).click();
+  await desk.getByLabel('Poids de l’agneau 1 (kg)').fill('3,4');
+  await desk.getByLabel('Numéro de boucle de l’agneau 1').fill(`FR972${RUN}`);
+  await expectText(desk, 'Les 2 agneau(x) seront ajoutés');
+  await shot(desk, '12d-mise-bas');
+  await desk.getByRole('button', { name: /Enregistrer la mise bas/ }).click();
+  await expectText(desk, '2 agneau(x) ajouté(s) à « Mon cheptel »');
+  await desk.getByRole('link', { name: /MERE-X-\d{4}-1/ }).click();
+  await desk.getByRole('tab', { name: 'Famille' }).click();
+  await expectText(desk, 'PERE-X');
+  // 5) mise bas sans réseau : gardée sur l'appareil puis envoyée
+  await desk.goto(`${BASE}/repro/mise-bas`);
+  await desk.getByLabel('Une autre brebis').selectOption({ label: 'SOEUR-X' });
+  await desk.getByRole('button', { name: 'Continuer' }).click();
+  await desk.locator('.lamb-card').first().getByRole('button', { name: /Femelle/ }).click();
+  await desk.context().setOffline(true);
+  await desk.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await expectText(desk, 'hors connexion ✓');
+  await desk.getByRole('button', { name: /Enregistrer la mise bas/ }).click();
+  await expectText(desk, 'Pas de réseau : la mise bas');
+  await desk.context().setOffline(false);
+  await desk.evaluate(() => window.dispatchEvent(new Event('online')));
+  let lambSynced = 0;
+  for (let i = 0; i < 20 && !lambSynced; i++) {
+    await desk.waitForTimeout(300);
+    lambSynced = await desk.evaluate(async (fid) => (await (await fetch(`/api/farms/${fid}/repro`, { credentials: 'same-origin' })).json()).filter((r) => r.type === 'lambing' && r.ewe_internal_id === 'SOEUR-X').length, farmId);
+  }
+  if (lambSynced !== 1) throw new Error('mise bas hors connexion non synchronisée : ' + lambSynced);
+  // 6) carrières et tester un couple
+  await desk.goto(`${BASE}/repro?tab=carrieres`);
+  await expectText(desk, 'Agneaux nés vivants par mise bas');
+  await desk.locator('.ewe-pick', { hasText: 'MERE-X' }).click();
+  await expectText(desk, 'agneaux par portée');
+  await shot(desk, '12e-carrieres');
+  await desk.goto(`${BASE}/simulateur?ram=${pere.id}&ewe=${mere.id}`);
+  await desk.getByRole('tab', { name: /Tester un couple/, selected: true }).waitFor();
+  await expectText(desk, 'Bon couple');
+  await desk.getByRole('link', { name: /Mettre ce couple en lutte/ }).waitFor();
+  await shot(desk, '12f-tester-un-couple');
+  if (await desk.locator('nav').getByText('Simulateur de saillie').count()) throw new Error('le simulateur ne devrait plus être dans le menu');
   await desk.goto(`${BASE}/account`);
   await desk.getByRole('button', { name: 'Sombre', exact: true }).click();
   if ((await desk.evaluate(() => document.documentElement.dataset.theme)) !== 'dark') throw new Error('thème sombre non appliqué');
@@ -650,12 +709,12 @@ try {
   await desk.getByRole('button', { name: 'Clair', exact: true }).click();
   if ((await desk.evaluate(() => getComputedStyle(document.body).backgroundColor)) === 'rgb(20, 13, 19)') throw new Error('thème clair non appliqué');
   await desk.getByRole('button', { name: 'Automatique', exact: true }).click();
-  log('Lutte sur une période (bélier × brebis) : mise bas estimée, saillie constatée précisée (date exacte), gestation suivie ; choix Clair / Sombre / Automatique mémorisé');
+  log('Reproduction : mise en lutte avec parenté 🟢🔴, saillie vue, bélier retiré, échographie, mise bas (agneaux créés, hors connexion), carrières, tester un couple ; thème Clair / Sombre / Automatique mémorisé');
 
   // ---------- Aucune page ne doit déborder horizontalement sur un petit téléphone ----------
   await desk.setViewportSize({ width: 360, height: 740 });
   const overflowing = [];
-  for (const path of ['/', '/herd', `/herd/${b1.id}`, '/herd/new', '/weigh', '/analytics', '/feeding', '/stock', '/boutique', '/health', '/repro', '/simulateur', '/parcels', '/members', '/collective', '/account', '/notifications', '/installer', '/parasitisme', '/parasitisme/tournee', '/parasitisme/seuils/ovine', '/veterinaire', '/saillies', '/saillies?tab=mine']) {
+  for (const path of ['/', '/herd', `/herd/${b1.id}`, '/herd/new', '/weigh', '/analytics', '/feeding', '/stock', '/boutique', '/health', '/repro', '/repro?tab=test', '/repro?tab=carrieres', '/repro/lutte', '/repro/mise-bas', '/repro/echographie', '/repro/journal', '/parcels', '/members', '/collective', '/account', '/notifications', '/installer', '/parasitisme', '/parasitisme/tournee', '/parasitisme/seuils/ovine', '/veterinaire', '/saillies', '/saillies?tab=mine']) {
     await desk.goto(BASE + path); await desk.waitForTimeout(400);
     const extra = await desk.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (extra > 1) overflowing.push(`${path} (+${extra}px)`);

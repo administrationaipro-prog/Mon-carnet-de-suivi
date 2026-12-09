@@ -129,9 +129,9 @@ function useTasks(alerts: any[]): Task[] {
   }
   for (const a of alerts.filter((x) => !x.type.startsWith('stock') && !x.type.startsWith('weighing'))) {
     if (a.type === 'vet_recommendation') { out.push({ key: `vr${a.rec_id}${a.due_date}`, to: '/health', icon: 'health', color: 'blue', title: t('alert_t.vet_recommendation'), sub: `${a.animal} · ${d(a.due_date)}`, chip: chipFor(a.due_date) }); continue; }
-    const repro = a.type.startsWith('repro_') || a.type === 'lambing_expected';
+    const repro = a.type.startsWith('repro_') || a.type === 'lambing_expected' || a.type === 'lamb_untagged';
     const icon: IconName = repro ? 'repro' : 'health';
-    out.push({ key: `${a.type}${a.animal_id}${a.due_date}`, to: a.type.startsWith('repro_') ? '/repro/protocole' : `/herd/${a.animal_id}`, icon, color: repro ? 'gold' : 'blue', title: t(`alert_t.${a.type}`, { product: a.product ?? '' }), sub: `${a.animal} · ${d(a.due_date)}`, chip: chipFor(a.due_date) });
+    out.push({ key: `${a.type}${a.animal_id}${a.due_date}`, to: a.type.startsWith('repro_') ? '/repro/protocole' : a.type === 'lambing_expected' ? `/repro/mise-bas?ewe=${a.animal_id}` : a.type === 'lamb_untagged' ? `/herd/${a.animal_id}/edit` : `/herd/${a.animal_id}`, icon, color: repro ? 'gold' : 'blue', title: t(`alert_t.${a.type}`, { product: a.product ?? '' }), sub: `${a.animal} · ${d(a.due_date)}`, chip: chipFor(a.due_date) });
   }
   if (soon.length) {
     const n = names(soon);
