@@ -473,6 +473,7 @@ const fr = {
   rh_careers_note: 'Chiffres tirés de vos saisies, pour vous aider à choisir les brebis à garder. Aucun conseil imposé.', rh_no_ewes: 'Aucune brebis active.',
   rh_good_pair: 'Bon couple', rh_put_in_lutte: 'Mettre ce couple en lutte', rh_find_other_ram: 'Chercher un bélier chez un autre éleveur',
   'alert_t.lamb_untagged': 'Boucler l’agneau', 'alert.lamb_untagged': 'Agneau à boucler (né le {date} − 7 j)', q_lambing: 'Mise bas {n} agneau(x)', 'err.official_id_taken': 'Ce numéro de boucle existe déjà dans le cheptel ({official_id}).', 'err.official_id_duplicate': 'Deux agneaux ont le même numéro de boucle.', 'err.client_uuid_conflict': 'Cette saisie a déjà été envoyée pour un autre animal.',
+  vet_ordinal_phone: 'Ce numéro ressemble à un numéro de téléphone. Indiquez votre n° d’inscription à l’Ordre (il figure sur votre carte ordinale), pas votre téléphone.', vet_ordinal_phone_admin: 'Ce numéro ressemble à un numéro de téléphone, pas à un n° d’inscription à l’Ordre. Vérifiez avant de valider.', vet_check_ordre: 'Vérifier dans l’annuaire de l’Ordre', vet_copy_name: 'Copier le nom', copied: 'Copié',
   'err.end_before_start': 'La fin précède le début.', 'err.mail_not_configured': 'Envoi des courriels non configuré.', 'err.followup_before_date': 'Le suivi précède la date de l’événement.', 'err.account_suspended': 'Compte suspendu.',
 };
 
@@ -930,6 +931,7 @@ const en: Record<keyof typeof fr, string> = {
   rh_careers_note: 'Figures from your records, to help you choose which ewes to keep. No advice imposed.', rh_no_ewes: 'No active ewe.',
   rh_good_pair: 'Good pair', rh_put_in_lutte: 'Put this pair together', rh_find_other_ram: 'Look for a ram at another farm',
   'alert_t.lamb_untagged': 'Tag the lamb', 'alert.lamb_untagged': 'Lamb to tag (born {date} − 7 d)', q_lambing: 'Lambing {n} lamb(s)', 'err.official_id_taken': 'This ear tag already exists in the flock ({official_id}).', 'err.official_id_duplicate': 'Two lambs have the same ear tag.', 'err.client_uuid_conflict': 'This entry was already sent for another animal.',
+  vet_ordinal_phone: 'This looks like a phone number. Enter your veterinary council registration number (on your registration card), not your phone.', vet_ordinal_phone_admin: 'This looks like a phone number, not a veterinary council registration number. Check before approving.', vet_check_ordre: 'Check in the veterinary council register', vet_copy_name: 'Copy the name', copied: 'Copied',
   'err.end_before_start': 'End is before start.', 'err.mail_not_configured': 'Email sending not configured.', 'err.followup_before_date': 'Follow-up is before the event date.', 'err.account_suspended': 'Account suspended.',
 };
 

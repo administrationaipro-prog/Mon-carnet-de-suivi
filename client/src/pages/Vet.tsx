@@ -20,7 +20,8 @@ export function VetProfileForm({ onDone }: { onDone?: () => void }) {
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); s.run(); }}>
       <div className="grid2">
-        <Field label={t('vet_ordinal')} required hint={t('vet_ordinal_hint')}><input required minLength={3} maxLength={20} inputMode="numeric" value={f.ordinal_number} onChange={up('ordinal_number')} /></Field>
+        <Field label={t('vet_ordinal')} required hint={t('vet_ordinal_hint')}><input required minLength={3} maxLength={20} inputMode="numeric" value={f.ordinal_number} onChange={up('ordinal_number')} />
+          {looksLikePhone(f.ordinal_number) && <small className="field-warn" role="alert">⚠️ {t('vet_ordinal_phone')}</small>}</Field>
         <Field label={t('vet_clinic')} required><input required minLength={2} maxLength={150} value={f.clinic} onChange={up('clinic')} /></Field>
         <Field label={t('territory')}><select value={f.territory_code} onChange={up('territory_code')}>{(terr.data ?? []).filter((x) => x.active).map((x) => <option key={x.code} value={x.code}>{lang === 'fr' ? x.name_fr : x.name_en}</option>)}</select></Field>
         <Field label={t('vet_phone')} hint={t('vet_phone_hint')}><input type="tel" maxLength={30} value={f.phone} onChange={up('phone')} /></Field>
@@ -198,7 +199,21 @@ export function VerifyPage() {
   );
 }
 
+/** Le n° saisi ressemble-t-il à un numéro de téléphone plutôt qu'à un n° d'inscription à l'Ordre ? */
+export function looksLikePhone(v: string | null | undefined) {
+  const raw = (v ?? '').trim();
+  const d = raw.replace(/[\s.\-]/g, '');
+  return /^(\+|00)\d{8,}$/.test(d) || /^0[1-9]\d{8}$/.test(d) || (/^\d+$/.test(d) && d.length >= 10);
+}
+const ORDRE_URL = 'https://www.veterinaire.fr/';
+
 /** Administration : vérification des vétérinaires (n° d'inscription à l'Ordre). */
+function CopyName({ name }: { name: string }) {
+  const { t } = useApp();
+  const [ok, setOk] = useState(false);
+  return <button type="button" className="btn small ghost" onClick={async () => { try { await navigator.clipboard.writeText(name); setOk(true); setTimeout(() => setOk(false), 2000); } catch { window.prompt(t('vet_copy_name'), name); } }}>{ok ? `✓ ${t('copied')}` : `📋 ${t('vet_copy_name')}`}</button>;
+}
+
 export function AdminVets() {
   const { t, dt } = useApp();
   const list = useLoad<any[]>('/admin/vets');
@@ -216,6 +231,11 @@ export function AdminVets() {
           <li key={v.user_id} className="stack-sm">
             <div className="row between"><span><b>Dr {v.first_name} {v.last_name}</b> · {v.email}</span><Badge kind={STATUS_KIND[v.status]}>{t(`vetst.${v.status}`)}</Badge></div>
             <div className="small muted">{t('vet_ordinal')} : <b>{v.ordinal_number}</b> · {v.clinic} · {v.territory_code ?? '—'} · {v.phone ?? '—'} · {dt(v.created_at)} · {t('vet_active_clients', { n: v.active_clients })}</div>
+            {looksLikePhone(v.ordinal_number) && <Notice kind="warn">⚠️ {t('vet_ordinal_phone_admin')}</Notice>}
+            {v.status !== 'verified' && <div className="row wrap">
+              <a className="btn small" href={ORDRE_URL} target="_blank" rel="noopener noreferrer">🔎 {t('vet_check_ordre')}</a>
+              <CopyName name={`${v.first_name} ${v.last_name}`} />
+            </div>}
             <div className="row">
               {v.status !== 'verified' && <button className="btn small primary" disabled={s.busy} onClick={() => s.run(v.user_id, 'verified')}>{t('vet_verify')}</button>}
               {v.status === 'pending' && <button className="btn small danger" disabled={s.busy} onClick={() => s.run(v.user_id, 'rejected')}>{t('reject')}</button>}
