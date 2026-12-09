@@ -119,7 +119,7 @@ function WeighOne() {
           <ul className="list">
             {conflicts.map((q) => (
               <li key={q.client_uuid} className="stack-sm">
-                <div><strong>{q.animalLabel}</strong> — {d(q.body.date)} — {num(q.body.weight_kg, 2)} kg</div>
+                <div><strong>{q.animalLabel}</strong> — {d(q.body.date)} — {q.kind === 'lambing' ? t('q_lambing', { n: (q.body.lambs ?? []).length }) : `${num(q.body.weight_kg, 2)} kg`}</div>
                 <Notice kind="warn">{q.conflict!.code === 'confirmation_required' ? t('confirm_warnings', { list: (q.conflict!.details?.warnings ?? []).map((w: string) => t(`warn.${w}`)).join(' ; ') }) : t(`err.${q.conflict!.code}`)}</Notice>
                 <div className="row">
                   {q.conflict!.code === 'confirmation_required' && <button className="btn primary small" onClick={() => flush({ confirmUuid: q.client_uuid })}>{t('confirm')}</button>}

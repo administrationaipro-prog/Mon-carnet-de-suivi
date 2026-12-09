@@ -5,14 +5,21 @@ import { useApp } from '../state';
 import { Card, ErrorMsg, Field, Loading, Notice, useLoad } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { InbreedingGauge } from '../components/InbreedingGauge';
+import { AnimalPortrait } from '../components/AnimalPortrait';
 
-/** Simulateur de saillie : lecture seule, aucune donnée enregistrée. */
-export function Mating() {
+const LEVEL_EMOJI: Record<string, string> = { ok: '🟢', warning: '🟠', refused: '🔴' };
+
+/** Simulateur de saillie (« Tester un couple ») : lecture seule, aucune donnée enregistrée. */
+export function Mating({ embedded = false }: { embedded?: boolean }) {
   const { t, farm, d, num, pct } = useApp();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const writer = farm?.role === 'owner' || farm?.role === 'collaborator';
   const animals = useLoad<any[]>(farm ? `/farms/${farm.id}/animals` : null);
-  const [ram, setRam] = useState(params.get('ram') ?? '');
-  const [ewe, setEwe] = useState(params.get('ewe') ?? '');
+  const [ram, setRam0] = useState(params.get('ram') ?? '');
+  const [ewe, setEwe0] = useState(params.get('ewe') ?? '');
+  const keep = (k: string, v: string) => { if (!embedded) return; const p = new URLSearchParams(params); v ? p.set(k, v) : p.delete(k); setParams(p, { replace: true }); };
+  const setRam = (v: string) => { setRam0(v); keep('ram', v); };
+  const setEwe = (v: string) => { setEwe0(v); keep('ewe', v); };
   const [date, setDate] = useState(todayIso());
   const sim = useLoad<any>(farm && ram && ewe ? `/farms/${farm.id}/mating-simulator?ram=${ram}&ewe=${ewe}&date=${date}` : null, [ram, ewe, date]);
   if (!farm) return null;
@@ -28,9 +35,9 @@ export function Mating() {
 
   return (
     <div className="stack">
-      <h1><Icon name="dna" size={26} />{t('sim_title')}</h1>
+      {!embedded && <h1><Icon name="dna" size={26} />{t('sim_title')}</h1>}
       <p className="muted" style={{ margin: 0 }}>{t('sim_intro')}</p>
-      <Link className="task" to="/saillies"><span className="ic plum"><Icon name="users" /></span><span className="t"><b>{t('br_with_other')}</b><small>{t('br_with_other_sub')}</small></span><Icon name="chev" /></Link>
+      {!embedded && <Link className="task" to="/saillies"><span className="ic plum"><Icon name="users" /></span><span className="t"><b>{t('br_with_other')}</b><small>{t('br_with_other_sub')}</small></span><Icon name="chev" /></Link>}
       <Card>
         <div className="grid3">
           <Field label={t('ram')} required>
@@ -53,10 +60,15 @@ export function Mating() {
       {ram && ewe && sim.loading && !x && <Loading />}
       {x && (
         <>
+          {embedded && <Card><div className="pair-art">
+            <span><AnimalPortrait a={list.find((a) => a.id === ram) ?? { id: ram, sex: 'M' }} size={64} round={false} /><b>{x.ram.name ?? x.ram.internal_id}</b></span>
+            <span className="heart" aria-hidden>❤️</span>
+            <span><AnimalPortrait a={list.find((a) => a.id === ewe) ?? { id: ewe, sex: 'F' }} size={64} round={false} /><b>{x.ewe.name ?? x.ewe.internal_id}</b></span>
+          </div></Card>}
           <section className={`verdict ${inb.level}`} aria-live="polite">
             <div className="v-sub">{t('sim_f_label')}</div>
             <div className="v-big num">{num(inb.coefficient_percent, 2)} %</div>
-            <div className="v-title">{t(`sim_verdict.${inb.level}`)}</div>
+            <div className="v-title">{LEVEL_EMOJI[inb.level]} {inb.level === 'ok' && embedded ? `${t('rh_good_pair')} — ` : ''}{t(`sim_verdict.${inb.level}`)}</div>
             <div className="v-sub">{t('sim_relationship', { pct: num(inb.relationship_percent, 1) })}</div>
           </section>
 
@@ -107,8 +119,10 @@ export function Mating() {
             </p>
           </Card>
           <Notice kind="warn"><span className="row" style={{ alignItems: 'flex-start' }}><Icon name="info" size={20} /><span>{t('sim_notice')}</span></span></Notice>
+          {embedded && writer && inb.level !== 'refused' && <Link className="btn primary xl block" to={`/repro/lutte?ram=${ram}&ewe=${ewe}`}>💞 {t('rh_put_in_lutte')}</Link>}
         </>
       )}
+      {embedded && <Link className="btn block dashed" to="/saillies">👥 {t('rh_find_other_ram')}</Link>}
     </div>
   );
 }

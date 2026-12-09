@@ -1,11 +1,13 @@
-// File d’attente hors connexion des pesées. Synchronisation contrôlée :
+// File d’attente hors connexion des pesées et des mises bas. Synchronisation contrôlée :
 // - identifiant client (client_uuid) → aucun doublon si renvoi ;
 // - un refus serveur (doublon, incohérence) n’écrase rien : l’entrée passe en « conflit » et l’utilisateur décide.
 import { ApiError, post } from './api';
 
 export type QueuedWeighing = {
+  /** absent = pesée ; 'lambing' = mise bas saisie en bergerie sans réseau */
+  kind?: 'lambing';
   client_uuid: string; farmId: string; animalId: string; animalLabel: string;
-  body: { date: string; weight_kg: number; height_cm?: number | null; length_cm?: number | null; note?: string | null };
+  body: { date: string; weight_kg: number; height_cm?: number | null; length_cm?: number | null; note?: string | null; lambs?: unknown[]; [k: string]: unknown };
   queued_at: string; conflict?: { code: string; details?: any };
 };
 
@@ -33,7 +35,8 @@ export async function flush(opts: { confirmUuid?: string } = {}): Promise<{ sent
     for (const item of readQueue()) {
       if (item.conflict && item.client_uuid !== opts.confirmUuid) continue;
       try {
-        await post(`/farms/${item.farmId}/animals/${item.animalId}/weighings`, {
+        if (item.kind === 'lambing') await post(`/farms/${item.farmId}/repro/lambing`, { ...item.body, client_uuid: item.client_uuid });
+        else await post(`/farms/${item.farmId}/animals/${item.animalId}/weighings`, {
           ...item.body, client_uuid: item.client_uuid, source: 'offline_sync', confirm: item.client_uuid === opts.confirmUuid ? true : undefined,
         });
         write(readQueue().filter((q) => q.client_uuid !== item.client_uuid));

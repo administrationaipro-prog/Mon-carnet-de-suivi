@@ -1,5 +1,5 @@
 import type React from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { AppProvider, useApp } from './state';
 import { Layout } from './components/Layout';
 import { Loading, Notice } from './components/ui';
@@ -13,7 +13,7 @@ import { Health } from './pages/Health';
 import { Deworm } from './pages/Deworm';
 import { Observe } from './pages/Observe';
 import { Analytics } from './pages/Analytics';
-import { Mating } from './pages/Mating';
+import { ReproHome, LutteWizard, LambingPage, EchoPage } from './pages/Repro';
 import { Stock } from './pages/Stock';
 import { Shop } from './pages/Shop';
 import { Members, Collective } from './pages/Farm';
@@ -73,9 +73,13 @@ function Routed() {
         <Route path="/health" element={needFarm(<Health />)} />
         <Route path="/health/vermifuge" element={needFarm(<Deworm />)} />
         <Route path="/health/observer" element={needFarm(<Observe />)} />
-        <Route path="/repro" element={needFarm(<Repro />)} />
+        <Route path="/repro" element={needFarm(<ReproHome />)} />
+        <Route path="/repro/journal" element={needFarm(<Repro />)} />
+        <Route path="/repro/lutte" element={needFarm(<LutteWizard />)} />
+        <Route path="/repro/mise-bas" element={needFarm(<LambingPage />)} />
+        <Route path="/repro/echographie" element={needFarm(<EchoPage />)} />
         <Route path="/repro/protocole" element={needFarm(<ReproProtocolPage />)} />
-        <Route path="/simulateur" element={needFarm(<Mating />)} />
+        <Route path="/simulateur" element={<SimulatorRedirect />} />
         <Route path="/parcels" element={needFarm(<Parcels />)} />
         <Route path="/members" element={needFarm(<Members />)} />
         <Route path="/collective" element={farm || role === 'analyst' || role === 'admin' ? <Collective /> : <Navigate to="/" replace />} />
@@ -107,4 +111,11 @@ export default function App() {
       <BrowserRouter><Routed /></BrowserRouter>
     </AppProvider>
   );
+}
+
+/** L'ancien simulateur est devenu l'onglet « Tester un couple » de la page Reproduction. */
+function SimulatorRedirect() {
+  const { search } = useLocation();
+  const p = new URLSearchParams(search); p.set('tab', 'test');
+  return <Navigate to={`/repro?${p.toString()}`} replace />;
 }

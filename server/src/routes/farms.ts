@@ -144,6 +144,11 @@ export async function alerts(c: Ctx, farmId: string) {
         and not exists (select 1 from repro_events m where m.ewe_id = r.ewe_id and m.type = 'mating' and m.date > r.date)
         and not exists (select 1 from repro_events x where x.ewe_id = r.ewe_id and x.type in ('lambing','abortion') and x.date > r.date)`, [farmId]);
   for (const r of lambing.rows) out.push({ type: 'lambing_expected', animal_id: r.animal_id, animal: r.animal, due_date: r.due });
+  // Agneaux nés sur l'exploitation sans numéro de boucle : à identifier (rappel dès 7 jours d'âge)
+  const untagged = await c.db.query(
+    `select id, coalesce(name, internal_id) animal, birth_date from animals
+      where farm_id = $1 and status = 'active' and official_id is null and dam_id is not null and birth_date >= current_date - 180 order by birth_date`, [farmId]);
+  for (const r of untagged.rows) out.push({ type: 'lamb_untagged', animal_id: r.id, animal: r.animal, due_date: addDays(typeof r.birth_date === 'string' ? r.birth_date : new Date(r.birth_date).toISOString().slice(0, 10), 7) });
   // Protocole de reproduction : entrée dans les 6 dernières semaines (ration) et examen parasitaire avant mise bas
   const gest = await c.db.query(
     `select r.ewe_id animal_id, coalesce(a.name, a.internal_id) animal, (coalesce(r.observed_date, r.date + (coalesce(r.end_date, r.date) - r.date) / 2) + 150) as due from repro_events r join animals a on a.id = r.ewe_id

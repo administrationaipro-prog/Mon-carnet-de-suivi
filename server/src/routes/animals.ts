@@ -16,7 +16,7 @@ const fid = (c: Ctx) => c.req.params.farmId as string;
 async function sequential<T>(fns: (() => Promise<T>)[]): Promise<T[]> { const out: T[] = []; for (const f of fns) out.push(await f()); return out; }
 const isUuid = (s: unknown) => typeof s === 'string' && /^[0-9a-f-]{36}$/i.test(s);
 
-async function getAnimal(c: Ctx, id: string) {
+export async function getAnimal(c: Ctx, id: string) {
   if (!isUuid(id)) throw notFound('animal_not_found');
   const { rows } = await c.db.query('select * from animals where id = $1 and farm_id = $2', [id, fid(c)]);
   if (!rows[0]) throw notFound('animal_not_found');
@@ -94,7 +94,7 @@ async function enforceInbreeding(c: Ctx, b: AnimalIn, selfId?: string, before?: 
   }
 }
 
-async function saveBirth(c: Ctx, animalId: string, birth: AnimalIn['birth']) {
+export async function saveBirth(c: Ctx, animalId: string, birth: AnimalIn['birth']) {
   if (!birth) return;
   await c.db.query(
     `insert into births (animal_id, farm_id, litter_size, birth_weight_kg, vitality, colostrum, assistance) values ($1,$2,$3,$4,$5,$6,$7)
@@ -418,22 +418,38 @@ animalsRouter.get('/repro', h(async (c) => {
 animalsRouter.get('/gestations', h(async (c) => {
   await farmAccess(c, fid(c), 'read');
   const ewe = typeof c.req.query.ewe === 'string' && /^[0-9a-f-]{36}$/i.test(c.req.query.ewe) ? c.req.query.ewe : null;
+  return listGestations(c, fid(c), ewe);
+}));
+/** Une lutte est « en cours » tant que le bélier n'est pas retiré (pas de fin de lutte), au plus 60 jours. */
+export const OPEN_LUTTE_DAYS = 60;
+export async function listGestations(c: Ctx, farmId: string, ewe: string | null) {
   const { rows } = await c.db.query(
     `select r.id, r.ewe_id, r.ram_id, r.date::text as start, r.end_date::text as end, r.observed_date::text as observed, e.internal_id as ewe_internal_id, e.name as ewe_name, e.species,
-            ram.internal_id as ram_internal_id, ram.name as ram_name,
-            (select x.result from repro_events x where x.ewe_id = r.ewe_id and x.type = 'pregnancy_check' and x.date > r.date order by x.date desc limit 1) as check_result
+            e.breed_code as ewe_breed_code, e.birth_date::text as ewe_birth_date, e.photo_file_id as ewe_photo_file_id,
+            ram.internal_id as ram_internal_id, ram.name as ram_name, ram.breed_code as ram_breed_code, ram.photo_file_id as ram_photo_file_id,
+            (select x.result from repro_events x where x.ewe_id = r.ewe_id and x.type = 'pregnancy_check' and x.date > r.date order by x.date desc limit 1) as check_result,
+            (select x.date::text from repro_events x where x.ewe_id = r.ewe_id and x.type = 'pregnancy_check' and x.date > r.date order by x.date desc limit 1) as check_date
        from repro_events r join animals e on e.id = r.ewe_id left join animals ram on ram.id = r.ram_id
       where r.farm_id = $1 and r.type = 'mating' and ($2::uuid is null or r.ewe_id = $2) and e.status = 'active'
         and coalesce(r.end_date, r.date) > current_date - 200
         and not exists (select 1 from repro_events x where x.ewe_id = r.ewe_id and x.type in ('lambing','abortion') and x.date > r.date)
         and not exists (select 1 from repro_events m where m.ewe_id = r.ewe_id and m.type = 'mating' and m.date > r.date)
-      order by r.date`, [fid(c), ewe]);
+      order by r.date`, [farmId, ewe]);
   const t = today();
+  const since = (d: string) => Math.round((Date.parse(t + 'T12:00:00Z') - Date.parse(d + 'T12:00:00Z')) / 86400000);
   return rows
     .filter((r) => !/^(n[ée]g|vide|non|-|empty|negative)/i.test((r.check_result ?? '').trim()))
-    .map((r) => { const ph = phases(r.start, r.end, r.observed); return { ...r, confirmed: r.check_result ? /^(pos|plein|gest|oui|\+)/i.test(r.check_result.trim()) : null, ...gestation(r.start, r.end, t, r.observed), phases: ph.list, phase: currentPhase(ph.list, t), parasite_check: ph.parasite_check, postpartum_check: ph.postpartum_check }; })
+    .map((r) => {
+      const ph = phases(r.start, r.end, r.observed);
+      const confirmed = r.check_result ? /^(pos|plein|gest|oui|\+)/i.test(r.check_result.trim()) : null;
+      const open = !r.end && since(r.start) <= OPEN_LUTTE_DAYS;
+      // échographie : utile de 45 à 90 jours après la fin de lutte (ou la saillie vue)
+      const ref = r.observed ?? r.end ?? r.start;
+      const check_due = !open && confirmed === null && since(ref) >= 45;
+      return { ...r, confirmed, open, check_due, ...gestation(r.start, r.end, t, r.observed), phases: ph.list, phase: currentPhase(ph.list, t), parasite_check: ph.parasite_check, postpartum_check: ph.postpartum_check };
+    })
     .sort((a, b) => a.expected.localeCompare(b.expected));
-}));
+}
 
 animalsRouter.post('/repro', h(async (c) => {
   await farmAccess(c, fid(c), 'write');
@@ -460,18 +476,25 @@ function checkObserved(observed: string, start: string, end: string | null) {
   if (observed > today()) throw bad('date_in_future');
   if (observed < start || (end && observed > end)) throw bad('observed_outside_mating');
 }
-/** Préciser après coup le jour de la saillie constatée (ou l'effacer). */
+/** Préciser après coup le jour de la saillie constatée (ou l'effacer), ou la fin de lutte (bélier retiré). */
 animalsRouter.patch('/repro/:id', h(async (c) => {
   await farmAccess(c, fid(c), 'write');
   if (!isUuid(c.req.params.id)) throw notFound();
-  const b = parse(z.object({ observed_date: zDate.nullable() }), c.req.body);
+  const b = parse(z.object({ observed_date: zDate.nullable().optional(), end_date: zDate.nullable().optional() }), c.req.body);
   const cur = await c.db.query('select * from repro_events where id = $1 and farm_id = $2', [c.req.params.id, fid(c)]);
   const r = cur.rows[0];
   if (!r) throw notFound();
   if (r.type !== 'mating') throw bad('not_a_mating');
-  const span = (await c.db.query('select date::text as d, end_date::text as e from repro_events where id = $1', [r.id])).rows[0];
-  if (b.observed_date) checkObserved(b.observed_date, span.d, span.e);
-  const { rows } = await c.db.query('update repro_events set observed_date = $2 where id = $1 returning *', [r.id, b.observed_date]);
+  const span = (await c.db.query('select date::text as d, end_date::text as e, observed_date::text as o from repro_events where id = $1', [r.id])).rows[0];
+  const end = b.end_date !== undefined ? b.end_date : span.e;
+  const observed = b.observed_date !== undefined ? b.observed_date : span.o;
+  if (b.end_date) {
+    if (b.end_date > today()) throw bad('date_in_future');
+    if (b.end_date < span.d) throw bad('end_before_start');
+    if (Date.parse(b.end_date) - Date.parse(span.d) > 120 * 86400000) throw bad('mating_too_long');
+  }
+  if (observed) checkObserved(observed, span.d, end);
+  const { rows } = await c.db.query('update repro_events set observed_date = $2, end_date = $3 where id = $1 returning *', [r.id, observed, end]);
   await recordHistory(c.db, { farmId: fid(c), table: 'repro_events', recordId: r.id, actor: c.user.id, action: 'update', before: r, after: rows[0] });
   return rows[0];
 }));
