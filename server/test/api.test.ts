@@ -282,7 +282,7 @@ describe('Animaux, pesées et GMQ (§9, §15)', () => {
     expect((await post(F, `/api/farms/${F.farmId}/feeding`, { lot_id: lot.id, feed: 'Granulé', quantity_kg: 10, start_date: '2026-11-01', cost_eur: 12.5 })).status).toBe(200);
     expect((await post(F, `/api/farms/${F.farmId}/feeding`, { feed: 'Foin', quantity_kg: 10, start_date: '2026-11-01' })).status).toBe(400);
     expect((await post(F, `/api/farms/${F.farmId}/health`, { animal_id: ram.id, date: '2026-11-10', type: 'analysis', analysis_type: 'coproscopie', analysis_result: '1200 OPG', diagnosis_status: 'suspected' })).status).toBe(400);
-    expect((await post(F, `/api/farms/${F.farmId}/health`, { animal_id: ram.id, date: '2026-11-10', type: 'treatment', diagnosis_status: 'suspected', diagnosis: 'Strongylose', product: 'X', withdrawal_days: 28, famacha: 3 })).status).toBe(200);
+    expect((await post(F, `/api/farms/${F.farmId}/health`, { animal_id: ram.id, date: '2026-11-10', type: 'treatment', diagnosis_status: 'suspected', diagnosis: 'Strongylose', product: 'X', withdrawal_days: Math.min(365, Math.ceil((Date.now() - Date.parse('2026-11-10')) / 86400000) + 30), famacha: 3 })).status).toBe(200);
     const ewe = (await F.get(`/api/farms/${F.farmId}/animals?q=BREBIS`)).body[0];
     expect((await post(F, `/api/farms/${F.farmId}/repro`, { ewe_id: ewe.id, type: 'mating', date: '2026-06-01', ram_id: ram.id })).status).toBe(200);
     expect((await post(F, `/api/farms/${F.farmId}/repro`, { ewe_id: ewe.id, type: 'lambing', date: '2026-10-01', born_alive: 2, born_dead: 0 })).status).toBe(200);

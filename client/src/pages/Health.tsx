@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { del, patch, post, put, todayIso } from '../api';
 import { useApp } from '../state';
+import { shrink } from '../photo';
 import { Badge, Card, ErrorMsg, Field, Modal, Notice, downloadUrl, numOrNull, strOrNull, useLoad, useSubmit } from '../components/ui';
 
 type L = { fr: string; en: string };
@@ -25,20 +26,6 @@ const brandOf = (cat: Catalog | null | undefined, name: string) => {
   return n.length < 3 ? undefined : cat?.dewormers.find((x) => (x.brands ?? []).some((b) => n.startsWith(b.toLowerCase())));
 };
 const molLabel = (x: { label: string; brands?: string[] }) => (x.brands?.length ? `${x.label} (${x.brands.join(', ')})` : x.label);
-
-/** Réduit une photo (1600 px max, JPEG) avant l'envoi : rapide sur le réseau mobile. */
-async function shrink(file: File): Promise<{ name: string; mime: string; data_base64: string }> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = url; });
-    const k = Math.min(1, 1600 / Math.max(img.width, img.height));
-    const cv = document.createElement('canvas');
-    cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
-    cv.getContext('2d')!.drawImage(img, 0, 0, cv.width, cv.height);
-    const data = cv.toDataURL('image/jpeg', 0.82);
-    return { name: file.name.replace(/\.[^.]+$/, '') + '.jpg', mime: 'image/jpeg', data_base64: data.split(',')[1] };
-  } finally { URL.revokeObjectURL(url); }
-}
 
 export function useHealthCatalog() {
   const { farm, lang } = useApp();
@@ -64,6 +51,8 @@ export function Health() {
   const previews = useMemo(() => photos.map((p) => URL.createObjectURL(p)), [photos]);
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
   const formRef = useRef<HTMLDivElement>(null);
+  const [formOpen, setFormOpen] = useState(!!params.get('animal'));
+  const [hubKey, setHubKey] = useState(0);
 
   const myAnalyses = useMemo(() => {
     if (!cat || !prefs.data) return [] as string[];
@@ -92,8 +81,9 @@ export function Health() {
     });
     for (const p of photos) await post(`/farms/${farm!.id}/health/${ev.id}/photos`, await shrink(p));
     setF({ ...init, animal_id: '' }); setPhotos([]); if (fileRef.current) fileRef.current.value = '';
-    list.reload(); recs.reload();
+    list.reload(); recs.reload(); setHubKey((k) => k + 1); setFormOpen(false);
   });
+  const resolve = useSubmit(async (id: string) => { await patch(`/farms/${farm!.id}/health/${id}/resolve`, { resolved: true }); list.reload(); setHubKey((k) => k + 1); });
   const rm = useSubmit(async (id: string) => { await del(`/farms/${farm!.id}/health/${id}`); list.reload(); });
   if (!farm) return null;
   const up = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
@@ -111,7 +101,8 @@ export function Health() {
       molecule: r.kind === 'dewormer' ? r.label : '', product: r.kind === 'supplement' ? r.label : (r.product ?? ''), dose: r.dose ?? '',
       duration_days: r.duration_days ? String(r.duration_days) : '', withdrawal_days: r.withdrawal_days != null ? String(r.withdrawal_days) : '',
       recall_date: r.recalls?.find((x: string) => x > todayIso()) ?? '' });
-    formRef.current?.scrollIntoView({ behavior: 'smooth' });
+    setFormOpen(true);
+    setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
   };
 
   return (
@@ -121,12 +112,16 @@ export function Health() {
           {writer && <Link className="btn primary" to="/health/vermifuge">＋ {t('dw_new')}</Link>}
           <button className="btn" onClick={() => downloadUrl(`/api/farms/${farm.id}/health/register.pdf`)}>{t('dw_register')}</button>
           <button className="btn" onClick={() => downloadUrl(`/api/farms/${farm.id}/export/health.csv`)}>{t('export_csv')}</button></div></div>
+      <HealthHub key={hubKey} writer={writer} onTile={(k) => {
+        setF({ ...init, ...(k === 'analysis' ? { type: 'analysis' } : k === 'supplement' ? { type: 'treatment', treatment_kind: 'supplement' } : { type: 'treatment' }) });
+        setFormOpen(true); setTimeout(() => formRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
+      }} />
       <Notice kind="warn">{t('health_disclaimer')}</Notice>
 
       <Recommendations recs={recs} writer={writer} isVet={isVet} onRecord={fromRec} cat={cat ?? undefined} L={L} />
 
-      {writer && (
-        <div ref={formRef}><Card title={f.recommendation_id ? t('hp_record_rec') : undefined}>
+      {writer && formOpen && (
+        <div ref={formRef}><Card title={f.recommendation_id ? t('hp_record_rec') : t('hh_new_entry')} actions={<button type="button" className="btn ghost small" aria-label={t('close')} onClick={() => { setFormOpen(false); setF(init); }}>✕</button>}>
           <form className="stack" onSubmit={(e) => { e.preventDefault(); s.run(); }}>
             <div className="grid3">
               <AnimalSelect label={t('select_animal')} required value={f.animal_id} onChange={(v) => setF({ ...f, animal_id: v })} />
@@ -231,12 +226,14 @@ export function Health() {
         </Card></div>
       )}
 
-      <ErrorMsg error={rm.error || list.error} />
+      <ErrorMsg error={rm.error || list.error || resolve.error} />
+      <h2 style={{ margin: '.4rem 0 0' }}>{t('hh_history')}</h2>
       <div className="table-wrap"><table className="table">
         <thead><tr><th>{t('date')}</th><th>{t('internal_id')}</th><th>{t('health_type')}</th><th>{t('symptoms')}</th><th>{t('diagnosis_status')}</th><th>{t('analysis_result')}</th><th>{t('treatment')}</th><th>{t('followup_date')}</th><th>{t('author')}</th>{writer && <th />}</tr></thead>
         <tbody>{(list.data ?? []).map((x) => (
           <tr key={x.id}><td>{d(x.date)}</td><td><Link to={`/herd/${x.animal_id}`}>{x.internal_id}</Link></td><td>{t(`htype.${x.type}`)}</td>
-            <td>{x.symptoms ?? ''}{x.famacha ? ` FAMACHA ${x.famacha}` : ''}{x.body_condition ? ` NEC ${x.body_condition}` : ''}
+            <td>{x.severity && <span className={`sev-chip ${x.severity}`}>{t(`sev.${x.severity}`)}</span>} {x.symptoms ?? ''}{x.famacha ? ` FAMACHA ${x.famacha}` : ''}
+              {x.type === 'observation' && x.severity && (x.resolved_at ? <div className="small ok-text">✅ {t('ob_resolved_on', { date: d(x.resolved_at) })}</div> : writer && <div><button type="button" className="btn small ghost" onClick={() => resolve.run(x.id)}>✅ {t('ob_resolve')}</button></div>)}{x.body_condition ? ` NEC ${x.body_condition}` : ''}
               {x.photos?.length > 0 && <div className="photo-row">{x.photos.map((p: any) => {
                 const src = `/api/farms/${farm.id}/health/${x.id}/photos/${p.id}`;
                 return <button key={p.id} type="button" className="photo-thumb sm" onClick={() => setZoom(src)} aria-label={t('hp_photo_open')}><img src={src} alt={p.name} loading="lazy" /></button>;
@@ -256,6 +253,63 @@ export function Health() {
       </table></div>
       {zoom && <Modal title={t('hp_photos')} onClose={() => setZoom(null)}><img src={zoom} alt="" style={{ width: '100%', borderRadius: 12 }} /></Modal>}
       {choose && cat && prefs.data && <ChooseAnalyses cat={cat} L={L} prefs={prefs.data} onClose={() => setChoose(false)} onSaved={() => { prefs.reload(); setChoose(false); }} />}
+    </div>
+  );
+}
+
+const WEATHER: Record<string, string> = { sunny: '☀️', mostly_sunny: '🌤️', cloudy: '⛅', storm: '⛈️' };
+const TILES = [['observe', '👀'], ['tour', '🔄'], ['deworm', '🪱'], ['analysis', '🧪'], ['supplement', '🌿'], ['other', '📝']] as const;
+const BADGE_ICON: Record<string, string> = { weighed: '⚖️', analysed: '🔬', register: '📒', alternate: '🔄', famacha: '👁️', vet: '🩺' };
+
+/** Accueil Santé : « météo » du troupeau, missions de la semaine, grosses tuiles, bonnes pratiques. */
+function HealthHub({ writer, onTile }: { writer: boolean; onTile: (k: 'analysis' | 'supplement' | 'other') => void }) {
+  const { t, farm, d } = useApp();
+  const o = useLoad<any>(farm ? `/farms/${farm.id}/health/overview` : null);
+  if (!farm || !o.data) return <ErrorMsg error={o.error} />;
+  const x = o.data, today = todayIso();
+  const todo = x.missions.filter((m: any) => !m.done), done = x.missions.filter((m: any) => m.done);
+  const pct = x.missions.length ? Math.round((done.length / x.missions.length) * 100) : 100;
+  const urgent = x.watch_list.filter((w: any) => w.severity === 'urgent');
+  const label = (m: any) => t(`${m.done ? 'mission_done' : 'mission'}.${m.kind}`, { animal: m.animal ?? '', product: m.product ?? '', zone: m.zone ? t(`zone.${m.zone}`) : '', n: m.n ?? '' });
+  const link = (m: any) => m.kind === 'exam_tour' ? '/parasitisme/tournee' : m.kind === 'vet_rec' && m.rec_id ? `/health/vermifuge?rec=${m.rec_id}` : m.kind === 'recall' && m.animal_id ? `/health/vermifuge?animals=${m.animal_id}` : m.animal_id ? `/herd/${m.animal_id}` : '/health';
+  return (
+    <div className="hub stack">
+      <section className="hero hub-hero">
+        <div className="meteo"><span className="sun" aria-hidden>{WEATHER[x.weather]}</span>
+          <div><b>{t(`hh_weather.${x.weather}`)}</b><span>{t('hh_weather_sub', { watch: x.counts.watch, wd: x.counts.withdrawal })}</span>
+            {urgent.length > 0 && <span className="urgent-line">{t('hh_urgent_line', { names: urgent.map((u: any) => u.animal).join(', ') })}</span>}</div></div>
+        <div className="hub-counts">
+          <div><b>{x.counts.fine}</b>🟢 {t('hh_fine')}</div><div><b>{x.counts.watch}</b>🟠 {t('hh_watch')}</div><div><b>{x.counts.withdrawal}</b>⛔ {t('hh_withdrawal')}</div>
+        </div>
+      </section>
+      <div className="grid2">
+        <Card title={<>🎯 {t('hh_missions')}</>} actions={x.missions.length > 0 && <span className="ring" style={{ ['--p' as any]: `${pct}%` }}><i>{done.length}/{x.missions.length}</i></span>}>
+          {!x.missions.length ? <p className="muted" style={{ margin: 0 }}>{t('hh_no_mission')}</p> : <ul className="quests">
+            {[...todo, ...done].map((m: any, i: number) => (
+              <li key={i} className={m.done ? 'done' : ''}>
+                <span className={`chk ${m.done ? 'on' : ''}`} aria-hidden>{m.done ? '✓' : ''}</span>
+                {m.done ? <span className="q">{label(m)}</span> : <Link className="q" to={link(m)}>{label(m)}</Link>}
+                {!m.done && <span className={`pill ${m.due < today ? 'r' : m.due === today ? 'w' : 'i'}`}>{m.due < today ? t('hh_late') : m.due === today ? t('hh_today') : d(m.due)}</span>}
+              </li>
+            ))}</ul>}
+        </Card>
+        <div className="stack-sm">
+          {writer && <><h2 className="hub-h">{t('hh_what')}</h2>
+            <div className="tiles">{TILES.map(([k, e]) => {
+              const inner = <><span className="e" aria-hidden>{e}</span>{t(`tile.${k}`)}</>;
+              return k === 'observe' ? <Link key={k} className="tile main" to="/health/observer">{inner}</Link>
+                : k === 'tour' ? <Link key={k} className="tile" to="/parasitisme/tournee">{inner}</Link>
+                : k === 'deworm' ? <Link key={k} className="tile" to="/health/vermifuge">{inner}</Link>
+                : <button key={k} type="button" className="tile" onClick={() => onTile(k)}>{inner}</button>;
+            })}</div></>}
+          <Card title={<>🏅 {t('hh_badges')}</>} actions={<span className="small muted">{x.badges.filter((b: any) => b.earned).length} / {x.badges.length}</span>}>
+            <div className="badges">{x.badges.map((b: any) => (
+              <div key={b.key} className={`badge-item ${b.earned ? 'on' : ''}`} title={t(`badge_hint.${b.key}`)}><span aria-hidden>{BADGE_ICON[b.key]}</span>{t(`badge.${b.key}`)}</div>
+            ))}</div>
+            <p className="small muted" style={{ margin: '.5rem 0 0' }}>{t('hh_badges_note')}</p>
+          </Card>
+        </div>
+      </div>
     </div>
   );
 }

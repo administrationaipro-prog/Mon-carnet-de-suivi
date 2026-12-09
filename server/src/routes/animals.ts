@@ -345,6 +345,8 @@ const zHealth = z.object({
   withdrawal_days: z.number().int().min(0).max(365).nullable().optional(), followup_date: zDate.nullable().optional(), note: zOptText(),
   treatment_kind: z.enum(TREATMENT_KINDS).nullable().optional(), molecule: zOptText(100), duration_days: z.number().int().min(1).max(365).nullable().optional(),
   recall_date: zDate.nullable().optional(), recommendation_id: z.string().uuid().nullable().optional(),
+  body_zone: z.enum(['head', 'fleece', 'belly', 'rear', 'legs', 'udder']).nullable().optional(), signs: z.array(z.string().trim().min(1).max(80)).max(12).nullable().optional(),
+  severity: z.enum(['mild', 'watch', 'urgent']).nullable().optional(),
 }).refine((v) => v.diagnosis_status === 'none' || !!v.diagnosis, { message: 'diagnosis_required', path: ['diagnosis'] })
   .refine((v) => !v.followup_date || v.followup_date >= v.date, { message: 'followup_before_date', path: ['followup_date'] })
   .refine((v) => !v.recall_date || v.recall_date > v.date, { message: 'recall_before_date', path: ['recall_date'] });
@@ -366,12 +368,24 @@ animalsRouter.post('/health', h(async (c) => {
   if (b.date > today()) throw bad('date_in_future');
   const { rows } = await c.db.query(
     `insert into health_events (farm_id, animal_id, date, type, symptoms, diagnosis_status, diagnosis, analysis_type, analysis_result, famacha, body_condition,
-       treatment, product, dose, withdrawal_days, followup_date, note, author_id, treatment_kind, molecule, duration_days, recall_date, recommendation_id)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) returning *`,
+       treatment, product, dose, withdrawal_days, followup_date, note, author_id, treatment_kind, molecule, duration_days, recall_date, recommendation_id, body_zone, signs, severity)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26) returning *`,
     [fid(c), a.id, b.date, b.type, b.symptoms, b.diagnosis_status, b.diagnosis, b.analysis_type, b.analysis_result, b.famacha ?? null, b.body_condition ?? null,
      b.treatment, b.product, b.dose, b.withdrawal_days ?? null, b.followup_date ?? null, b.note, c.user.id,
-     b.treatment_kind ?? null, b.molecule, b.duration_days ?? null, b.recall_date ?? null, b.recommendation_id ?? null]);
+     b.treatment_kind ?? null, b.molecule, b.duration_days ?? null, b.recall_date ?? null, b.recommendation_id ?? null,
+     b.type === 'observation' ? b.body_zone ?? null : null, b.type === 'observation' && b.signs?.length ? b.signs : null, b.type === 'observation' ? b.severity ?? null : null]);
   await audit(c.db, { actor: c.user.id, action: 'health.created', resource: 'health_event', resourceId: rows[0].id, farmId: fid(c), ip: c.ip });
+  return rows[0];
+}));
+/** Observation revue : guérie / réglée (ou rouverte avec resolved: false). */
+animalsRouter.patch('/health/:id/resolve', h(async (c) => {
+  await farmAccess(c, fid(c), 'write');
+  if (!isUuid(c.req.params.id)) throw notFound();
+  const b = parse(z.object({ resolved: z.boolean().default(true) }), c.req.body ?? {});
+  const cur = (await c.db.query('select * from health_events where id = $1 and farm_id = $2', [c.req.params.id, fid(c)])).rows[0];
+  if (!cur) throw notFound();
+  const { rows } = await c.db.query('update health_events set resolved_at = $2 where id = $1 returning *', [cur.id, b.resolved ? today() : null]);
+  await recordHistory(c.db, { farmId: fid(c), table: 'health_events', recordId: cur.id, actor: c.user.id, action: 'update', before: cur, after: rows[0] });
   return rows[0];
 }));
 animalsRouter.delete('/health/:id', h(async (c) => {
