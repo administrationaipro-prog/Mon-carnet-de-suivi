@@ -963,3 +963,24 @@ insert into settings (key, value) values
   ('inbreeding_warn_percent', '6.25'),
   ('inbreeding_max_percent', '12.5')
 on conflict (key) do nothing;
+
+-- ===================== Mon cheptel : entrée (né ici / acheté), âge approximatif, sortie précise =====================
+alter table animals add column if not exists origin text;
+alter table animals add column if not exists entry_date date;
+alter table animals add column if not exists entry_from text;
+alter table animals add column if not exists birth_date_approx boolean not null default false;
+alter table animals add column if not exists exit_kind text;
+alter table animals add column if not exists exit_buyer text;
+alter table animals add column if not exists exit_price numeric(10,2);
+alter table animals add column if not exists death_cause text;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'animals_origin_check') then
+    alter table animals add constraint animals_origin_check check (origin is null or origin in ('born','bought'));
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'animals_exit_kind_check') then
+    alter table animals add constraint animals_exit_kind_check check (exit_kind is null or exit_kind in ('sale_breeding','sale_slaughter','dead','culled'));
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'animals_death_cause_check') then
+    alter table animals add constraint animals_death_cause_check check (death_cause is null or death_cause in ('disease','accident','lambing','predator','unknown'));
+  end if;
+end $$;

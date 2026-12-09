@@ -120,7 +120,7 @@ try {
     { id: 'B1', name: 'Bélier 1', birth: '2026-09-19', breed: 'Black Belly × Île-de-France', w: [['2026-10-31', '11.30'], ['2026-11-07', '12.81'], ['2026-11-14', '13.29']] },
     { id: 'B2', name: 'Bélier 2', birth: '2026-09-29', breed: 'Saint-Martin × Île-de-France', w: [['2026-10-31', '9.80'], ['2026-11-07', '11.67'], ['2026-11-14', '12.32']] },
   ]) {
-    await farmer.goto(`${BASE}/herd/new`);
+    await farmer.goto(`${BASE}/herd/new?full=1`);
     await farmer.getByLabel('Identifiant interne').fill(a.id);
     await farmer.getByLabel('Nom / surnom').fill(a.name);
     await farmer.getByLabel('Sexe').selectOption('M');
@@ -243,7 +243,7 @@ try {
   const refus = await mk('AGNEAU-X', 'M', { sire_id: frere.id, dam_id: soeur.id, birth_date: '2026-01-01' });
   if (refus.status !== 400 || refus.body.error !== 'inbreeding_limit_exceeded') throw new Error('frère × sœur aurait dû être refusé : ' + JSON.stringify(refus));
   // formulaire : aperçu et blocage de l’enregistrement
-  await desk.goto(`${BASE}/herd/new`);
+  await desk.goto(`${BASE}/herd/new?full=1`);
   await desk.getByLabel('Identifiant interne').fill('AGNEAU-Y');
   const selFor = (txt) => desk.locator('select', { has: desk.locator('option', { hasText: txt }) }).first();
   await selectByText(selFor('FRERE-X'), 'FRERE-X');
@@ -719,13 +719,81 @@ try {
   await desk.getByRole('button', { name: 'Automatique', exact: true }).click();
   log('Reproduction : mise en lutte avec parenté 🟢🔴, saillie vue, bélier retiré, échographie, mise bas (agneaux créés, hors connexion), carrières, tester un couple ; thème Clair / Sombre / Automatique mémorisé');
 
+  // ---------- Mon cheptel : catégories, portées, recherche par fin de boucle, actions groupées, ajout, sortie ----------
+  await post(`/farms/${farmId}/lots`, { name: 'Brebis pleines' });
+  await desk.goto(`${BASE}/herd`);
+  await expectText(desk, 'MERE-X · 2 né(s) le');
+  await expectText(desk, 'à boucler');
+  await desk.getByRole('button', { name: /Choisir plusieurs/ }).click();
+  await desk.locator('.herd-card', { hasText: 'PERE-X' }).click();
+  await desk.locator('.herd-card', { hasText: 'MERE-X' }).first().click();
+  await expectText(desk, '2 choisi(s)');
+  await shot(desk, '13a-cheptel-actions-groupees');
+  await desk.locator('.sel-bar').getByRole('button', { name: /Changer de lot/ }).click();
+  await desk.getByRole('dialog').getByRole('button', { name: /Brebis pleines/ }).click();
+  await desk.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click();
+  await desk.getByRole('button', { name: 'Lot / parcelle', exact: true }).click();
+  await desk.locator('.herd-sec', { hasText: 'Brebis pleines' }).locator('.herd-card', { hasText: 'PERE-X' }).waitFor();
+  // plusieurs à la fois : 10 brebis achetées, boucles FR 972 0101 → 0110
+  await desk.goto(`${BASE}/herd/new`);
+  await desk.getByRole('button', { name: /Plusieurs à la fois/ }).click();
+  await desk.getByRole('button', { name: /Black Belly/ }).first().click();
+  await desk.getByLabel('Âge', { exact: true }).fill('2');
+  await desk.getByLabel('Vendeur').fill('GAEC Rivière');
+  await desk.getByLabel('Du n°').fill('0101');
+  await desk.getByLabel('au n°').fill('0110');
+  await expectText(desk, '= 10 brebis');
+  await shot(desk, '13b-ajout-groupe');
+  await desk.getByRole('button', { name: 'Ajouter les 10 brebis' }).click();
+  await expectText(desk, '10 animaux ajoutés au cheptel.');
+  // recherche « comme on lit la boucle » : les derniers chiffres suffisent
+  await desk.getByRole('button', { name: 'Compact', exact: true }).click();
+  await desk.getByLabel('Nom ou fin de boucle (ex. 0042)').fill('0105');
+  await expectText(desk, '1 animal(aux) trouvé(s) par la fin de la boucle');
+  if (await desk.locator('.herd-row mark').count() !== 1) throw new Error('la fin de boucle cherchée devrait être surlignée');
+  await shot(desk, '13c-recherche-fin-de-boucle');
+  await desk.getByRole('button', { name: 'Compact', exact: true }).click();
+  // un animal en 3 étapes
+  await desk.goto(`${BASE}/herd/new`);
+  await desk.getByRole('button', { name: '♀ Une femelle' }).click();
+  await desk.getByRole('button', { name: /Martinik/ }).first().click();
+  await shot(desk, '13d-ajout-3-etapes');
+  await desk.getByRole('button', { name: /Continuer → boucle et nom/ }).click();
+  await desk.getByLabel('N° de boucle').fill('FR 972 0042');
+  await expectText(desk, '« 0042 »');
+  await desk.getByLabel('Nom / surnom').fill('Câline');
+  await desk.getByRole('button', { name: /Continuer → parents/ }).click();
+  await desk.getByRole('button', { name: 'Enregistrer l’animal' }).click();
+  await desk.getByRole('link', { name: /Sortie/ }).click();
+  // sortie : morte, cause versée à l'historique santé
+  await desk.getByRole('button', { name: 'Morte' }).click();
+  await desk.getByRole('button', { name: 'Prédateur / chien' }).click();
+  await shot(desk, '13e-sortie');
+  await desk.getByRole('button', { name: /Enregistrer la sortie/ }).click();
+  await desk.locator('.herd-card', { hasText: 'Câline' }).getByText('Mort').first().waitFor();
+  const caline = await desk.evaluate(async (fid) => (await (await fetch(`/api/farms/${fid}/animals?status=all&q=0042`, { credentials: 'same-origin' })).json())[0], farmId);
+  if (caline.status !== 'dead') throw new Error('Câline devrait être sortie (morte) : ' + caline.status);
+  await desk.goto(`${BASE}/herd/${caline.id}`);
+  await desk.getByRole('tab', { name: 'Santé' }).click();
+  await expectText(desk, 'prédateur / chien');
+  // peser à la suite les animaux choisis
+  await desk.goto(`${BASE}/herd`);
+  await desk.getByRole('button', { name: /Choisir plusieurs/ }).click();
+  await desk.locator('.herd-card', { hasText: 'PERE-X' }).click();
+  await desk.locator('.sel-bar').getByRole('button', { name: /Peser à la suite/ }).click();
+  await expectText(desk, '1 / 1');
+  log('Mon cheptel : agneaux sous leur mère, lot changé pour 2 animaux, 10 brebis ajoutées en série, recherche par fin de boucle, ajout en 3 étapes, sortie (morte, cause versée à la santé), pesée à la suite');
+
   // ---------- Aucune page ne doit déborder horizontalement sur un petit téléphone ----------
   await desk.setViewportSize({ width: 360, height: 740 });
   const overflowing = [];
-  for (const path of ['/', '/herd', `/herd/${b1.id}`, '/herd/new', '/weigh', '/analytics', '/feeding', '/stock', '/boutique', '/health', '/repro', '/repro?tab=test', '/repro?tab=carrieres', '/repro/lutte', '/repro/mise-bas', '/repro/echographie', '/repro/journal', '/parcels', '/members', '/collective', '/account', '/notifications', '/installer', '/parasitisme', '/parasitisme/tournee', '/parasitisme/seuils/ovine', '/veterinaire', '/saillies', '/saillies?tab=mine']) {
+  for (const path of ['/', '/herd', '/herd?f=exited', `/herd/${b1.id}`, '/herd/new', '/herd/new?full=1', `/herd/sortie?ids=${b1.id}`, '/weigh', '/analytics', '/feeding', '/stock', '/boutique', '/health', '/repro', '/repro?tab=test', '/repro?tab=carrieres', '/repro/lutte', '/repro/mise-bas', '/repro/echographie', '/repro/journal', '/parcels', '/members', '/collective', '/account', '/notifications', '/installer', '/parasitisme', '/parasitisme/tournee', '/parasitisme/seuils/ovine', '/veterinaire', '/saillies', '/saillies?tab=mine']) {
     await desk.goto(BASE + path); await desk.waitForTimeout(400);
     const extra = await desk.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (extra > 1) overflowing.push(`${path} (+${extra}px)`);
+    if (path === '/herd') await shot(desk, '13f-cheptel-telephone');
+    if (path === '/herd/new') await shot(desk, '13g-ajout-telephone');
+    if (path.startsWith('/herd/sortie')) await shot(desk, '13h-sortie-telephone');
   }
   await desk.setViewportSize({ width: 1366, height: 900 });
   if (overflowing.length) throw new Error('Pages qui débordent sur téléphone : ' + overflowing.join(', '));
@@ -734,6 +802,7 @@ try {
   await desk.goto(`${BASE}/herd`);
   await desk.getByRole('button', { name: 'EN', exact: true }).click();
   await expectText(desk, 'My flock');
+  await desk.getByRole('button', { name: 'Table', exact: true }).click();
   await expectText(desk, 'Overall ADG');
   await shot(desk, '08-cheptel-en');
   log('Interface en anglais (catalogue central)');

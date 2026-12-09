@@ -1,66 +1,14 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { post, put, todayIso } from '../api';
 import { useApp } from '../state';
-import { Badge, Card, ErrorMsg, Field, Loading, Notice, numOrNull, strOrNull, useLoad, useSubmit, downloadUrl } from '../components/ui';
+import { Card, ErrorMsg, Field, Loading, Notice, numOrNull, strOrNull, useLoad, useSubmit } from '../components/ui';
 
 export function useBreeds() {
   const { lang } = useApp();
   const b = useLoad<any[]>('/ref/breeds');
   const label = (code?: string | null) => { const x = b.data?.find((y) => y.code === code); return x ? (lang === 'fr' ? x.label_fr : x.label_en) : '—'; };
   return { breeds: b.data ?? [], label };
-}
-
-export function Herd() {
-  const { t, farm, d, num } = useApp();
-  const [sp] = useSearchParams();
-  const [q, setQ] = useState(sp.get('q') ?? ''); const [sex, setSex] = useState(''); const [breed, setBreed] = useState(''); const [status, setStatus] = useState('');
-  const [lot, setLot] = useState('');
-  const params = new URLSearchParams({ ...(q && { q }), ...(sex && { sex }), ...(breed && { breed }), ...(status && { status }), ...(lot && { lot }) }).toString();
-  const list = useLoad<any[]>(farm ? `/farms/${farm.id}/animals?${params}` : null);
-  const lots = useLoad<any[]>(farm ? `/farms/${farm.id}/lots` : null);
-  const { breeds, label } = useBreeds();
-  if (!farm) return null;
-  return (
-    <div className="stack">
-      <div className="row between wrap">
-        <h1>{t('herd_title')}</h1>
-        <div className="row">
-          <button className="btn" onClick={() => downloadUrl(`/api/farms/${farm.id}/export/animals.csv`)}>{t('export_csv')}</button>
-          {farm.role !== 'referent' && farm.role !== 'vet' && <Link className="btn primary" to="/herd/new">＋ {t('add_animal')}</Link>}
-        </div>
-      </div>
-      <Card>
-        <div className="filters">
-          <input type="search" placeholder={`${t('search')} (${t('internal_id')}, ${t('official_id')}, ${t('animal_name')})`} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('search')} />
-          <select value={sex} onChange={(e) => setSex(e.target.value)} aria-label={t('sex')}><option value="">{t('sex')} : {t('all')}</option><option value="F">{t('sex.F')}</option><option value="M">{t('sex.M')}</option></select>
-          <select value={breed} onChange={(e) => setBreed(e.target.value)} aria-label={t('breed')}><option value="">{t('breed')} : {t('all')}</option>{breeds.map((b) => <option key={b.code} value={b.code}>{label(b.code)}</option>)}</select>
-          <select value={lot} onChange={(e) => setLot(e.target.value)} aria-label={t('lot')}><option value="">{t('lot')} : {t('all')}</option>{(lots.data ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
-          <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label={t('animal_status')}>
-            <option value="">{t('astatus.active')}</option><option value="all">{t('all')}</option>
-            {['sold', 'dead', 'culled'].map((s) => <option key={s} value={s}>{t(`astatus.${s}`)}</option>)}
-          </select>
-        </div>
-      </Card>
-      <ErrorMsg error={list.error} />
-      {list.loading && !list.data ? <Loading /> : list.data && list.data.length === 0 ? <p className="muted">{t('no_animals')}</p> : (
-        <div className="table-wrap">
-          <table className="table">
-            <thead><tr><th>{t('internal_id')}</th><th>{t('animal_name')}</th><th>{t('sex')}</th><th>{t('breed')}</th><th>{t('birth_date')}</th><th>{t('lot')}</th><th className="num">{t('weighings_n')}</th><th className="num">{t('last_weight')}</th><th className="num">{t('gmq_overall')} ({t('gmq_unit')})</th></tr></thead>
-            <tbody>
-              {list.data?.map((a) => (
-                <tr key={a.id}>
-                  <td><Link to={`/herd/${a.id}`}>{a.internal_id}</Link>{a.status !== 'active' && <> <Badge kind="warn">{t(`astatus.${a.status}`)}</Badge></>}</td>
-                  <td>{a.name ?? '—'}</td><td>{t(`sex.${a.sex}`)}</td><td>{label(a.breed_code)}</td><td>{d(a.birth_date)}</td><td>{a.lot_name ?? '—'}</td>
-                  <td className="num">{a.weighings_count}</td><td className="num">{a.last_weight !== null ? `${num(a.last_weight, 2)} kg` : '—'}</td><td className="num">{num(a.gmq_overall, 0)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  );
 }
 
 const blank = {

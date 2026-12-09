@@ -5,7 +5,10 @@ import { Layout } from './components/Layout';
 import { Loading, Notice } from './components/ui';
 import { Login, Register, VerifyEmail, ForgotPassword, ResetPassword, VerifyPending, Mfa } from './pages/Auth';
 import { Home } from './pages/Home';
-import { Herd, AnimalForm } from './pages/Herd';
+import { AnimalForm } from './pages/Herd';
+import { Herd } from './pages/HerdList';
+import { NewAnimal } from './pages/HerdAdd';
+import { HerdExit } from './pages/HerdExit';
 import { AnimalDetail } from './pages/AnimalDetail';
 import { Weigh } from './pages/Weigh';
 import { Feeding, Repro, Parcels } from './pages/Journals';
@@ -62,7 +65,8 @@ function Routed() {
         {publicRoutes}
         <Route path="/" element={<Home />} />
         <Route path="/herd" element={needFarm(<Herd />)} />
-        <Route path="/herd/new" element={needFarm(<AnimalForm />)} />
+        <Route path="/herd/new" element={needFarm(<NewAnimal />)} />
+        <Route path="/herd/sortie" element={needFarm(<HerdExit />)} />
         <Route path="/herd/:id" element={needFarm(<AnimalDetail />)} />
         <Route path="/herd/:id/edit" element={needFarm(<AnimalForm />)} />
         <Route path="/weigh" element={needFarm(<Weigh />)} />

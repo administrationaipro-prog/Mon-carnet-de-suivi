@@ -82,6 +82,7 @@ export function AnimalDetail() {
       {canWrite && <div className="row wrap">
         <button className="btn primary" onClick={() => setWeighOpen(true)}><Icon name="scale" />{t('nav_weigh')}</button>
         <Link className="btn" to={`/herd/${x.id}/edit`}><Icon name="edit" size={18} />{t('edit')}</Link>
+        {x.status === 'active' && <Link className="btn" to={`/herd/sortie?ids=${x.id}`}>🚪 {t('ch_exit')}</Link>}
         {farm.role === 'owner' && <button className="btn danger" onClick={() => remove.run()}><Icon name="trash" size={18} />{t('delete')}</button>}
       </div>}
       <ErrorMsg error={remove.error} />
@@ -96,11 +97,12 @@ export function AnimalDetail() {
           <dl className="dl">
             <dt>{t('official_id')}</dt><dd>{x.official_id ?? <span className="muted">{t('missing')}</span>}</dd>
             <dt>{t('sex')}</dt><dd>{t(`sex.${x.sex}`)}</dd>
-            <dt>{t('birth_date')}</dt><dd>{x.birth_date ? d(x.birth_date) : <span className="muted">{t('missing')}</span>}</dd>
+            <dt>{t('birth_date')}</dt><dd>{x.birth_date ? <>{x.birth_date_approx ? '≈ ' : ''}{d(x.birth_date)}</> : <span className="muted">{t('missing')}</span>}</dd>
+            {x.origin && <><dt>{t('ch_origin')}</dt><dd>{t(`ch_origin.${x.origin}`)}{x.entry_date ? ` · ${d(x.entry_date)}` : ''}{x.entry_from ? ` · ${x.entry_from}` : ''}</dd></>}
             <dt>{t('breed')}</dt><dd>{label(x.breed_code)}{x.breed_declared ? ` (« ${x.breed_declared} »)` : ''}</dd>
             <dt>{t('objective')}</dt><dd>{x.objective ? t(`objective.${x.objective}`) : '—'}</dd>
             <dt>{t('lot')}</dt><dd>{x.lot?.name ?? '—'}</dd>
-            {x.status !== 'active' && <><dt>{t('exit_date')}</dt><dd>{d(x.exit_date)} {x.exit_reason ? `— ${x.exit_reason}` : ''}</dd></>}
+            {x.status !== 'active' && <><dt>{t('exit_date')}</dt><dd>{d(x.exit_date)} {x.exit_reason ? `— ${x.exit_reason}` : ''}{x.exit_price != null ? ` · ${x.exit_price} €` : ''}</dd></>}
             <dt>{t('completeness')}</dt><dd>{pct(x.completeness)}</dd>
           </dl>
           {x.notes && <p className="small">{x.notes}</p>}

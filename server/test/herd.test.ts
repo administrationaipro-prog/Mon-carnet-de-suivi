@@ -1,0 +1,80 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { pool } from '../src/db.js';
+import { setup, makeAdmin, approvedFarmer, post, patch, put } from './helpers.js';
+
+const iso = (n: number) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+
+describe('Mon cheptel : liste enrichie, ajout groupé, lot groupé, sortie', () => {
+  let app: any, admin: any, F: any, base: string, perle: string, ram: string, lamb: string, lot: string;
+  const mk = async (o: any) => (await post(F, `${base}/animals`, { breed_code: 'BLACKBELLY', birth_date: '2022-01-01', ...o })).body.id;
+  beforeAll(async () => {
+    app = await setup(); admin = await makeAdmin(app); F = await approvedFarmer(app, admin, 'herd@farm.org'); base = `/api/farms/${F.farmId}`;
+    perle = await mk({ internal_id: '0042', official_id: 'FR 972 0042', name: 'Perle', sex: 'F' });
+    ram = await mk({ internal_id: 'R1', name: 'Bélier', sex: 'M' });
+    lamb = await mk({ internal_id: 'PERLE-1', name: 'Perle-1', sex: 'M', birth_date: iso(20), dam_id: perle });
+    lot = (await post(F, `${base}/lots`, { name: 'Brebis pleines' })).body.id;
+  });
+  afterAll(async () => { await pool.end(); });
+
+  it('catégories, mère des agneaux, pastilles « à faire » triées par urgence', async () => {
+    await post(F, `${base}/health`, { animal_id: perle, date: iso(2), type: 'treatment', product: 'Produit X', withdrawal_days: 28 });
+    await post(F, `${base}/health`, { animal_id: perle, date: iso(1), type: 'observation', severity: 'watch', body_zone: 'legs' });
+    const r = (await F.get(`${base}/animals/herd`)).body;
+    expect(r.counts).toMatchObject({ total: 3, ewe: 1, ram: 1, young: 1, goat: 0 });
+    const p = r.animals.find((a: any) => a.id === perle);
+    expect(p.badges.map((b: any) => b.kind)).toEqual(['withdrawal', 'watch']);
+    const l = r.animals.find((a: any) => a.id === lamb);
+    expect(l).toMatchObject({ category: 'young', dam_name: 'Perle', age_days: 20 });
+    expect(l.badges.map((b: any) => b.kind)).toContain('tag');
+    expect(r.todo).toMatchObject({ tag: 1, watch: 1, withdrawal: 1 });
+  });
+
+  it('ajout groupé : série de boucles, doublons refusés, âge approximatif', async () => {
+    const items = ['0101', '0102', '0103'].map((n) => ({ internal_id: n, official_id: `FR 972 ${n}` }));
+    const body = { sex: 'F', breed_code: 'BLACKBELLY', birth_date: iso(730), birth_date_approx: true, lot_id: lot, origin: 'bought', entry_date: iso(0), entry_from: 'GAEC Rivière', items };
+    const r = await post(F, `${base}/animals/batch`, body);
+    expect(r.status).toBe(200);
+    expect(r.body.created).toBe(3);
+    const a = (await F.get(`${base}/animals/${r.body.ids[0]}`)).body;
+    expect(a).toMatchObject({ origin: 'bought', entry_from: 'GAEC Rivière', birth_date_approx: true, lot_id: lot });
+    const again = await post(F, `${base}/animals/batch`, { ...body, items: [{ internal_id: '0103' }, { internal_id: '0104' }] });
+    expect(again.status).toBe(409);
+    expect(again.body).toMatchObject({ error: 'internal_id_taken', details: { ids: ['0103'] } });
+    expect((await post(F, `${base}/animals/batch`, { ...body, items: [{ internal_id: 'X' }, { internal_id: 'X' }] })).body.error).toBe('internal_id_duplicate');
+    expect((await post(F, `${base}/animals/batch`, { ...body, entry_date: iso(1000), items: [{ internal_id: 'Y' }] })).body.error).toBe('entry_before_birth');
+    expect((await F.get(`${base}/animals?q=0104`)).body).toHaveLength(0);
+  });
+
+  it('changer de lot plusieurs animaux, avec historique', async () => {
+    const r = await patch(F, `${base}/animals/lot`, { ids: [perle, ram], lot_id: lot });
+    expect(r.body).toEqual({ updated: 2 });
+    const h = (await F.get(`${base}/animals/herd`)).body.animals.find((a: any) => a.id === perle);
+    expect(h).toMatchObject({ lot_id: lot, lot_name: 'Brebis pleines' });
+    expect((await patch(F, `${base}/animals/lot`, { ids: [perle], lot_id: null })).body).toEqual({ updated: 1 });
+  });
+
+  it('sortie : boucherie bloquée pendant le délai d’attente, mort avec cause versée à la santé', async () => {
+    let r = await post(F, `${base}/animals/exit`, { ids: [perle], kind: 'sale_slaughter', date: iso(0), buyer: 'Boucherie Joseph', price: 280 });
+    expect(r.status).toBe(409);
+    expect(r.body.error).toBe('withdrawal_active');
+    expect(r.body.details.animals[0]).toMatchObject({ id: perle, animal: 'Perle' });
+    r = await post(F, `${base}/animals/exit`, { ids: [perle], kind: 'sale_breeding', date: iso(0), buyer: 'GAEC Voisin', price: 300 });
+    expect(r.body).toEqual({ exited: 1 });
+    const a = (await F.get(`${base}/animals/${perle}`)).body;
+    expect(a).toMatchObject({ status: 'sold', exit_kind: 'sale_breeding', exit_buyer: 'GAEC Voisin', exit_price: 300 });
+    expect((await post(F, `${base}/animals/exit`, { ids: [perle], kind: 'dead', date: iso(0) })).body.error).toBe('animal_not_active');
+    expect((await post(F, `${base}/animals/exit`, { ids: [lamb], kind: 'dead', date: iso(30) })).body.error).toBe('exit_before_birth');
+    r = await post(F, `${base}/animals/exit`, { ids: [lamb], kind: 'dead', date: iso(0), death_cause: 'predator' });
+    expect(r.status).toBe(200);
+    const l = (await F.get(`${base}/animals/${lamb}`)).body;
+    expect(l).toMatchObject({ status: 'dead', death_cause: 'predator' });
+    expect(l.health[0]).toMatchObject({ type: 'observation', symptoms: expect.stringContaining('prédateur') });
+    expect(l.health[0].resolved_at).not.toBeNull();
+    const out = (await F.get(`${base}/animals/herd?exited=1`)).body;
+    expect(out.animals.map((x: any) => x.id).sort()).toEqual([perle, lamb].sort());
+    // retour dans le cheptel par la fiche : la sortie précise est effacée
+    const cur = (await F.get(`${base}/animals/${perle}`)).body;
+    await put(F, `${base}/animals/${perle}`, { ...cur, status: 'active', exit_date: null, exit_reason: null, birth: null });
+    expect((await F.get(`${base}/animals/${perle}`)).body).toMatchObject({ status: 'active', exit_kind: null, exit_buyer: null });
+  });
+});

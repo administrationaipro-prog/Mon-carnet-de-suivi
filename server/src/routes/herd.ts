@@ -1,0 +1,209 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { h, parse, farmAccess, zDate, zOptText, today, type Ctx } from '../http.js';
+import { bad, conflict } from '../lib/errors.js';
+import { audit, recordHistory } from '../lib/audit.js';
+import { gmqSeries } from '../lib/indicators.js';
+import { alerts } from './farms.js';
+
+/**
+ * « Mon cheptel » : liste enrichie (catégorie, lot / parcelle, pastilles « à faire »),
+ * ajout de plusieurs animaux à la fois, changement de lot groupé, sortie précise.
+ * Monté avant le routeur des animaux : ses chemins fixes passent avant /animals/:id.
+ */
+export const herdRouter = Router({ mergeParams: true });
+const fid = (c: Ctx) => c.req.params.farmId as string;
+const iso = (d: unknown) => (d === null || d === undefined ? null : d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
+const ageDays = (birth: string | null, t: string) => (birth ? Math.round((Date.parse(t) - Date.parse(birth)) / 86400000) : null);
+
+/** Ordre d'urgence des pastilles : la carte n'en montre que deux, les plus urgentes d'abord. */
+const RANK: Record<string, number> = { withdrawal: 1, urgent: 2, lambing: 3, weigh_late: 4, watch: 5, followup: 6, tag: 7, weigh: 8 };
+
+export function categoryOf(a: { species?: string | null; sex: string; birth_date: string | null }, t: string) {
+  const age = ageDays(a.birth_date, t);
+  if (age !== null && age < 365) return 'young';
+  if (a.species === 'caprine') return 'goat';
+  return a.sex === 'F' ? 'ewe' : 'ram';
+}
+
+herdRouter.get('/animals/herd', h(async (c) => {
+  await farmAccess(c, fid(c), 'read');
+  const t = today();
+  const exited = c.req.query.exited === '1';
+  const { rows } = await c.db.query(
+    `select a.id, a.internal_id, a.official_id, a.name, a.sex, a.species, a.breed_code, a.birth_date, a.birth_date_approx, a.status, a.lot_id, a.dam_id,
+            a.photo_file_id, a.exit_date, a.exit_kind, a.exit_reason, a.death_cause, a.origin,
+            b.label_fr as breed_fr, b.label_en as breed_en, l.name as lot_name, dam.name as dam_name, dam.internal_id as dam_internal_id,
+            (select string_agg(p.name, ', ' order by p.name) from parcels p where p.lot_id = a.lot_id and p.farm_id = a.farm_id) as parcel_name,
+            coalesce(json_agg(json_build_object('date', w.date, 'weight_kg', w.weight_kg) order by w.date) filter (where w.id is not null), '[]') as ws
+       from animals a left join breeds b on b.code = a.breed_code left join lots l on l.id = a.lot_id
+       left join animals dam on dam.id = a.dam_id left join weighings w on w.animal_id = a.id
+      where a.farm_id = $1 and ${exited ? `a.status <> 'active'` : `a.status = 'active'`}
+      group by a.id, b.code, l.id, dam.id order by a.internal_id`, [fid(c)]);
+
+  const badges = new Map<string, { kind: string; date?: string | null; day?: number; product?: string }[]>();
+  const push = (id: string, b: { kind: string; date?: string | null; day?: number; product?: string }) => {
+    const xs = badges.get(id) ?? [];
+    if (!xs.some((x) => x.kind === b.kind)) xs.push(b);
+    badges.set(id, xs);
+  };
+  if (!exited) {
+    for (const al of await alerts(c, fid(c))) {
+      if (!al.animal_id) continue;
+      const date = iso(al.due_date);
+      if (al.type === 'withdrawal_period') push(al.animal_id, { kind: 'withdrawal', date, product: al.product ?? undefined });
+      else if (al.type === 'lambing_expected') push(al.animal_id, { kind: 'lambing', date });
+      else if (al.type === 'weighing_overdue') push(al.animal_id, { kind: 'weigh_late', date, day: al.day });
+      else if (al.type === 'weighing_due') push(al.animal_id, { kind: 'weigh', date, day: al.day });
+      else if (al.type === 'lamb_untagged') push(al.animal_id, { kind: 'tag', date });
+      else if (al.type === 'health_followup') push(al.animal_id, { kind: 'followup', date });
+    }
+    const obs = await c.db.query(
+      `select animal_id, bool_or(severity = 'urgent') urgent, max(date) as date from health_events
+        where farm_id = $1 and type = 'observation' and resolved_at is null and severity in ('watch','urgent') group by animal_id`, [fid(c)]);
+    for (const o of obs.rows) push(o.animal_id, { kind: o.urgent ? 'urgent' : 'watch', date: iso(o.date) });
+  }
+
+  const animals = rows.map(({ ws, ...a }) => {
+    const s = gmqSeries(ws);
+    const birth = iso(a.birth_date);
+    const bs = (badges.get(a.id) ?? []).sort((x, y) => RANK[x.kind] - RANK[y.kind]);
+    // « à peser » en retard remplace « à peser » à venir
+    const list = bs.some((b) => b.kind === 'weigh_late') ? bs.filter((b) => b.kind !== 'weigh') : bs;
+    return {
+      ...a, birth_date: birth, exit_date: iso(a.exit_date), age_days: ageDays(birth, t), category: categoryOf({ ...a, birth_date: birth }, t),
+      last_weight: s.last?.weight_kg ?? null, last_weighing: s.last?.date ?? null, gmq_overall: s.overall, gmq_last: s.periods.length ? s.periods[s.periods.length - 1].gmq : null,
+      badges: list,
+    };
+  });
+  const count = (k: string) => animals.filter((a) => a.category === k).length;
+  const has = (kinds: string[]) => animals.filter((a) => a.badges.some((b: { kind: string }) => kinds.includes(b.kind))).length;
+  return {
+    animals,
+    counts: { total: animals.length, ewe: count('ewe'), ram: count('ram'), young: count('young'), goat: count('goat') },
+    todo: { weigh: has(['weigh', 'weigh_late']), tag: has(['tag']), watch: has(['watch', 'urgent', 'followup']), lambing: has(['lambing']), withdrawal: has(['withdrawal']) },
+  };
+}));
+
+// ---------- Ajout de plusieurs animaux à la fois (achat d'un lot, série de boucles) ----------
+const zBatch = z.object({
+  species: z.enum(['ovine', 'caprine']).default('ovine'),
+  sex: z.enum(['M', 'F']),
+  breed_code: z.string().max(40).nullable().optional(),
+  birth_date: zDate.nullable().optional(),
+  birth_date_approx: z.boolean().optional(),
+  lot_id: z.string().uuid().nullable().optional(),
+  origin: z.enum(['born', 'bought']).nullable().optional(),
+  entry_date: zDate.nullable().optional(),
+  entry_from: zOptText(150),
+  items: z.array(z.object({ internal_id: z.string().trim().min(1).max(50), official_id: zOptText(50), name: zOptText(100) })).min(1).max(200),
+});
+
+herdRouter.post('/animals/batch', h(async (c) => {
+  await farmAccess(c, fid(c), 'write');
+  const b = parse(zBatch, c.req.body);
+  const t = today();
+  if (b.birth_date && b.birth_date > t) throw bad('birth_in_future');
+  if (b.entry_date && b.entry_date > t) throw bad('date_in_future');
+  if (b.entry_date && b.birth_date && b.entry_date < b.birth_date) throw bad('entry_before_birth');
+  if (b.breed_code && !(await c.db.query('select 1 from breeds where code = $1', [b.breed_code])).rowCount) throw bad('unknown_breed');
+  if (b.lot_id && !(await c.db.query('select 1 from lots where id = $1 and farm_id = $2', [b.lot_id, fid(c)])).rowCount) throw bad('lot_not_found');
+  const ids = b.items.map((i) => i.internal_id), offs = b.items.map((i) => i.official_id).filter((x): x is string => !!x);
+  const dupIn = (xs: string[]) => [...new Set(xs.filter((x, i) => xs.indexOf(x) !== i))];
+  if (dupIn(ids).length) throw bad('internal_id_duplicate', { ids: dupIn(ids) });
+  if (dupIn(offs).length) throw bad('official_id_duplicate', { ids: dupIn(offs) });
+  const taken = await c.db.query('select internal_id from animals where farm_id = $1 and internal_id = any($2::text[])', [fid(c), ids]);
+  if (taken.rowCount) throw conflict('internal_id_taken', { ids: taken.rows.map((r) => r.internal_id) });
+  if (offs.length) {
+    const tk = await c.db.query('select official_id from animals where farm_id = $1 and official_id = any($2::text[])', [fid(c), offs]);
+    if (tk.rowCount) throw conflict('official_id_taken', { ids: tk.rows.map((r) => r.official_id) });
+  }
+  const created: string[] = [];
+  for (const it of b.items) {
+    const { rows } = await c.db.query(
+      `insert into animals (farm_id, internal_id, official_id, name, sex, species, birth_date, birth_date_approx, breed_code, lot_id, origin, entry_date, entry_from, status)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'active') returning id`,
+      [fid(c), it.internal_id, it.official_id, it.name, b.sex, b.species, b.birth_date ?? null, !!(b.birth_date && b.birth_date_approx), b.breed_code ?? null,
+       b.lot_id ?? null, b.origin ?? null, b.entry_date ?? null, b.entry_from]);
+    created.push(rows[0].id);
+  }
+  await audit(c.db, { actor: c.user.id, action: 'animal.batch_created', resource: 'animal', resourceId: created[0], farmId: fid(c), details: { n: created.length }, ip: c.ip });
+  return { created: created.length, ids: created };
+}));
+
+// ---------- Changer de lot (plusieurs animaux) ----------
+const zIds = z.array(z.string().uuid()).min(1).max(500);
+async function activeAnimals(c: Ctx, ids: string[]) {
+  const { rows } = await c.db.query('select * from animals where farm_id = $1 and id = any($2::uuid[])', [fid(c), ids]);
+  if (rows.length !== new Set(ids).size) throw bad('animal_not_found');
+  return rows;
+}
+
+herdRouter.patch('/animals/lot', h(async (c) => {
+  await farmAccess(c, fid(c), 'write');
+  const b = parse(z.object({ ids: zIds, lot_id: z.string().uuid().nullable() }), c.req.body);
+  if (b.lot_id && !(await c.db.query('select 1 from lots where id = $1 and farm_id = $2', [b.lot_id, fid(c)])).rowCount) throw bad('lot_not_found');
+  const before = await activeAnimals(c, b.ids);
+  for (const a of before) {
+    if (a.lot_id === b.lot_id) continue;
+    const { rows } = await c.db.query('update animals set lot_id = $2, updated_at = now() where id = $1 returning *', [a.id, b.lot_id]);
+    await recordHistory(c.db, { farmId: fid(c), table: 'animals', recordId: a.id, actor: c.user.id, action: 'update', before: a, after: rows[0] });
+  }
+  return { updated: before.filter((a) => a.lot_id !== b.lot_id).length };
+}));
+
+// ---------- Sortie du cheptel : vente (élevage / boucherie), mort, réforme ----------
+const KIND_STATUS = { sale_breeding: 'sold', sale_slaughter: 'sold', dead: 'dead', culled: 'culled' } as const;
+const TXT = {
+  fr: { sale_breeding: 'Vendu(e) pour l’élevage', sale_slaughter: 'Vendu(e) pour la boucherie', dead: 'Mort(e)', culled: 'Réformé(e)', cause: 'cause',
+    disease: 'maladie', accident: 'accident', lambing: 'mise bas', predator: 'prédateur / chien', unknown: 'inconnue', death: 'Mort de l’animal' },
+  en: { sale_breeding: 'Sold for breeding', sale_slaughter: 'Sold for slaughter', dead: 'Dead', culled: 'Culled', cause: 'cause',
+    disease: 'disease', accident: 'accident', lambing: 'lambing', predator: 'predator / dog', unknown: 'unknown', death: 'Death of the animal' },
+};
+const zExit = z.object({
+  ids: zIds,
+  kind: z.enum(['sale_breeding', 'sale_slaughter', 'dead', 'culled']),
+  date: zDate,
+  buyer: zOptText(150),
+  price: z.number().min(0).max(1_000_000).nullable().optional(),
+  death_cause: z.enum(['disease', 'accident', 'lambing', 'predator', 'unknown']).nullable().optional(),
+  note: zOptText(500),
+});
+
+herdRouter.post('/animals/exit', h(async (c) => {
+  await farmAccess(c, fid(c), 'write');
+  const b = parse(zExit, c.req.body);
+  if (b.date > today()) throw bad('date_in_future');
+  const animals = await activeAnimals(c, b.ids);
+  if (animals.some((a) => a.status !== 'active')) throw conflict('animal_not_active', { ids: animals.filter((a) => a.status !== 'active').map((a) => a.internal_id) });
+  const early = animals.filter((a) => a.birth_date && iso(a.birth_date)! > b.date);
+  if (early.length) throw bad('exit_before_birth', { ids: early.map((a) => a.internal_id) });
+  if (b.kind === 'sale_slaughter') {
+    // Délai d'attente viande en cours à la date de sortie : vente pour la boucherie impossible
+    const w = await c.db.query(
+      `select a.id, coalesce(a.name, a.internal_id) as animal, max(h.date + coalesce(h.duration_days, 1) - 1 + h.withdrawal_days) as until
+         from health_events h join animals a on a.id = h.animal_id
+        where h.farm_id = $1 and h.animal_id = any($2::uuid[]) and h.withdrawal_days > 0
+          and h.date + coalesce(h.duration_days, 1) - 1 + h.withdrawal_days >= $3::date group by a.id`, [fid(c), b.ids, b.date]);
+    if (w.rowCount) throw conflict('withdrawal_active', { animals: w.rows.map((r) => ({ id: r.id, animal: r.animal, until: iso(r.until) })) });
+  }
+  const L = TXT[c.user.lang === 'en' ? 'en' : 'fr'];
+  const cause = b.kind === 'dead' ? b.death_cause ?? null : null;
+  const reason = [L[b.kind], cause ? `${L.cause} : ${L[cause]}` : null, b.buyer, b.note].filter(Boolean).join(' — ').slice(0, 300);
+  for (const a of animals) {
+    const { rows } = await c.db.query(
+      `update animals set status = $2, exit_date = $3, exit_reason = $4, exit_kind = $5, exit_buyer = $6, exit_price = $7, death_cause = $8, updated_at = now()
+        where id = $1 returning *`,
+      [a.id, KIND_STATUS[b.kind], b.date, reason, b.kind, b.kind.startsWith('sale') ? b.buyer : null, b.kind.startsWith('sale') ? b.price ?? null : null, cause]);
+    await recordHistory(c.db, { farmId: fid(c), table: 'animals', recordId: a.id, actor: c.user.id, action: 'update', before: a, after: rows[0], reason });
+    // Cause de la mort versée à l'historique santé (simple constat, sans diagnostic)
+    if (cause) {
+      await c.db.query(
+        `insert into health_events (farm_id, animal_id, date, type, symptoms, diagnosis_status, note, author_id, resolved_at)
+         values ($1,$2,$3,'observation',$4,'none',$5,$6,$3)`,
+        [fid(c), a.id, b.date, `${L.death} — ${L.cause} : ${L[cause]}`, b.note, c.user.id]);
+    }
+  }
+  await audit(c.db, { actor: c.user.id, action: 'animal.exited', resource: 'animal', resourceId: animals[0].id, farmId: fid(c), details: { n: animals.length, kind: b.kind }, ip: c.ip });
+  return { exited: animals.length };
+}));
