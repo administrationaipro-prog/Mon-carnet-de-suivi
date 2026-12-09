@@ -1,0 +1,131 @@
+/**
+ * Portrait dessiné de l'animal, fidèle à sa race : robe, ventre, pattes, tête, laine ou poil.
+ * Agneau (plus petit, grosse tête, longues pattes), bélier (encolure épaisse, crinière chez les races à poil),
+ * brebis (mamelle). Les chèvres ont leur propre silhouette. Les zones servent à « J'ai remarqué quelque chose ».
+ */
+import { useId } from 'react';
+
+export type ArtAnimal = { species?: string | null; breed_code?: string | null; sex?: string | null; birth_date?: string | null; age_days?: number | null };
+export type Zone = 'head' | 'fleece' | 'belly' | 'rear' | 'legs' | 'udder';
+
+type Look = { body: string; belly?: string; legs: string; hoof: string; face: string; marks?: string; brow?: string; ear: string; nose: string; head?: string; woolly: 0 | 1 | 2; mane?: string };
+const DARK = '#211617';
+export const LOOKS: Record<string, Look> = {
+  // Black Belly : robe fauve à rousse, ventre, intérieur des pattes et bandes de la face noirs, sans laine
+  BLACKBELLY: { body: '#A8602F', belly: DARK, legs: DARK, hoof: '#120c0c', face: '#A8602F', marks: DARK, brow: '#E9C79A', ear: '#8E4E24', nose: DARK, woolly: 0, mane: '#7A3F1C' },
+  // Martinik : mouton à poil fauve clair, ventre plus foncé
+  MARTINIK: { body: '#C39058', belly: '#5B3B22', legs: '#6E4A2C', hoof: '#2a1d14', face: '#C39058', marks: '#5B3B22', brow: '#EAD2AE', ear: '#A87745', nose: '#3a2618', woolly: 0, mane: '#94683c' },
+  // Saint-Martin : mouton à poil blanc crème
+  SAINT_MARTIN: { body: '#EFE6D6', legs: '#E2D6C2', hoof: '#6b5a4a', face: '#EFE6D6', ear: '#E3D3BD', nose: '#C9A99A', woolly: 0, mane: '#E2D6C2' },
+  // Île-de-France : toison blanche abondante, tête et pattes blanches dégagées, nez rosé
+  ILE_DE_FRANCE: { body: '#F7F2E8', legs: '#EFE6DA', hoof: '#7b6a5c', face: '#F4E9E0', ear: '#F0E0D6', nose: '#E3AFA2', woolly: 2 },
+  // Dorper : corps blanc, tête noire
+  DORPER: { body: '#F2ECE1', legs: '#EDE5D8', hoof: '#5c4c40', face: DARK, head: DARK, ear: DARK, nose: '#0d0909', woolly: 1 },
+  BB_X_IDF: { body: '#C9A57E', belly: '#5E4231', legs: '#6A4B37', hoof: '#2a1d14', face: '#C29A6E', marks: '#6A4B37', ear: '#B08559', nose: '#3a2618', woolly: 1 },
+  SM_X_IDF: { body: '#F1E8D9', legs: '#E6DACA', hoof: '#6b5a4a', face: '#EFE3D4', ear: '#E6D5C2', nose: '#D2AFA2', woolly: 1 },
+  CROSS_OTHER: { body: '#CDB89F', legs: '#9C8670', hoof: '#3a2e24', face: '#C7B095', ear: '#B49B80', nose: '#5a4636', woolly: 0 },
+  UNKNOWN: { body: '#CDB89F', legs: '#9C8670', hoof: '#3a2e24', face: '#C7B095', ear: '#B49B80', nose: '#5a4636', woolly: 0 },
+};
+const GOAT: Look = { body: '#5E3B26', belly: '#3A2416', legs: '#3A2416', hoof: '#140d09', face: '#5E3B26', marks: '#F1E6D6', ear: '#4A2E1E', nose: '#1d120c', woolly: 0 };
+
+const ageOf = (a: ArtAnimal) => a.age_days ?? (a.birth_date ? Math.round((Date.now() - Date.parse(a.birth_date)) / 86400000) : null);
+export function stageOf(a: ArtAnimal): 'young' | 'male' | 'female' {
+  const age = ageOf(a);
+  if (age !== null && age < 180) return 'young';
+  return a.sex === 'M' ? 'male' : 'female';
+}
+
+/** Géométrie : adulte ou jeune (corps plus court, tête plus grosse, pattes plus longues en proportion). */
+function geo(stage: 'young' | 'male' | 'female', bcs?: number | null) {
+  const f = bcs ? 0.72 + (Math.min(5, Math.max(1, bcs)) - 1) * 0.12 : 1; // maigre → gras
+  if (stage === 'young') return { cx: 152, cy: 104, rx: 68 * (0.94 + f * 0.06), ry: 34 * f, legTop: 118, legBot: 188, legW: 9, legs: [108, 128, 176, 194], head: { x: 236, y: 70, rx: 25, ry: 18 }, neck: 13, tail: { x: 86, y: 96 } };
+  const big = stage === 'male' ? 1.06 : 1;
+  return { cx: 150, cy: 100, rx: 92 * big * (0.95 + f * 0.05), ry: 46 * big * f, legTop: 122, legBot: 188, legW: 14, legs: [92, 118, 184, 208], head: { x: 262, y: 64, rx: 30 * big, ry: 19 * big }, neck: stage === 'male' ? 30 : 22, tail: { x: 60, y: 96 } };
+}
+
+export function zonesOf(a: ArtAnimal): { zone: Zone; x: number; y: number }[] {
+  const st = stageOf(a), g = geo(st);
+  const z: { zone: Zone; x: number; y: number }[] = [
+    { zone: 'head', x: g.head.x + 6, y: g.head.y - g.head.ry - 8 },
+    { zone: 'fleece', x: g.cx - 8, y: g.cy - g.ry - 6 },
+    { zone: 'belly', x: g.cx + 14, y: g.cy + g.ry * 0.45 },
+    { zone: 'rear', x: g.cx - g.rx + 6, y: g.cy - 14 },
+    { zone: 'legs', x: g.legs[3] + 4, y: g.legBot - 22 },
+  ];
+  if (st === 'female' && a.sex === 'F') z.push({ zone: 'udder', x: g.legs[1] + 10, y: g.cy + g.ry + 6 });
+  return z;
+}
+
+export function SheepArt({ a, bcs, className, style, title }: { a: ArtAnimal; bcs?: number | null; className?: string; style?: React.CSSProperties; title?: string }) {
+  const uid = useId().replace(/[:]/g, '');
+  const goat = a.species === 'caprine';
+  const L = goat ? GOAT : LOOKS[a.breed_code ?? 'UNKNOWN'] ?? LOOKS.UNKNOWN;
+  const st = stageOf(a), g = geo(st, bcs);
+  const h = g.head;
+  const outline = 'rgba(40,20,30,.55)';
+  const bodyPath = goat
+    ? `M ${g.cx - g.rx} ${g.cy - g.ry * 0.55} Q ${g.cx - g.rx} ${g.cy - g.ry} ${g.cx - g.rx + 30} ${g.cy - g.ry} L ${g.cx + g.rx - 24} ${g.cy - g.ry * 1.05} Q ${g.cx + g.rx + 4} ${g.cy - g.ry} ${g.cx + g.rx} ${g.cy - g.ry * 0.2} L ${g.cx + g.rx - 8} ${g.cy + g.ry * 0.7} Q ${g.cx} ${g.cy + g.ry * 1.15} ${g.cx - g.rx + 14} ${g.cy + g.ry * 0.75} Z`
+    : null;
+  const leg = (x: number, i: number) => {
+    const back = i === 0 || i === 2; // pattes du côté opposé, un peu plus sombres
+    return (
+      <g key={i} opacity={back ? 0.82 : 1}>
+        <path d={`M ${x - g.legW / 2} ${g.legTop} L ${x - g.legW / 2 + 1} ${g.legBot - 6} L ${x + g.legW / 2 - 1} ${g.legBot - 6} L ${x + g.legW / 2} ${g.legTop} Z`} fill={L.legs} />
+        <rect x={x - g.legW / 2 - 0.5} y={g.legBot - 8} width={g.legW + 1} height={8} rx={2} fill={L.hoof} />
+      </g>
+    );
+  };
+  // toison : nuage de boucles (laineux), ou simple contour (poil)
+  const curls: [number, number, number][] = [];
+  if (!goat && L.woolly) {
+    const n = L.woolly === 2 ? 11 : 8, r = (L.woolly === 2 ? 0.3 : 0.25) * g.ry;
+    for (let i = 0; i < n; i++) {
+      const t = Math.PI * (1.05 + (0.9 * i) / (n - 1));
+      curls.push([g.cx + Math.cos(t) * (g.rx - r * 0.55), g.cy + Math.sin(t) * (g.ry - r * 0.55), r * (1 + (i % 2) * 0.15)]);
+    }
+    curls.push([g.cx - g.rx + r * 0.6, g.cy + r * 0.3, r], [g.cx + g.rx - r * 0.8, g.cy + r * 0.2, r]);
+  }
+  const neck = `M ${g.cx + g.rx * 0.8} ${g.cy - g.ry * 0.25} Q ${h.x - 22} ${h.y + 4} ${h.x - 6} ${h.y + 2}`;
+  return (
+    <svg viewBox="0 0 320 210" className={className} style={style} role="img" aria-label={title}>
+      <defs>
+        <clipPath id={`b${uid}`}>{bodyPath ? <path d={bodyPath} /> : <ellipse cx={g.cx} cy={g.cy} rx={g.rx} ry={g.ry} />}</clipPath>
+        <radialGradient id={`s${uid}`} cx="45%" cy="30%" r="75%"><stop offset="0" stopColor="#fff" stopOpacity=".28" /><stop offset="1" stopColor="#000" stopOpacity=".12" /></radialGradient>
+      </defs>
+      <ellipse cx={g.cx + 10} cy={g.legBot + 2} rx={g.rx + 30} ry={7} fill="rgba(40,20,30,.12)" />
+      {/* queue */}
+      {goat ? <path d={`M ${g.cx - g.rx + 6} ${g.cy - g.ry + 6} q -10 -16 -4 -24`} stroke={L.body} strokeWidth={7} strokeLinecap="round" fill="none" />
+        : <ellipse cx={g.tail.x} cy={g.tail.y + (L.woolly ? 6 : 14)} rx={7} ry={L.woolly ? 13 : 20} fill={L.woolly ? L.body : L.mane ?? L.body} stroke={outline} strokeWidth={1.5} transform={`rotate(12 ${g.tail.x} ${g.tail.y})`} />}
+      {g.legs.map(leg)}
+      <path d={neck} stroke={outline} strokeWidth={g.neck + 9} strokeLinecap="round" fill="none" />
+      {/* encolure (+ crinière du bélier chez les races à poil) */}
+      <path d={neck} stroke={L.woolly && !goat ? L.body : L.face} strokeWidth={g.neck + 6} strokeLinecap="round" fill="none" />
+      {L.belly && !goat && <path d={`M ${g.cx + g.rx * 0.8} ${g.cy + g.ry * 0.25} Q ${h.x - 14} ${h.y + 26} ${h.x - 4} ${h.y + 12}`} stroke={L.belly} strokeWidth={(g.neck + 6) * 0.35} strokeLinecap="round" fill="none" />}
+      {/* corps */}
+      {bodyPath ? <path d={bodyPath} fill={L.body} stroke={outline} strokeWidth={2} /> : <ellipse cx={g.cx} cy={g.cy} rx={g.rx} ry={g.ry} fill={L.body} stroke={outline} strokeWidth={2} />}
+      {L.belly && <rect x={0} y={g.cy + g.ry * 0.38} width={320} height={120} fill={L.belly} clipPath={`url(#b${uid})`} />}
+      {L.belly && <path d={`M ${g.cx - g.rx * 0.95} ${g.cy + g.ry * 0.38} Q ${g.cx} ${g.cy + g.ry * 0.2} ${g.cx + g.rx * 0.95} ${g.cy + g.ry * 0.38}`} fill="none" stroke={L.belly} strokeWidth={6} clipPath={`url(#b${uid})`} />}
+      {curls.map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} fill={L.body} stroke={outline} strokeWidth={1.4} />)}
+      {L.woolly > 0 && !goat && [0.2, 0.45, 0.7].map((k, i) => <path key={i} d={`M ${g.cx - g.rx * 0.6 + k * g.rx} ${g.cy - 6} q 6 -6 12 0 q 6 6 12 0`} fill="none" stroke="rgba(120,100,80,.25)" strokeWidth={2} />)}
+      <ellipse cx={g.cx} cy={g.cy} rx={g.rx} ry={g.ry} fill={`url(#s${uid})`} clipPath={`url(#b${uid})`} />
+      {/* mamelle */}
+      {st === 'female' && a.sex === 'F' && <ellipse cx={g.legs[1] + 10} cy={g.cy + g.ry - 2} rx={11} ry={7} fill="#E7B3A8" stroke={outline} strokeWidth={1.2} />}
+      {/* tête */}
+      <g transform={`rotate(${goat ? 8 : 24} ${h.x} ${h.y})`}>
+        {goat && <path d={`M ${h.x - 6} ${h.y - h.ry + 2} q -10 -26 -32 -30 q 16 10 22 32 Z`} fill="#8f7a66" stroke={outline} strokeWidth={1.2} />}
+        <ellipse cx={h.x - 16} cy={h.y - 6} rx={goat ? 7 : 15} ry={goat ? 16 : 5.5} fill={L.ear} stroke={outline} strokeWidth={1.2} transform={`rotate(${goat ? 30 : -20} ${h.x - 16} ${h.y - 6})`} />
+        <ellipse cx={h.x} cy={h.y} rx={h.rx} ry={h.ry} fill={L.head ?? L.face} stroke={outline} strokeWidth={1.8} />
+        {L.woolly === 2 && !goat && <><circle cx={h.x - h.rx * 0.55} cy={h.y - h.ry * 0.85} r={h.ry * 0.55} fill={L.body} stroke={outline} strokeWidth={1.2} /><circle cx={h.x - h.rx * 0.1} cy={h.y - h.ry * 0.95} r={h.ry * 0.45} fill={L.body} stroke={outline} strokeWidth={1.2} /></>}
+        {L.marks && !goat && <>
+          {/* menton, lèvres et dessous du museau noirs ; sourcil clair au-dessus de l'œil (« face de blaireau ») */}
+          <path d={`M ${h.x - h.rx * 0.55} ${h.y + h.ry * 0.55} Q ${h.x + h.rx * 0.3} ${h.y + h.ry * 1.05} ${h.x + h.rx * 0.98} ${h.y + h.ry * 0.3} Q ${h.x + h.rx * 0.6} ${h.y + h.ry * 0.25} ${h.x - h.rx * 0.55} ${h.y + h.ry * 0.55} Z`} fill={L.marks} />
+          {L.brow && <path d={`M ${h.x - h.rx * 0.42} ${h.y - h.ry * 0.5} Q ${h.x + h.rx * 0.2} ${h.y - h.ry * 0.72} ${h.x + h.rx * 0.78} ${h.y - h.ry * 0.18}`} stroke={L.brow} strokeWidth={h.ry * 0.22} strokeLinecap="round" fill="none" />}
+        </>}
+        {goat && <><path d={`M ${h.x - h.rx * 0.2} ${h.y - h.ry * 0.7} L ${h.x + h.rx} ${h.y - h.ry * 0.05}`} stroke={L.marks} strokeWidth={4} strokeLinecap="round" /><path d={`M ${h.x + h.rx * 0.45} ${h.y + h.ry * 0.7} q 2 16 -6 22 q -2 -12 -2 -20 Z`} fill={L.belly} /></>}
+        <circle cx={h.x - h.rx * 0.12} cy={h.y - h.ry * 0.2} r={h.ry * 0.17} fill="#140b0b" />
+        <circle cx={h.x - h.rx * 0.08} cy={h.y - h.ry * 0.26} r={h.ry * 0.06} fill="#fff" />
+        <ellipse cx={h.x + h.rx * 0.88} cy={h.y + h.ry * 0.18} rx={h.rx * 0.16} ry={h.ry * 0.2} fill={L.nose} />
+      </g>
+    </svg>
+  );
+}

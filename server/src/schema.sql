@@ -817,7 +817,7 @@ end $$;
 
 -- ===================== Santé : photos, analyses choisies, préconisations du vétérinaire =====================
 alter table files drop constraint if exists files_kind_check;
-alter table files add constraint files_kind_check check (kind in ('copro_source','copro_signed','health_photo'));
+alter table files add constraint files_kind_check check (kind in ('copro_source','copro_signed','health_photo','animal_photo'));
 alter table files add column if not exists health_event_id uuid references health_events(id) on delete cascade;
 create index if not exists files_health_event on files(health_event_id) where health_event_id is not null;
 
@@ -911,6 +911,21 @@ do $$ begin
 end $$;
 alter table vet_recommendations add column if not exists kg_per_ml numeric(8,3);
 alter table vet_recommendations add column if not exists route text;
+
+-- ===================== Santé ludique : photo de l'animal, observation par zone =====================
+alter table animals add column if not exists photo_file_id uuid references files(id) on delete set null;
+alter table health_events add column if not exists body_zone text;
+alter table health_events add column if not exists signs text[];
+alter table health_events add column if not exists severity text;
+alter table health_events add column if not exists resolved_at date;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'health_events_severity_check') then
+    alter table health_events add constraint health_events_severity_check check (severity is null or severity in ('mild','watch','urgent'));
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'health_events_zone_check') then
+    alter table health_events add constraint health_events_zone_check check (body_zone is null or body_zone in ('head','fleece','belly','rear','legs','udder'));
+  end if;
+end $$;
 
 -- ===================== Référentiels =====================
 

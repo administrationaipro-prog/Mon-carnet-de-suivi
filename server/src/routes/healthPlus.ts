@@ -7,6 +7,8 @@ import { audit } from '../lib/audit.js';
 import { notify } from '../lib/mail.js';
 import { ANALYSES, ANALYSIS_CODES, DEFAULT_ANALYSES, DEWORMERS, DEWORMER_FAMILIES, SUPPLEMENTS, TREATMENT_KINDS, NOTICES, SELF_MED_DECLARATION, doseMl } from '../lib/healthCatalog.js';
 import { buildTreatmentRegisterPdf } from '../lib/registerPdf.js';
+import { alerts } from './farms.js';
+import { DEFAULT_SETTINGS } from '../lib/parasite.js';
 
 export const healthPlusRouter = Router({ mergeParams: true });
 const fid = (c: Ctx) => c.req.params.farmId as string;
@@ -80,6 +82,137 @@ healthPlusRouter.delete('/health/:id/photos/:fileId', h(async (c) => {
   const r = await c.db.query(`delete from files where id = $1 and health_event_id = $2 and farm_id = $3 and kind = 'health_photo'`, [c.req.params.fileId, c.req.params.id, fid(c)]);
   if (!r.rowCount) throw notFound();
   await audit(c.db, { actor: c.user.id, action: 'health.photo_deleted', resource: 'health_event', resourceId: c.req.params.id as string, farmId: fid(c), ip: c.ip });
+}));
+
+// ---------- Accueil Santé : « météo » du troupeau, missions de la semaine, bonnes pratiques ----------
+const MISSION_ALERTS: Record<string, string> = { treatment_recall: 'recall', vet_recommendation: 'vet_rec', health_followup: 'followup', repro_parasite_check: 'repro_check' };
+const isoOf = (d: unknown) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
+const familyOf = (molecule?: string | null, product?: string | null) => {
+  const m = (molecule ?? '').toLowerCase(), p = (product ?? '').toLowerCase();
+  return DEWORMERS.find((x) => x.label.toLowerCase() === m || (x.brands ?? []).some((b) => p.startsWith(b.toLowerCase())))?.family ?? null;
+};
+healthPlusRouter.get('/health/overview', h(async (c) => {
+  await farmAccess(c, fid(c), 'read');
+  const f = fid(c), t = new Date().toISOString().slice(0, 10);
+  const add = (d: string, n: number) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const total = Number((await c.db.query(`select count(*) from animals where farm_id = $1 and status = 'active'`, [f])).rows[0].count);
+  // À surveiller : observation non résolue (30 j) « à surveiller » ou « urgent », ou dernier examen 5 points « à traiter / à surveiller »
+  const obs = (await c.db.query(
+    `select h.id, h.animal_id, h.date, h.severity, h.body_zone, h.signs, h.symptoms, coalesce(a.name, a.internal_id) animal from health_events h join animals a on a.id = h.animal_id
+      where h.farm_id = $1 and a.status = 'active' and h.type = 'observation' and h.resolved_at is null and h.severity in ('watch','urgent') and h.date >= current_date - 30
+      order by h.date`, [f])).rows;
+  const exams = (await c.db.query(
+    `select distinct on (e.animal_id) e.animal_id, e.decision, e.date from parasite_exams e join animals a on a.id = e.animal_id
+      where e.farm_id = $1 and a.status = 'active' and e.date >= current_date - 45 order by e.animal_id, e.date desc`, [f])).rows;
+  const urgent = new Set(obs.filter((o) => o.severity === 'urgent').map((o) => o.animal_id));
+  const watch = new Set([...obs.map((o) => o.animal_id), ...exams.filter((e) => e.decision !== 'none').map((e) => e.animal_id)]);
+  const wd = new Set((await c.db.query(
+    `select distinct h.animal_id from health_events h join animals a on a.id = h.animal_id where h.farm_id = $1 and a.status = 'active' and h.type = 'treatment'
+       and h.date + coalesce(h.duration_days, 1) - 1 + greatest(coalesce(h.withdrawal_days, -1), coalesce(h.withdrawal_milk_days, -1), case when h.milk_excluded then coalesce(h.withdrawal_days, 0) else -1 end) >= current_date`, [f])).rows.map((r) => r.animal_id));
+  const fine = Math.max(0, total - new Set([...watch, ...wd]).size);
+  const weather = urgent.size ? 'storm' : !watch.size ? 'sunny' : watch.size <= Math.max(1, Math.round(total * 0.1)) ? 'mostly_sunny' : 'cloudy';
+
+  // Missions : rappels et préconisations, suivis, observations à revoir, tournée d'examen
+  const missions: any[] = [];
+  // préconisation déjà appliquée (traitement rattaché dans les 3 jours autour de l'échéance) : la mission est faite
+  const applied = (await c.db.query(`select recommendation_id, max(date)::text d from health_events where farm_id = $1 and recommendation_id is not null group by recommendation_id`, [f])).rows;
+  const appliedOn = new Map(applied.map((r) => [r.recommendation_id, r.d as string]));
+  for (const a of await alerts(c, f)) {
+    const kind = MISSION_ALERTS[a.type];
+    if (kind === 'vet_rec' && a.rec_id && (appliedOn.get(a.rec_id) ?? '') >= add(isoOf(a.due_date), -3)) continue;
+    if (kind) missions.push({ kind, animal_id: a.animal_id ?? null, animal: a.animal, product: a.product ?? null, due: isoOf(a.due_date), rec_id: a.rec_id ?? null, done: false });
+  }
+  for (const o of obs) if (o.date <= add(t, -2) || isoOf(o.date) <= add(t, -2)) missions.push({ kind: 'revisit', id: o.id, animal_id: o.animal_id, animal: o.animal, zone: o.body_zone, severity: o.severity, due: t, since: isoOf(o.date), done: false });
+  const lastExam = (await c.db.query('select max(date)::text d from parasite_exams where farm_id = $1', [f])).rows[0].d as string | null;
+  const examDue = lastExam ? add(lastExam, DEFAULT_SETTINGS.exam_interval_days) : t;
+  if (total && examDue <= add(t, 7)) missions.push({ kind: 'exam_tour', due: examDue < t ? t : examDue, last: lastExam, done: false });
+  // Faites cette semaine (depuis lundi)
+  const dow = (new Date(t + 'T12:00:00Z').getUTCDay() + 6) % 7, monday = add(t, -dow);
+  const doneTour = (await c.db.query('select date::text d, count(*)::int n from parasite_exams where farm_id = $1 and date >= $2 group by date order by date desc limit 1', [f, monday])).rows[0];
+  if (doneTour) missions.push({ kind: 'exam_tour', due: doneTour.d, n: doneTour.n, done: true });
+  for (const r of (await c.db.query(
+    `select h.id, coalesce(a.name, a.internal_id) animal, h.resolved_at::text d from health_events h join animals a on a.id = h.animal_id
+      where h.farm_id = $1 and h.resolved_at >= $2 order by h.resolved_at desc limit 3`, [f, monday])).rows) missions.push({ kind: 'revisit', id: r.id, animal: r.animal, due: r.d, done: true });
+  for (const r of (await c.db.query(
+    `select h.id, coalesce(a.name, a.internal_id) animal, coalesce(h.product, h.molecule) product, h.date::text d from health_events h join animals a on a.id = h.animal_id
+      where h.farm_id = $1 and h.type = 'treatment' and h.date >= $2 and (h.recommendation_id is not null or h.decided_by = 'vet') order by h.date desc limit 3`, [f, monday])).rows) missions.push({ kind: 'vet_rec', animal: r.animal, product: r.product, due: r.d, done: true });
+  missions.sort((x, y) => Number(x.done) - Number(y.done) || x.due.localeCompare(y.due));
+
+  // Bonnes pratiques (90 derniers jours) : jamais le nombre de traitements, seulement la façon de faire
+  const dew = (await c.db.query(
+    `select h.date::text d, h.animal_id, h.weight_kg, h.product, h.molecule,
+            exists (select 1 from weighings w where w.animal_id = h.animal_id and w.date between h.date - 30 and h.date) as weighed
+       from health_events h where h.farm_id = $1 and h.type = 'treatment' and h.treatment_kind = 'dewormer' and h.date >= current_date - 90 order by h.date`, [f])).rows;
+  const dewDates = [...new Set(dew.map((x) => x.d))];
+  const analysed = async (d: string) => Number((await c.db.query(
+    `select (select count(*) from copro_reports where farm_id = $1 and sample_date between $2::date - 30 and $2::date)
+          + (select count(*) from parasite_exams where farm_id = $1 and date between $2::date - 30 and $2::date)
+          + (select count(*) from health_events where farm_id = $1 and type = 'analysis' and date between $2::date - 30 and $2::date) as n`, [f, d])).rows[0].n) > 0;
+  let allAnalysed = dewDates.length > 0;
+  for (const d of dewDates) if (!(await analysed(d))) { allAnalysed = false; break; }
+  const treat = (await c.db.query(`select product, dose, withdrawal_days, treatment from health_events where farm_id = $1 and type = 'treatment' and date >= current_date - 90`, [f])).rows;
+  const lastFamilies = (await c.db.query(
+    `select distinct on (h.date) h.date, h.molecule, h.product from health_events h where h.farm_id = $1 and h.type = 'treatment' and h.treatment_kind = 'dewormer' order by h.date desc limit 2`, [f])).rows
+    .map((r) => familyOf(r.molecule, r.product));
+  const lastFamacha = (await c.db.query('select max(date)::text d from parasite_exams where farm_id = $1 and famacha is not null', [f])).rows[0].d as string | null;
+  const vetYear = Number((await c.db.query(
+    `select (select count(*) from copro_reports where farm_id = $1 and status = 'signed' and sample_date >= current_date - 365)
+          + (select count(*) from vet_recommendations where farm_id = $1 and created_at >= now() - interval '365 days') as n`, [f])).rows[0].n) > 0;
+  const badges = [
+    { key: 'weighed', earned: dew.length > 0 && dew.every((x) => x.weight_kg !== null || x.weighed) },
+    { key: 'analysed', earned: allAnalysed },
+    { key: 'register', earned: treat.length > 0 && treat.every((x) => (x.product || x.treatment) && x.dose && x.withdrawal_days !== null) },
+    { key: 'alternate', earned: lastFamilies.length === 2 && !!lastFamilies[0] && !!lastFamilies[1] && lastFamilies[0] !== lastFamilies[1] },
+    { key: 'famacha', earned: !!lastFamacha && lastFamacha >= add(t, -35) },
+    { key: 'vet', earned: vetYear },
+  ];
+  return {
+    total, weather, counts: { fine, watch: watch.size, urgent: urgent.size, withdrawal: wd.size },
+    watch_list: obs.map((o) => ({ id: o.id, animal_id: o.animal_id, animal: o.animal, severity: o.severity, zone: o.body_zone, date: isoOf(o.date) })),
+    missions: missions.slice(0, 8), badges,
+  };
+}));
+
+// ---------- Photo de l'animal (portrait sur sa fiche, la tournée et « J'ai remarqué ») ----------
+function checkImage(mime: string, data: Buffer) {
+  if (data.length > 3 * 1024 * 1024) throw bad('file_too_large');
+  const magic = data.subarray(0, 4).toString('hex');
+  const ok = mime === 'image/png' ? magic === '89504e47' : mime === 'image/jpeg' ? magic.startsWith('ffd8ff') : data.subarray(8, 12).toString() === 'WEBP';
+  if (!ok) throw bad('file_type_mismatch');
+}
+healthPlusRouter.post('/animals/:id/photo', h(async (c) => {
+  await farmAccess(c, fid(c), 'write');
+  if (!isUuid(c.req.params.id)) throw notFound();
+  const a = (await c.db.query('select id, photo_file_id from animals where id = $1 and farm_id = $2', [c.req.params.id, fid(c)])).rows[0];
+  if (!a) throw notFound();
+  const b = parse(z.object({ name: z.string().trim().min(1).max(150), mime: z.enum(PHOTO_MIMES), data_base64: z.string().min(10).max(4_000_000) }), c.req.body);
+  const data = Buffer.from(b.data_base64, 'base64');
+  checkImage(b.mime, data);
+  const hash = createHash('sha256').update(data).digest('hex');
+  const f = (await c.db.query(
+    `insert into files (farm_id, kind, name, mime, size, sha256, data, uploaded_by) values ($1,'animal_photo',$2,$3,$4,$5,$6,$7) returning id`,
+    [fid(c), b.name, b.mime, data.length, hash, data, c.user.id])).rows[0];
+  await c.db.query('update animals set photo_file_id = $2 where id = $1', [a.id, f.id]);
+  if (a.photo_file_id) await c.db.query(`delete from files where id = $1 and kind = 'animal_photo'`, [a.photo_file_id]);
+  return { photo_file_id: f.id };
+}));
+healthPlusRouter.get('/animals/:id/photo', h(async (c) => {
+  await farmAccess(c, fid(c), 'read');
+  if (!isUuid(c.req.params.id)) throw notFound();
+  const f = (await c.db.query(`select f.name, f.mime, f.data from animals a join files f on f.id = a.photo_file_id where a.id = $1 and a.farm_id = $2 and f.kind = 'animal_photo'`,
+    [c.req.params.id, fid(c)])).rows[0];
+  if (!f) throw notFound();
+  c.res.setHeader('Content-Type', f.mime);
+  c.res.setHeader('Cache-Control', 'private, max-age=300');
+  c.res.send(f.data);
+}));
+healthPlusRouter.delete('/animals/:id/photo', h(async (c) => {
+  await farmAccess(c, fid(c), 'write');
+  if (!isUuid(c.req.params.id)) throw notFound();
+  const a = (await c.db.query('select id, photo_file_id from animals where id = $1 and farm_id = $2', [c.req.params.id, fid(c)])).rows[0];
+  if (!a) throw notFound();
+  await c.db.query('update animals set photo_file_id = null where id = $1', [a.id]);
+  if (a.photo_file_id) await c.db.query(`delete from files where id = $1 and kind = 'animal_photo'`, [a.photo_file_id]);
 }));
 
 // ---------- Préconisations du vétérinaire ----------

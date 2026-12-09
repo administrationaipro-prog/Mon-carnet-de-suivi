@@ -90,7 +90,7 @@ parasiteRouter.post('/parasite/settings/:species', h(async (c) => {
 // ---------- Contexte des animaux (âge, gestation/allaitement, dernière note, GMQ) ----------
 async function animalContexts(c: Ctx, ids?: string[]) {
   const { rows } = await c.db.query(
-    `select a.id, a.internal_id, a.official_id, a.name, a.sex, a.species, a.birth_date::text as birth_date, l.name as lot_name,
+    `select a.id, a.internal_id, a.official_id, a.name, a.sex, a.species, a.breed_code, a.photo_file_id, a.birth_date::text as birth_date, l.name as lot_name,
             (current_date - a.birth_date) as age_days,
             (select e.famacha from parasite_exams e where e.animal_id = a.id and e.famacha is not null order by e.date desc, e.created_at desc limit 1) as previous_famacha,
             (select e.date from parasite_exams e where e.animal_id = a.id order by e.date desc limit 1) as last_exam,

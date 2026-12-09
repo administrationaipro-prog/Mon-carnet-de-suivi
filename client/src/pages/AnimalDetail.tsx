@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { del, put, todayIso } from '../api';
-import { Icon, Sheep } from '../components/Icon';
+import { del, patch, put, todayIso } from '../api';
+import { Icon } from '../components/Icon';
 import { InbreedingGauge, levelChip } from '../components/InbreedingGauge';
 import { useApp } from '../state';
 import { Badge, Card, ErrorMsg, Field, Loading, Modal, Notice, numOrNull, useLoad, useSubmit } from '../components/ui';
@@ -10,6 +10,16 @@ import { WeighingForm } from '../components/WeighingForm';
 import { useBreeds } from './Herd';
 import { ShareForBreeding } from './Breeding';
 import { Gestations } from '../components/Gestations';
+import { AnimalPortrait, PortraitEditor } from '../components/AnimalPortrait';
+
+const SEV: Record<string, string> = { mild: '🙂', watch: '😟', urgent: '🚨' };
+/** Icône de la frise santé selon le type d'événement. */
+function evIcon(h: any): { i: string; k: string } {
+  if (h.type === 'treatment') return h.treatment_kind === 'dewormer' || h.treatment_kind === 'anticoccidial' ? { i: '🪱', k: 'treat' } : h.treatment_kind === 'supplement' ? { i: '🌿', k: 'treat' } : { i: '💊', k: 'treat' };
+  if (h.type === 'analysis') return h.famacha ? { i: '👁️', k: 'ok' } : { i: '🧪', k: 'analysis' };
+  if (h.type === 'observation') return { i: '👀', k: h.resolved_at ? 'ok' : h.severity === 'urgent' ? 'urgent' : 'obs' };
+  return { i: '🩺', k: 'obs' };
+}
 
 function daysBetween(a: string, b: string) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000); }
 
@@ -24,6 +34,7 @@ export function AnimalDetail() {
   const [edit, setEdit] = useState<any | null>(null);
   const [tab, setTab] = useState<'growth' | 'health' | 'family' | 'repro'>('growth');
   const canWrite = farm?.role === 'owner' || farm?.role === 'collaborator';
+  const resolve = useSubmit(async (hid: string, resolved: boolean) => { await patch(`/farms/${farm!.id}/health/${hid}/resolve`, { resolved }); a.reload(); });
   const remove = useSubmit(async () => {
     const reason = window.prompt(t('delete_reason'));
     if (!reason) return;
@@ -44,7 +55,7 @@ export function AnimalDetail() {
           <span className="chip">● {t(`astatus.${x.status}`)}</span>
         </div>
         <div className="animal-id" style={{ marginTop: '.9rem' }}>
-          <span className="avatar"><Sheep size={48} wool="var(--primary)" /></span>
+          <span className="avatar portrait-wrap"><AnimalPortrait a={x} size={84} round={false} />{canWrite && <PortraitEditor a={x} onChange={a.reload} />}</span>
           <div style={{ minWidth: 0 }}>
             <h1>{x.name ?? x.internal_id}</h1>
             <div className="hero-sub">{x.internal_id}{x.official_id ? ` · ${x.official_id}` : ''} · {label(x.breed_code)}</div>
@@ -192,14 +203,20 @@ export function AnimalDetail() {
       </>}
       {tab === 'health' && <div className="grid2">
         <Card title={t('health_title')} actions={canWrite && <span className="row"><Link className="btn small" to={`/health/vermifuge?animals=${x.id}`}>＋ {t('dw_new')}</Link><Link className="btn small" to={`/health?animal=${x.id}`}>＋</Link></span>}>
-          {x.health.length === 0 ? <p className="muted">—</p> : <ul className="list small">{x.health.map((h: any) => (
-            <li key={h.id} className={h.decided_by ? `ev ${h.decided_by}` : undefined}>
+          {canWrite && <Link className="btn small accent" style={{ marginBottom: '.6rem' }} to={`/health/observer?animal=${x.id}`}>👀 {t('tile.observe')}</Link>}
+          {x.health.length === 0 ? <p className="muted">—</p> : <ul className="timeline">{x.health.map((h: any) => (
+            <li key={h.id} className={`tl-${evIcon(h).k}`}>
+              <span className="tl-dot" aria-hidden>{evIcon(h).i}</span>
               {h.decided_by && <div className={`dtag ${h.decided_by}`}>{t(`dw_tag.${h.decided_by}`)}</div>}
-              {d(h.date)} · <strong>{h.treatment_kind ? t(`tkind.${h.treatment_kind}`) : t(`htype.${h.type}`)}</strong>{h.symptoms ? ` · ${h.symptoms}` : ''}{h.diagnosis ? ` · ${t(`dstatus.${h.diagnosis_status}`)} : ${h.diagnosis}` : ''}
+              {d(h.date)} · <strong>{h.treatment_kind ? t(`tkind.${h.treatment_kind}`) : t(`htype.${h.type}`)}</strong>{h.symptoms ? ` · ${h.symptoms}` : ''}
+              {h.severity && <span className={`sev-chip ${h.severity}`}>{SEV[h.severity]} {t(`sev.${h.severity}`)}</span>}
+              {h.famacha ? ` · FAMACHA ${h.famacha}` : ''}{h.body_condition ? ` · NEC ${String(h.body_condition).replace('.', ',')}` : ''}{h.diagnosis ? ` · ${t(`dstatus.${h.diagnosis_status}`)} : ${h.diagnosis}` : ''}
               {h.decided_by ? <> · {h.product}{h.molecule && h.molecule !== h.product ? ` (${h.molecule})` : ''} · <b>{h.dose}</b>{h.route ? ` · ${h.route}` : ''}{h.weight_kg ? ` · ${t('dw_weight')} ${String(h.weight_kg).replace('.', ',')} kg` : ''}</>
                 : (h.treatment || h.product ? ` · ${h.treatment ?? ''} ${h.product ?? ''}` : '')}{h.analysis_result ? ` · ${h.analysis_type ?? ''} ${h.analysis_result}` : ''}
               {h.decided_by && <div className="muted">{h.prescription_ref ? `${t('dw_ref')} ${h.prescription_ref} · ` : ''}{h.delivery ? t(`dw_deliv.${h.delivery}`) : ''}{h.recall_date ? ` · ${t('hp_recall_on', { date: d(h.recall_date) })}` : ''}</div>}
               {h.declaration && <div className="muted">{t('dw_decl_line', { name: h.declaration.name, date: dt(h.declaration.at), hash: String(h.declaration.hash).slice(0, 10) })}</div>}
+              {h.type === 'observation' && h.severity && (h.resolved_at ? <div className="small ok-text">✅ {t('ob_resolved_on', { date: d(h.resolved_at) })}{canWrite && <button type="button" className="btn ghost small" onClick={() => resolve.run(h.id, false)}>{t('ob_reopen')}</button>}</div>
+                : canWrite && <button type="button" className="btn small" onClick={() => resolve.run(h.id, true)}>✅ {t('ob_resolve')}</button>)}
             </li>
           ))}</ul>}
         </Card>

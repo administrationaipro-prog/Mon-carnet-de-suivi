@@ -4,6 +4,8 @@ import { ApiError, del, post, put, todayIso } from '../api';
 import { useApp } from '../state';
 import { Badge, Card, ErrorMsg, Field, Loading, Notice, useLoad, useSubmit } from '../components/ui';
 import { Icon } from '../components/Icon';
+import { AnimalPortrait } from '../components/AnimalPortrait';
+import { SheepArt } from '../components/SheepArt';
 import { SignFlow } from '../components/SignaturePad';
 import { decide, DEFAULT_SETTINGS, type ParasiteSettings, type Species } from '../parasite';
 
@@ -201,7 +203,7 @@ export function ExamTour() {
       ) : (
         <>
           <Card><div className="tour-animal">
-            <span className="avatar sm" style={{ width: 56, height: 56 }}><Icon name="shield" size={28} /></span>
+            <AnimalPortrait a={a} size={72} round={false} />
             <div style={{ minWidth: 0, flex: 1 }}>
               <h2 style={{ fontSize: '1.2rem' }}>{a.name ?? a.internal_id}</h2>
               <div className="small muted">{a.official_id ?? a.internal_id} · {t(`sex.${a.sex}`)}{a.age_days !== null ? ` · ${t('age_n_days', { n: a.age_days })}` : ''}{a.gmq !== null ? ` · ${num(a.gmq, 0)} ${t('gmq_unit')}` : ''}</div>
@@ -215,11 +217,20 @@ export function ExamTour() {
           <div className="exam-lbl">{t('pt_eye')} <span>{t('pt_eye_sub')}</span></div>
           <div className="fam">{[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" aria-pressed={e.famacha === n} className={e.famacha === n ? 'sel' : ''} style={{ background: FAM_BG[n - 1], color: FAM_FG[n - 1] }} onClick={() => setE({ ...e, famacha: e.famacha === n ? null : n })}>{n}</button>)}</div>
           <div className="exam-lbl">{t('pt_back')} <span>{t('pt_back_sub')}</span></div>
+          <div className="bcs-art" aria-hidden>{[1, 2, 3, 4, 5].map((n) => (
+            <button key={n} type="button" tabIndex={-1} className={e.bcs !== null && Math.round(e.bcs) === n ? 'on' : ''} onClick={() => setE({ ...e, bcs: n })}>
+              <SheepArt a={a} bcs={n} /><small>{n === 1 || n === 3 || n === 5 ? t(`bcs.${n}`) : '\u00a0'}</small></button>
+          ))}</div>
           <div className="seg-row">{BCS.map((n) => <button key={n} type="button" aria-pressed={e.bcs === n} className={e.bcs === n ? 'on' : ''} onClick={() => setE({ ...e, bcs: e.bcs === n ? null : n })}>{String(n).replace('.', ',')}</button>)}</div>
           <div className="exam-lbl">{t('pt_tail')} <span>{t('pt_tail_sub')}</span></div>
-          <div className="seg-row">{[0, 1, 2, 3].map((n) => <button key={n} type="button" aria-pressed={e.dag === n} className={e.dag === n ? 'on' : ''} onClick={() => setE({ ...e, dag: n })}>{n}</button>)}</div>
+          <div className="seg-row dag">{[0, 1, 2, 3].map((n) => <button key={n} type="button" aria-pressed={e.dag === n} className={e.dag === n ? 'on' : ''} onClick={() => setE({ ...e, dag: n })}><b>{n}</b><small>{t(`dag.${n}`)}</small></button>)}</div>
           <label className="tog"><span>{t('pt_jaw')}</span><input type="checkbox" className="switch" checked={e.jaw_edema} onChange={(ev) => setE({ ...e, jaw_edema: ev.target.checked })} /></label>
           <label className="tog"><span>{t('pt_nose')}</span><input type="checkbox" className="switch" checked={e.nasal} onChange={(ev) => setE({ ...e, nasal: ev.target.checked })} /></label>
+          {a.previous_famacha && e.famacha !== null && (
+            <div className={`toast ${e.famacha < a.previous_famacha ? 'good' : e.famacha > a.previous_famacha ? 'bad' : ''}`} role="status">
+              {e.famacha < a.previous_famacha ? `⬆️ ${t('tour_better', { a: a.previous_famacha, b: e.famacha })}` : e.famacha > a.previous_famacha ? `⬇️ ${t('tour_worse', { a: a.previous_famacha, b: e.famacha })}` : `↔️ ${t('tour_same', { a: e.famacha })}`}
+            </div>
+          )}
           {live && (e.famacha !== null || e.bcs !== null || e.jaw_edema || e.nasal || (e.dag ?? 0) > 0) && (
             <div className={`decision ${live.decision}`}><b>{t(`pdec_long.${live.decision}`)}</b><small><Reasons reasons={live.reasons} />{live.decision !== 'none' ? ` — ${t('pb_not_prescription')}` : ''}</small></div>
           )}

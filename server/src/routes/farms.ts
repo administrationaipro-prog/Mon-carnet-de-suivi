@@ -89,7 +89,7 @@ async function growthSummary(c: Ctx, farmId: string) {
   };
 }
 
-async function alerts(c: Ctx, farmId: string) {
+export async function alerts(c: Ctx, farmId: string) {
   const protocol = await getSetting<number[]>(c.db, 'weighing_protocol_days', [0, 7, 14, 21, 30, 45, 60, 90, 120]);
   const tol = await getSetting<number>(c.db, 'weighing_tolerance_days', 3);
   const t = today();

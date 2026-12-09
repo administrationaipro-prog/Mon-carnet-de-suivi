@@ -36,7 +36,7 @@ export function createApp() {
   // Gros corps JSON (fichier encodé) réservé à l'import du compte rendu de laboratoire
   const bigJson = express.json({ limit: '30mb' }), smallJson = express.json({ limit: '1mb' });
   const photoJson = express.json({ limit: '5mb' });
-  app.use((req, res, next) => (/\/copro\/[0-9a-f-]{36}\/import$/.test(req.path) ? bigJson : /\/health\/[0-9a-f-]{36}\/photos$/.test(req.path) ? photoJson : smallJson)(req, res, next));
+  app.use((req, res, next) => (/\/copro\/[0-9a-f-]{36}\/import$/.test(req.path) ? bigJson : /\/(health\/[0-9a-f-]{36}\/photos|animals\/[0-9a-f-]{36}\/photo)$/.test(req.path) ? photoJson : smallJson)(req, res, next));
   app.use(cookieParser());
 
   const api = express.Router();

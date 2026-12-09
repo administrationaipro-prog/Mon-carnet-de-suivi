@@ -138,3 +138,76 @@ describe('Vermifuge : vétérinaire ou automédication sous la responsabilité d
     expect(pdf.body.subarray(0, 5).toString()).toBe('%PDF-');
   });
 });
+
+describe('Santé ludique : observation par zone, accueil (météo, missions, bonnes pratiques), photo de l’animal', () => {
+  let H: any; const a: Record<string, string> = {};
+  beforeAll(async () => {
+    H = await approvedFarmer(app, admin, 'sante-h@farm.org', 'Élevage ludique');
+    for (const n of ['P1', 'P2', 'P3']) a[n] = (await post(H, `/api/farms/${H.farmId}/animals`, { internal_id: n, sex: 'F', birth_date: '2023-01-01', breed_code: 'ILE_DE_FRANCE' })).body.id;
+  });
+  it('troupeau sans souci : soleil, tournée d’examen à faire, aucun badge', async () => {
+    const o = (await H.get(`/api/farms/${H.farmId}/health/overview`)).body;
+    expect(o).toMatchObject({ total: 3, weather: 'sunny', counts: { fine: 3, watch: 0, urgent: 0, withdrawal: 0 } });
+    expect(o.missions.map((m: any) => m.kind)).toContain('exam_tour');
+    expect(o.badges.every((b: any) => !b.earned)).toBe(true);
+  });
+  it('« J’ai remarqué » : zone, signes, gravité ; urgence = orage ; observation revue puis réglée', async () => {
+    const r = await post(H, `/api/farms/${H.farmId}/health`, { animal_id: a.P1, date: day(-3), type: 'observation', symptoms: 'Pattes : Boiterie', body_zone: 'legs', signs: ['Boiterie', 'Plaie entre les onglons'], severity: 'watch' });
+    expect(r.body).toMatchObject({ body_zone: 'legs', signs: ['Boiterie', 'Plaie entre les onglons'], severity: 'watch', resolved_at: null });
+    expect((await post(H, `/api/farms/${H.farmId}/health`, { animal_id: a.P2, date: day(0), type: 'observation', body_zone: 'tail', severity: 'watch' })).status).toBe(400);
+    let o = (await H.get(`/api/farms/${H.farmId}/health/overview`)).body;
+    expect(o).toMatchObject({ weather: 'mostly_sunny', counts: { fine: 2, watch: 1 } });
+    expect(o.missions.find((m: any) => m.kind === 'revisit' && !m.done)).toMatchObject({ animal: 'P1', zone: 'legs' });
+    await post(H, `/api/farms/${H.farmId}/health`, { animal_id: a.P2, date: day(0), type: 'observation', body_zone: 'belly', signs: ['Ventre gonflé'], severity: 'urgent' });
+    expect((await H.get(`/api/farms/${H.farmId}/health/overview`)).body).toMatchObject({ weather: 'storm', counts: { urgent: 1, watch: 2 } });
+    expect((await patch(H, `/api/farms/${H.farmId}/health/${r.body.id}/resolve`, {})).body.resolved_at).toBe(day(0));
+    o = (await H.get(`/api/farms/${H.farmId}/health/overview`)).body;
+    expect(o.counts.watch).toBe(1);
+    expect(o.missions.find((m: any) => m.kind === 'revisit' && m.done)).toMatchObject({ animal: 'P1' });
+    // un traitement ne porte pas de zone ni de gravité
+    const tr = await post(H, `/api/farms/${H.farmId}/health`, { animal_id: a.P3, date: day(0), type: 'treatment', product: 'X', body_zone: 'legs', severity: 'urgent' });
+    expect(tr.body).toMatchObject({ body_zone: null, severity: null });
+  });
+  it('bonnes pratiques : pesé avant de traiter, analyse avant vermifuge, registre complet, familles alternées, FAMACHA du mois', async () => {
+    expect((await post(H, `/api/farms/${H.farmId}/animals/${a.P3}/weighings`, { date: day(-12), weight_kg: 40 })).status).toBe(200);
+    await post(H, `/api/farms/${H.farmId}/parasite/exams`, { animal_id: a.P3, date: day(-11), famacha: 3, bcs: 3, dag: 0 });
+    await post(H, `/api/farms/${H.farmId}/health`, { animal_id: a.P3, date: day(-10), type: 'treatment', treatment_kind: 'dewormer', product: 'Panacur', molecule: 'Fenbendazole', dose: '8 mL', withdrawal_days: 16 });
+    await post(H, `/api/farms/${H.farmId}/health`, { animal_id: a.P3, date: day(-1), type: 'treatment', treatment_kind: 'dewormer', product: 'Cydectine', molecule: 'Moxidectine', dose: '8 mL', withdrawal_days: 14 });
+    // le traitement « X » sans dose rend le registre incomplet
+    const b = Object.fromEntries((await H.get(`/api/farms/${H.farmId}/health/overview`)).body.badges.map((x: any) => [x.key, x.earned]));
+    expect(b).toMatchObject({ weighed: true, analysed: true, register: false, alternate: true, famacha: true, vet: false });
+    const o = (await H.get(`/api/farms/${H.farmId}/health/overview`)).body;
+    expect(o.counts.withdrawal).toBe(1);
+  });
+  it('photo de l’animal : envoi, lecture, remplacement, refus d’un faux JPEG, suppression', async () => {
+    const up = await post(H, `/api/farms/${H.farmId}/animals/${a.P1}/photo`, { name: 'p1.jpg', mime: 'image/jpeg', data_base64: JPG });
+    expect(up.status).toBe(200);
+    const g = await H.get(`/api/farms/${H.farmId}/animals/${a.P1}/photo`);
+    expect(g.headers['content-type']).toBe('image/jpeg');
+    expect((await H.get(`/api/farms/${H.farmId}/animals/${a.P1}`)).body.animal?.photo_file_id ?? (await H.get(`/api/farms/${H.farmId}/animals/${a.P1}`)).body.photo_file_id).toBe(up.body.photo_file_id);
+    const up2 = await post(H, `/api/farms/${H.farmId}/animals/${a.P1}/photo`, { name: 'p1b.jpg', mime: 'image/jpeg', data_base64: JPG });
+    expect(Number((await pool.query(`select count(*) from files where kind = 'animal_photo' and id = $1`, [up.body.photo_file_id])).rows[0].count)).toBe(0);
+    expect(up2.body.photo_file_id).not.toBe(up.body.photo_file_id);
+    expect((await post(H, `/api/farms/${H.farmId}/animals/${a.P1}/photo`, { name: 'x.jpg', mime: 'image/jpeg', data_base64: Buffer.from('pas une image').toString('base64') })).body.error).toBe('file_type_mismatch');
+    expect((await F.get(`/api/farms/${H.farmId}/animals/${a.P1}/photo`)).status).toBe(404);
+    await del(H, `/api/farms/${H.farmId}/animals/${a.P1}/photo`);
+    expect((await H.get(`/api/farms/${H.farmId}/animals/${a.P1}/photo`)).status).toBe(404);
+  });
+});
+
+describe('Missions : une préconisation déjà appliquée n’est plus à faire', () => {
+  it('traitement rattaché à la préconisation le jour prévu', async () => {
+    const K = await approvedFarmer(app, admin, 'sante-k@farm.org', 'Élevage missions');
+    const an = (await post(K, `/api/farms/${K.farmId}/animals`, { internal_id: 'K1', sex: 'F', birth_date: '2023-01-01', breed_code: 'MARTINIK' })).body.id;
+    const code = await post(K, `/api/farms/${K.farmId}/vet-access/code`, { scopes: ['herd', 'health'], hours: 24 });
+    await post(vet, '/api/vet/redeem', { code: code.body.code });
+    const rec = (await post(vet, `/api/farms/${K.farmId}/health/recommendations`, { kind: 'dewormer', code: 'closantel', label: 'Closantel', start_date: day(0), animal_ids: [an] })).body;
+    expect(rec.id).toBeTruthy();
+    const before = (await K.get(`/api/farms/${K.farmId}/health/overview`)).body.missions;
+    expect(before.some((m: any) => m.kind === 'vet_rec' && !m.done)).toBe(true);
+    await post(K, `/api/farms/${K.farmId}/health/treatments`, { decided_by: 'vet', recommendation_id: rec.id, date: day(0), treatment_kind: 'dewormer', product: 'Seponver', molecule: 'Closantel', withdrawal_days: 28, animals: [{ animal_id: an, dose_ml: 8 }] });
+    const after = (await K.get(`/api/farms/${K.farmId}/health/overview`)).body.missions;
+    expect(after.some((m: any) => m.kind === 'vet_rec' && !m.done)).toBe(false);
+    expect(after.some((m: any) => m.kind === 'vet_rec' && m.done)).toBe(true);
+  });
+});

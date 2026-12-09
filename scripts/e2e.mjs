@@ -172,8 +172,10 @@ try {
   // ---------- Santé, alimentation, analyses, export ----------
   await farmer.goto(`${BASE}/health`);
   await expectText(farmer, 'n’établit aucun diagnostic');
+  await expectText(farmer, 'Mes missions de la semaine');
+  await farmer.getByRole('button', { name: 'Analyse', exact: true }).click();
   await selectByText(farmer.getByLabel('Choisir un animal'), 'B2 — Bélier 2');
-  await farmer.getByLabel(/^Type/).selectOption('analysis');
+  if ((await farmer.getByLabel(/^Type/).inputValue()) !== 'analysis') throw new Error('la tuile Analyse n’ouvre pas une analyse');
   await farmer.getByLabel('Analyse (ex. coproscopie)').selectOption({ label: 'Coproscopie — strongles digestifs (OPG)' });
   await farmer.getByLabel(/^Résultat/).fill('850 OPG');
   await farmer.getByLabel('Score FAMACHA (1–5)').fill('3');
@@ -417,7 +419,10 @@ try {
   for (let i = 0; i < 12; i++) {
     const name = (await tourAnimal.innerText()).trim();
     if (name === 'Bélier 1') {
+      await desk.locator('.tour-animal .portrait.art svg').waitFor();
       await desk.getByRole('button', { name: '4', exact: true }).first().click();
+      await desk.locator('.bcs-art button').nth(2).click();
+      await shot(desk, '09c-tournee-portrait');
       await expectText(desk, 'Candidat au traitement');
       await desk.getByRole('button', { name: /Enregistrer et suivant|^Enregistrer$/ }).click();
       break;
@@ -461,12 +466,22 @@ try {
   await expectText(pub, `Document authentique : rapport ${copro.number}`);
   // Santé : observation avec photo (vue par le vétérinaire), préconisation du vétérinaire, vermifuge avec rappel, complément avec durée, analyses choisies
   const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64');
+  // « J'ai remarqué quelque chose » : la zone se touche sur le dessin du mouton de sa race
   await desk.goto(`${BASE}/health`);
-  await selectByText(desk.getByLabel('Choisir un animal'), 'B1 — ');
-  await desk.getByLabel(/^Symptômes/).fill('Boiterie antérieure gauche, plaie entre les onglons');
+  await desk.getByRole('link', { name: 'J’ai remarqué quelque chose' }).click();
+  await desk.locator('.chip-btn', { hasText: 'Bélier 1' }).click();
+  await desk.locator('.zone-art svg').waitFor();
+  await desk.getByRole('button', { name: 'Pattes' }).click();
+  await desk.getByRole('button', { name: 'Boiterie', exact: true }).click();
+  await desk.getByRole('button', { name: 'Plaie entre les onglons' }).click();
   await desk.getByLabel('Photos').setInputFiles({ name: 'pied.png', mimeType: 'image/png', buffer: PNG1 });
   await desk.locator('.photo-thumb img').first().waitFor();
-  await desk.getByRole('button', { name: 'Ajouter' }).click();
+  await shot(desk, '10d0-jai-remarque');
+  await desk.getByRole('button', { name: 'Enregistrer l’observation' }).click();
+  await expectText(desk, 'Observation enregistrée dans la fiche de Bélier 1');
+  await desk.goto(`${BASE}/health`);
+  await expectText(desk, 'Pattes : Boiterie, Plaie entre les onglons');
+  await expectText(desk, 'Troupeau plutôt en forme');
   await desk.locator('td .photo-thumb img').first().waitFor();
   await vetP.goto(`${BASE}/health`);
   await vetP.locator('td .photo-thumb img').first().waitFor();
@@ -510,25 +525,33 @@ try {
   await desk.getByRole('tab', { name: 'Santé' }).click();
   await expectText(desk, 'Automédication — sous la responsabilité de l’éleveur');
   await expectText(desk, 'Prescrit par le vétérinaire');
+  // frise santé : l'observation est réglée ; photo de l'animal à la place du dessin
+  await desk.getByRole('button', { name: 'C’est réglé' }).first().click();
+  await expectText(desk, 'réglé le');
+  if (!(await desk.locator('.animal-hero .portrait.art svg').count())) throw new Error('dessin de race absent de la fiche');
   await shot(desk, '10e3-fiche-delai-attente');
+  await desk.getByLabel('Photo de l’animal').setInputFiles({ name: 'belier.png', mimeType: 'image/png', buffer: PNG1 });
+  await desk.locator('.animal-hero img.portrait.photo').waitFor();
   const regRes = await desk.request.get(`${BASE}/api/farms/${farmId}/health/register.pdf`);
   if ((await regRes.body()).subarray(0, 5).toString() !== '%PDF-') throw new Error('registre des traitements indisponible');
   await desk.goto(`${BASE}/health`);
+  await shot(desk, '10f-accueil-sante');
   // nom commercial connu des éleveurs → molécule remplie automatiquement
+  await desk.getByRole('button', { name: 'Autre soin ou suivi' }).click();
   await desk.getByLabel(/^Type/).selectOption('treatment');
   await desk.getByLabel(/^Catégorie/).selectOption('dewormer');
   await desk.getByLabel(/^Nom commercial/).fill('Cydectine 1 %');
   if ((await desk.getByLabel(/^Molécule/).inputValue()) !== 'Moxidectine') throw new Error('molécule non déduite du nom commercial');
+  await desk.getByRole('button', { name: 'Complément', exact: true }).click();
   await selectByText(desk.getByLabel('Choisir un animal'), 'B1 — ');
-  await desk.getByLabel(/^Type/).selectOption('treatment');
-  await desk.getByLabel(/^Catégorie/).selectOption('supplement');
+  if ((await desk.getByLabel(/^Catégorie/).inputValue()) !== 'supplement') throw new Error('la tuile Complément n’ouvre pas un complément');
   await desk.getByLabel(/^Complément/).fill('Calcium / phosphore');
   await desk.getByRole('button', { name: 'Ajouter' }).click();
   await expectText(desk, 'pendant 14 j');
   await desk.getByRole('button', { name: 'Choisir mes analyses' }).click();
   await desk.locator('label.pick', { hasText: 'Fièvre Q' }).click();
   await desk.getByRole('button', { name: /^Enregistrer \(/ }).click();
-  await desk.getByLabel(/^Type/).selectOption('analysis');
+  await desk.getByRole('button', { name: 'Analyse', exact: true }).click();
   await desk.getByLabel('Analyse (ex. coproscopie)').locator('option', { hasText: 'Fièvre Q' }).waitFor({ state: 'attached', timeout: 8000 }).catch(() => { throw new Error('analyse choisie absente'); });
   await shot(desk, '10e-sante-photos-traitements');
   // l'éleveur retire l'accès : le vétérinaire ne voit plus l'exploitation
