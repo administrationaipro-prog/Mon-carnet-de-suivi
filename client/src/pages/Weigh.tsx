@@ -21,7 +21,10 @@ function WeighTour() {
   const [saved, setSaved] = useState(0);
   const [lastSaved, setLastSaved] = useState<string | null>(null);
   // Liste figée au démarrage : une pesée enregistrée ne doit pas faire sauter l’ordre de la tournée
-  const ids = useMemo(() => [...new Set((alerts.data ?? []).filter((a) => a.type === 'weighing_overdue' || (a.type === 'weighing_due' && daysFromToday(a.due_date) <= 0)).map((a) => a.animal_id as string))], [alerts.data]);
+  const [sp] = useSearchParams();
+  const chosen = sp.get('ids');
+  // Animaux choisis dans « Mon cheptel » (« Peser à la suite »), sinon ceux à peser aujourd'hui
+  const ids = useMemo(() => chosen ? chosen.split(',').filter(Boolean) : [...new Set((alerts.data ?? []).filter((a) => a.type === 'weighing_overdue' || (a.type === 'weighing_due' && daysFromToday(a.due_date) <= 0)).map((a) => a.animal_id as string))], [alerts.data, chosen]);
   if (!farm) return null;
   if ((alerts.loading && !alerts.data) || (list.loading && !list.data)) return <Loading />;
   const err = alerts.error || list.error;

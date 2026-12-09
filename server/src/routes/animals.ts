@@ -52,6 +52,10 @@ const zAnimal = z.object({
     assistance: z.enum(['none', 'light', 'heavy', 'vet']).nullable().optional(),
   }).nullable().optional(),
   reason: zOptText(500),
+  origin: z.enum(['born', 'bought']).nullable().optional(),
+  entry_date: zDate.nullable().optional(),
+  entry_from: zOptText(150),
+  birth_date_approx: z.boolean().optional(),
 });
 type AnimalIn = z.infer<typeof zAnimal>;
 
@@ -69,6 +73,8 @@ async function validateAnimal(c: Ctx, b: AnimalIn, selfId?: string) {
     if (p.rows[0].sex !== sex) throw bad(k === 'sire_id' ? 'sire_must_be_male' : 'dam_must_be_female');
     if (b.birth_date && p.rows[0].birth_date && p.rows[0].birth_date >= b.birth_date) throw bad('parent_younger_than_child');
   }
+  if (b.entry_date && b.entry_date > t) throw bad('date_in_future');
+  if (b.entry_date && b.birth_date && b.entry_date < b.birth_date) throw bad('entry_before_birth');
   if (b.breed_code) {
     const br = await c.db.query('select 1 from breeds where code = $1', [b.breed_code]);
     if (!br.rowCount) throw bad('unknown_breed');
@@ -92,6 +98,18 @@ async function enforceInbreeding(c: Ctx, b: AnimalIn, selfId?: string, before?: 
     if (e?.message === 'pedigree_cycle') throw bad('pedigree_cycle');
     throw e;
   }
+}
+
+/** Entrée dans le cheptel (née ici / achetée) et âge approximatif : seulement les champs envoyés. */
+async function saveEntry(c: Ctx, id: string, b: AnimalIn, raw: any) {
+  const sets: string[] = [], vals: unknown[] = [id];
+  const add = (col: string, v: unknown) => { vals.push(v); sets.push(`${col} = $${vals.length}`); };
+  if (raw && 'origin' in raw) add('origin', b.origin ?? null);
+  if (raw && 'entry_date' in raw) add('entry_date', b.entry_date ?? null);
+  if (raw && 'entry_from' in raw) add('entry_from', b.entry_from);
+  if (raw && 'birth_date_approx' in raw) add('birth_date_approx', !!(b.birth_date && b.birth_date_approx));
+  else if (raw && 'birth_date' in raw && !b.birth_date) add('birth_date_approx', false);
+  if (sets.length) await c.db.query(`update animals set ${sets.join(', ')} where id = $1`, vals);
 }
 
 export async function saveBirth(c: Ctx, animalId: string, birth: AnimalIn['birth']) {
@@ -143,6 +161,7 @@ animalsRouter.post('/animals', h(async (c) => {
        sire_id, dam_id, sire_external, dam_external, parentage_source, parentage_certainty, lot_id, notes)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) returning *`, [fid(c), ...animalCols(b)]);
   if (b.species) await c.db.query('update animals set species = $2 where id = $1', [rows[0].id, b.species]);
+  await saveEntry(c, rows[0].id, b, c.req.body);
   await saveBirth(c, rows[0].id, b.birth);
   await audit(c.db, { actor: c.user.id, action: 'animal.created', resource: 'animal', resourceId: rows[0].id, farmId: fid(c), ip: c.ip });
   return rows[0];
@@ -211,6 +230,9 @@ animalsRouter.put('/animals/:id', h(async (c) => {
        exit_date=$12, exit_reason=$13, sire_id=$14, dam_id=$15, sire_external=$16, dam_external=$17, parentage_source=$18, parentage_certainty=$19,
        lot_id=$20, notes=$21, updated_at = now() where id = $1 and farm_id = $2 returning *`, [before.id, fid(c), ...animalCols(b)]);
   if (b.species) await c.db.query('update animals set species = $2 where id = $1', [before.id, b.species]);
+  await saveEntry(c, before.id, b, c.req.body);
+  // Retour dans le cheptel : la sortie précise n'a plus lieu d'être
+  if (b.status === 'active' && before.status !== 'active') await c.db.query('update animals set exit_kind = null, exit_buyer = null, exit_price = null, death_cause = null where id = $1', [before.id]);
   await saveBirth(c, before.id, b.birth);
   await recordHistory(c.db, { farmId: fid(c), table: 'animals', recordId: before.id, actor: c.user.id, action: 'update', before, after: rows[0], reason: b.reason });
   await audit(c.db, { actor: c.user.id, action: 'animal.updated', resource: 'animal', resourceId: before.id, farmId: fid(c), ip: c.ip });

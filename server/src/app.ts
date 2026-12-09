@@ -14,6 +14,7 @@ import { farmsRouter, invitationsRouter } from './routes/farms.js';
 import { animalsRouter } from './routes/animals.js';
 import { healthPlusRouter } from './routes/healthPlus.js';
 import { reproRouter } from './routes/repro.js';
+import { herdRouter } from './routes/herd.js';
 import { analyticsRouter, collectiveRouter } from './routes/analytics.js';
 import { matingRouter } from './routes/mating.js';
 import { stockRouter } from './routes/stock.js';
@@ -54,6 +55,7 @@ export function createApp() {
   api.use('/invitations', invitationsRouter);
   api.use('/farms/:farmId', vetScopeGuard);
   api.use('/farms/:farmId', healthPlusRouter);
+  api.use('/farms/:farmId', herdRouter);
   api.use('/farms/:farmId', reproRouter);
   api.use('/farms/:farmId', animalsRouter);
   api.use('/farms/:farmId', parasiteRouter);
