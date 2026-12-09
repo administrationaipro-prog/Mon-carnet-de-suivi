@@ -374,13 +374,21 @@ try {
   await expectText(vetP, 'Adresse vérifiée');
   await vetP.goto(BASE);
   await vetP.getByRole('button', { name: /Je suis vétérinaire/ }).click();
+  // un numéro de téléphone saisi par erreur est signalé tout de suite
+  await vetP.getByLabel(/N° d’inscription à l’Ordre/).fill('0594826488');
+  await expectText(vetP, 'Ce numéro ressemble à un numéro de téléphone');
   await vetP.getByLabel(/N° d’inscription à l’Ordre/).fill('27345');
+  if (await vetP.getByText('Ce numéro ressemble à un numéro de téléphone').count()) throw new Error('avertissement téléphone affiché à tort');
   await vetP.getByLabel(/Clinique/).fill('Clinique vétérinaire du Lamentin');
   await vetP.getByRole('button', { name: 'Envoyer pour vérification' }).click();
   await expectText(vetP, 'En vérification');
   await admin.goto(`${BASE}/admin`);
   await admin.getByRole('tab', { name: 'Vétérinaires' }).click();
-  await admin.locator('li', { hasText: VET.email }).getByRole('button', { name: 'Valider l’inscription' }).click();
+  const vetRow = admin.locator('li', { hasText: VET.email });
+  if ((await vetRow.getByRole('link', { name: /Vérifier dans l’annuaire de l’Ordre/ }).getAttribute('href')) !== 'https://www.veterinaire.fr/') throw new Error('lien annuaire de l’Ordre absent');
+  await vetRow.getByRole('button', { name: /Copier le nom/ }).waitFor();
+  if (await vetRow.getByText('ressemble à un numéro de téléphone').count()) throw new Error('avertissement téléphone affiché à tort (admin)');
+  await vetRow.getByRole('button', { name: 'Valider l’inscription' }).click();
   await admin.locator('li', { hasText: VET.email }).getByText('Vérifié').waitFor();
   // l'éleveur montre un code
   await desk.goto(`${BASE}/veterinaire`);
