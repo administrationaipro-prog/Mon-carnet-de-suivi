@@ -5,7 +5,7 @@
  */
 import { useId } from 'react';
 
-export type ArtAnimal = { species?: string | null; breed_code?: string | null; sex?: string | null; birth_date?: string | null; age_days?: number | null };
+export type ArtAnimal = { species?: string | null; breed_code?: string | null; breed_mix?: string[] | null; sex?: string | null; birth_date?: string | null; age_days?: number | null };
 export type Zone = 'head' | 'fleece' | 'belly' | 'rear' | 'legs' | 'udder';
 
 type Look = { body: string; belly?: string; legs: string; hoof: string; face: string; marks?: string; brow?: string; ear: string; nose: string; head?: string; woolly: 0 | 1 | 2; mane?: string };
@@ -21,11 +21,54 @@ export const LOOKS: Record<string, Look> = {
   ILE_DE_FRANCE: { body: '#F7F2E8', legs: '#EFE6DA', hoof: '#7b6a5c', face: '#F4E9E0', ear: '#F0E0D6', nose: '#E3AFA2', woolly: 2 },
   // Dorper : corps blanc, tête noire
   DORPER: { body: '#F2ECE1', legs: '#EDE5D8', hoof: '#5c4c40', face: DARK, head: DARK, ear: DARK, nose: '#0d0909', woolly: 1 },
+  // American Blackbelly : même robe que la Barbados, un peu plus foncée
+  AMERICAN_BLACKBELLY: { body: '#93502A', belly: DARK, legs: DARK, hoof: '#120c0c', face: '#93502A', marks: DARK, brow: '#E2BC8C', ear: '#7A4220', nose: DARK, woolly: 0, mane: '#6A3518' },
+  // Sainte-Croix : mouton à poil tout blanc
+  SAINTE_CROIX: { body: '#F7F3EA', legs: '#EEE7DA', hoof: '#6b5a4a', face: '#F7F3EA', ear: '#F0E6D8', nose: '#D9B3A6', woolly: 0, mane: '#EEE7DA' },
+  // Katahdin : mouton à poil, robe claire tachetée de fauve
+  KATAHDIN: { body: '#E8D8BE', legs: '#C9B08C', hoof: '#4a3a2c', face: '#E3CDAA', marks: '#B78A5A', ear: '#D8BC94', nose: '#6b5040', woolly: 0, mane: '#D2B993' },
+  // Basco-Béarnaise : laine blanche longue, tête blanche busquée
+  BASCO_BEARNAISE: { body: '#F3EBDD', legs: '#EDE2D0', hoof: '#6b5a4a', face: '#F0E4D2', ear: '#EADBC6', nose: '#D8B5A4', woolly: 2 },
+  // Charollais : laine blanche, tête nue rose-gris
+  CHAROLLAIS: { body: '#F4EEE3', legs: '#E2C9BE', hoof: '#6b5a4a', face: '#E6C8BD', ear: '#E0BEB2', nose: '#C99A8E', woolly: 2 },
+  // Corse : toison longue brune à noire
+  CORSE: { body: '#6E4C36', legs: '#4E3424', hoof: '#1d140e', face: '#5E3F2B', ear: '#4E3424', nose: '#2a1d14', woolly: 1 },
+  // Lacaune : laine blanche sur le corps, tête et pattes blanches dégagées, longues oreilles
+  LACAUNE_LAIT: { body: '#F2EBDF', legs: '#EAE0D2', hoof: '#6b5a4a', face: '#EFE6DA', ear: '#E9DDCD', nose: '#D8B6A8', woolly: 1 },
+  LACAUNE_VIANDE: { body: '#F1E9DC', legs: '#E8DDCD', hoof: '#6b5a4a', face: '#EDE3D5', ear: '#E6D9C8', nose: '#D3B0A2', woolly: 2 },
+  // Limousine : laine blanche, tête blanche à rosée
+  LIMOUSINE: { body: '#F5EFE4', legs: '#EDE2D5', hoof: '#6b5a4a', face: '#F0E1D6', ear: '#EBD8CB', nose: '#DDB0A2', woolly: 2 },
+  // Manech : laine blanche longue, tête et pattes noires (tête noire) ou rousses (tête rousse)
+  MANECH_TN: { body: '#F0E8DA', legs: DARK, hoof: '#120c0c', face: DARK, head: DARK, ear: DARK, nose: '#0d0909', woolly: 2 },
+  MANECH_TR: { body: '#F0E7D8', legs: '#9A5A34', hoof: '#3a2010', face: '#9A5A34', head: '#9A5A34', ear: '#874C2A', nose: '#3a2010', woolly: 2 },
+  // Mérinos d'Arles : laine blanche très fine et dense, tête laineuse
+  MERINOS_ARLES: { body: '#F4EEE2', legs: '#EAE0CF', hoof: '#6b5a4a', face: '#EFE5D5', ear: '#E8DCC8', nose: '#D8B9A9', woolly: 2 },
+  // Noire du Velay : toison et tête noires
+  NOIRE_VELAY: { body: '#2E2626', legs: '#1f1818', hoof: '#0a0606', face: '#241c1c', head: '#241c1c', ear: '#1f1818', nose: '#0a0606', woolly: 2 },
+  // Rava : laine blanche, tête et pattes grises mouchetées de noir
+  RAVA: { body: '#F1EADE', legs: '#9C948C', hoof: '#2a2420', face: '#B5ADA4', head: '#B5ADA4', marks: '#3a3030', ear: '#8E867E', nose: '#2a2420', woolly: 2 },
+  // Suffolk : laine blanche, tête et pattes noires nues
+  SUFFOLK: { body: '#F3ECE0', legs: DARK, hoof: '#120c0c', face: DARK, head: DARK, ear: DARK, nose: '#0d0909', woolly: 2 },
+  // Texel : laine blanche, tête blanche nue, nez noir
+  TEXEL: { body: '#F5F0E6', legs: '#EEE6DA', hoof: '#5c4c40', face: '#F4EEE4', ear: '#EEE4D6', nose: '#1a1414', woolly: 2 },
+  // Vendéen : laine blanche, tête et pattes brun-gris
+  VENDEEN: { body: '#F2EADC', legs: '#7A6A5E', hoof: '#2a2018', face: '#7A6A5E', head: '#7A6A5E', ear: '#6A5A4E', nose: '#2a2018', woolly: 2 },
   BB_X_IDF: { body: '#C9A57E', belly: '#5E4231', legs: '#6A4B37', hoof: '#2a1d14', face: '#C29A6E', marks: '#6A4B37', ear: '#B08559', nose: '#3a2618', woolly: 1 },
   SM_X_IDF: { body: '#F1E8D9', legs: '#E6DACA', hoof: '#6b5a4a', face: '#EFE3D4', ear: '#E6D5C2', nose: '#D2AFA2', woolly: 1 },
   CROSS_OTHER: { body: '#CDB89F', legs: '#9C8670', hoof: '#3a2e24', face: '#C7B095', ear: '#B49B80', nose: '#5a4636', woolly: 0 },
   UNKNOWN: { body: '#CDB89F', legs: '#9C8670', hoof: '#3a2e24', face: '#C7B095', ear: '#B49B80', nose: '#5a4636', woolly: 0 },
 };
+/** Croisement : mélange des couleurs des races choisies ; laine et marques de la première race qui en a. */
+const hex = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+const blend = (cs: string[]) => '#' + cs.map(hex).reduce((a, b) => a.map((x, i) => x + b[i]), [0, 0, 0]).map((x) => Math.round(x / cs.length).toString(16).padStart(2, '0')).join('');
+export function lookOf(codes: string[]): Look {
+  const ls = codes.map((c) => LOOKS[c]).filter(Boolean);
+  if (ls.length < 2) return ls[0] ?? LOOKS.UNKNOWN;
+  const col = (k: keyof Look) => { const v = ls.map((l) => l[k]).filter((x): x is string => typeof x === 'string' && x.startsWith('#')); return v.length ? blend(v) : undefined; };
+  const anyOf = (k: keyof Look) => (ls.filter((l) => l[k]).length >= ls.length / 2 ? col(k) : undefined);
+  return { body: col('body')!, legs: col('legs')!, hoof: col('hoof')!, face: col('face')!, ear: col('ear')!, nose: col('nose')!, belly: anyOf('belly'), marks: anyOf('marks'), brow: anyOf('brow'), head: anyOf('head'), mane: anyOf('mane'),
+    woolly: Math.round(ls.reduce((a, l) => a + l.woolly, 0) / ls.length) as 0 | 1 | 2 };
+}
 const GOAT: Look = { body: '#5E3B26', belly: '#3A2416', legs: '#3A2416', hoof: '#140d09', face: '#5E3B26', marks: '#F1E6D6', ear: '#4A2E1E', nose: '#1d120c', woolly: 0 };
 
 const ageOf = (a: ArtAnimal) => a.age_days ?? (a.birth_date ? Math.round((Date.now() - Date.parse(a.birth_date)) / 86400000) : null);
@@ -59,7 +102,7 @@ export function zonesOf(a: ArtAnimal): { zone: Zone; x: number; y: number }[] {
 export function SheepArt({ a, bcs, className, style, title }: { a: ArtAnimal; bcs?: number | null; className?: string; style?: React.CSSProperties; title?: string }) {
   const uid = useId().replace(/[:]/g, '');
   const goat = a.species === 'caprine';
-  const L = goat ? GOAT : LOOKS[a.breed_code ?? 'UNKNOWN'] ?? LOOKS.UNKNOWN;
+  const L = goat ? GOAT : a.breed_mix && a.breed_mix.length > 1 ? lookOf(a.breed_mix) : LOOKS[a.breed_code ?? 'UNKNOWN'] ?? LOOKS.UNKNOWN;
   const st = stageOf(a), g = geo(st, bcs);
   const h = g.head;
   const outline = 'rgba(40,20,30,.55)';
