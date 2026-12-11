@@ -7,6 +7,7 @@ import { inbreedingVerdict, toPercent } from '../lib/pedigree.js';
 import { loadPedigree, inbreedingLimits } from '../lib/pedigreeDb.js';
 import { gmqSeries, mean, round, addDays } from '../lib/indicators.js';
 import { listGestations, getAnimal, saveBirth } from './animals.js';
+import { childBreed } from '../lib/breeds.js';
 
 /** Reproduction « en un coup d'œil » : luttes en cours, gestations, mises bas, carrières des brebis. */
 export const reproRouter = Router({ mergeParams: true });
@@ -41,15 +42,6 @@ reproRouter.get('/repro/overview', h(async (c) => {
 }));
 
 /** Race de l'agneau d'après celles des parents. */
-function lambBreed(ram?: string | null, ewe?: string | null) {
-  if (!ram || !ewe || ram === 'UNKNOWN' || ewe === 'UNKNOWN') return null;
-  if (ram === ewe) return ram;
-  const pair = [ram, ewe].sort().join('+');
-  if (pair === 'BLACKBELLY+ILE_DE_FRANCE') return 'BB_X_IDF';
-  if (pair === 'ILE_DE_FRANCE+SAINT_MARTIN') return 'SM_X_IDF';
-  return 'CROSS_OTHER';
-}
-
 const zLambing = z.object({
   ewe_id: z.string().uuid(), date: zDate, ram_id: z.string().uuid().nullable().optional(),
   born_dead: z.number().int().min(0).max(8).default(0),
@@ -101,7 +93,7 @@ reproRouter.post('/repro/lambing', h(async (c) => {
     const { warn, max } = await inbreedingLimits(c.db);
     if (inbreedingVerdict(k, warn, max) === 'refused') { sireId = null; sireSkipped = true; }
   }
-  const breed = lambBreed(ram?.breed_code, ewe.breed_code);
+  const breed = childBreed(ram, ewe);
   const base = `${String(ewe.internal_id).slice(0, 30)}-${b.date.slice(0, 4)}`;
   const taken = new Set((await c.db.query('select internal_id from animals where farm_id = $1 and internal_id like $2', [f, base + '-%'])).rows.map((r) => r.internal_id));
   let n = 1;
@@ -111,9 +103,9 @@ reproRouter.post('/repro/lambing', h(async (c) => {
     const iid = `${base}-${n}`; taken.add(iid);
     const notes = sireSkipped ? `Père probable : ${label(ram!)} — non relié (consanguinité ${inbreeding} % au-delà de la limite).` : null;
     const a = (await c.db.query(
-      `insert into animals (farm_id, internal_id, official_id, name, sex, birth_date, breed_code, status, sire_id, dam_id, sire_external, parentage_source, parentage_certainty, lot_id, notes, species)
-       values ($1,$2,$3,$4,$5,$6,$7,'active',$8,$9,$10,'observed',$11,$12,$13,$14) returning id, internal_id, official_id, sex`,
-      [f, iid, l.official_id, l.name, l.sex, b.date, breed, sireId, ewe.id, sireSkipped ? label(ram!) : null, sireId ? 'probable' : 'certain', ewe.lot_id ?? null, notes, ewe.species ?? 'ovine'])).rows[0];
+      `insert into animals (farm_id, internal_id, official_id, name, sex, birth_date, breed_code, status, sire_id, dam_id, sire_external, parentage_source, parentage_certainty, lot_id, notes, species, breed_mix)
+       values ($1,$2,$3,$4,$5,$6,$7,'active',$8,$9,$10,'observed',$11,$12,$13,$14,$15) returning id, internal_id, official_id, sex`,
+      [f, iid, l.official_id, l.name, l.sex, b.date, breed.breed_code, sireId, ewe.id, sireSkipped ? label(ram!) : null, sireId ? 'probable' : 'certain', ewe.lot_id ?? null, notes, ewe.species ?? 'ovine', breed.breed_mix])).rows[0];
     await saveBirth(c, a.id, { litter_size: Math.min(6, Math.max(1, b.lambs.length + b.born_dead)), birth_weight_kg: l.weight_kg ?? null });
     await audit(c.db, { actor: c.user.id, action: 'animal.created', resource: 'animal', resourceId: a.id, farmId: f, ip: c.ip });
     lambs.push(a);

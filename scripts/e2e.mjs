@@ -117,15 +117,18 @@ try {
   await expectText(farmer, `Habitation Bellevue ${RUN}`);
   await expectText(farmer, 'À faire aujourd’hui');
   for (const a of [
-    { id: 'B1', name: 'Bélier 1', birth: '2026-09-19', breed: 'Black Belly × Île-de-France', w: [['2026-10-31', '11.30'], ['2026-11-07', '12.81'], ['2026-11-14', '13.29']] },
-    { id: 'B2', name: 'Bélier 2', birth: '2026-09-29', breed: 'Saint-Martin × Île-de-France', w: [['2026-10-31', '9.80'], ['2026-11-07', '11.67'], ['2026-11-14', '12.32']] },
+    { id: 'B1', name: 'Bélier 1', birth: '2026-09-19', breed: ['Barbados Blackbelly', 'Île-de-France'], w: [['2026-10-31', '11.30'], ['2026-11-07', '12.81'], ['2026-11-14', '13.29']] },
+    { id: 'B2', name: 'Bélier 2', birth: '2026-09-29', breed: ['Saint-Martin', 'Île-de-France'], w: [['2026-10-31', '9.80'], ['2026-11-07', '11.67'], ['2026-11-14', '12.32']] },
   ]) {
     await farmer.goto(`${BASE}/herd/new?full=1`);
     await farmer.getByLabel('Identifiant interne').fill(a.id);
     await farmer.getByLabel('Nom / surnom').fill(a.name);
     await farmer.getByLabel('Sexe').selectOption('M');
     await farmer.getByLabel('Date de naissance').fill(a.birth);
-    await farmer.getByLabel('Race / croisement').selectOption({ label: a.breed });
+    // croisement : on touche les deux races, dans l'ordre
+    for (const b of a.breed) await farmer.getByRole('button', { name: b, exact: true }).click();
+    await expectText(farmer, a.breed.join(' × '));
+    if (a.id === 'B1') await shot(farmer, '02b-race-croisement');
     await farmer.getByLabel('Poids de naissance (kg)').fill('3.4');
     await farmer.getByRole('button', { name: 'Enregistrer' }).click();
     await expectText(farmer, 'Courbe de croissance');
@@ -737,7 +740,7 @@ try {
   // plusieurs à la fois : 10 brebis achetées, boucles FR 972 0101 → 0110
   await desk.goto(`${BASE}/herd/new`);
   await desk.getByRole('button', { name: /Plusieurs à la fois/ }).click();
-  await desk.getByRole('button', { name: /Black Belly/ }).first().click();
+  await desk.getByRole('button', { name: 'Barbados Blackbelly', exact: true }).click();
   await desk.getByLabel('Âge', { exact: true }).fill('2');
   await desk.getByLabel('Vendeur').fill('GAEC Rivière');
   await desk.getByLabel('Du n°').fill('0101');

@@ -5,6 +5,8 @@ import { bad, conflict } from '../lib/errors.js';
 import { audit, recordHistory } from '../lib/audit.js';
 import { gmqSeries } from '../lib/indicators.js';
 import { alerts } from './farms.js';
+import { normalizeBreed } from './animals.js';
+import { mixLabel } from '../lib/breeds.js';
 
 /**
  * « Mon cheptel » : liste enrichie (catégorie, lot / parcelle, pastilles « à faire »),
@@ -31,7 +33,7 @@ herdRouter.get('/animals/herd', h(async (c) => {
   const t = today();
   const exited = c.req.query.exited === '1';
   const { rows } = await c.db.query(
-    `select a.id, a.internal_id, a.official_id, a.name, a.sex, a.species, a.breed_code, a.birth_date, a.birth_date_approx, a.status, a.lot_id, a.dam_id,
+    `select a.id, a.internal_id, a.official_id, a.name, a.sex, a.species, a.breed_code, a.breed_mix, a.birth_date, a.birth_date_approx, a.status, a.lot_id, a.dam_id,
             a.photo_file_id, a.exit_date, a.exit_kind, a.exit_reason, a.death_cause, a.origin,
             b.label_fr as breed_fr, b.label_en as breed_en, l.name as lot_name, dam.name as dam_name, dam.internal_id as dam_internal_id,
             (select string_agg(p.name, ', ' order by p.name) from parcels p where p.lot_id = a.lot_id and p.farm_id = a.farm_id) as parcel_name,
@@ -64,7 +66,10 @@ herdRouter.get('/animals/herd', h(async (c) => {
     for (const o of obs.rows) push(o.animal_id, { kind: o.urgent ? 'urgent' : 'watch', date: iso(o.date) });
   }
 
+  const br = (await c.db.query('select code, label_fr, label_en from breeds')).rows;
+  const fr = new Map(br.map((r) => [r.code, r.label_fr as string])), en = new Map(br.map((r) => [r.code, r.label_en as string]));
   const animals = rows.map(({ ws, ...a }) => {
+    if (a.breed_mix?.length > 1) { a.breed_fr = mixLabel(a.breed_mix, fr); a.breed_en = mixLabel(a.breed_mix, en); }
     const s = gmqSeries(ws);
     const birth = iso(a.birth_date);
     const bs = (badges.get(a.id) ?? []).sort((x, y) => RANK[x.kind] - RANK[y.kind]);
@@ -90,6 +95,7 @@ const zBatch = z.object({
   species: z.enum(['ovine', 'caprine']).default('ovine'),
   sex: z.enum(['M', 'F']),
   breed_code: z.string().max(40).nullable().optional(),
+  breed_mix: z.array(z.string().max(40)).max(4).nullable().optional(),
   birth_date: zDate.nullable().optional(),
   birth_date_approx: z.boolean().optional(),
   lot_id: z.string().uuid().nullable().optional(),
@@ -106,7 +112,7 @@ herdRouter.post('/animals/batch', h(async (c) => {
   if (b.birth_date && b.birth_date > t) throw bad('birth_in_future');
   if (b.entry_date && b.entry_date > t) throw bad('date_in_future');
   if (b.entry_date && b.birth_date && b.entry_date < b.birth_date) throw bad('entry_before_birth');
-  if (b.breed_code && !(await c.db.query('select 1 from breeds where code = $1', [b.breed_code])).rowCount) throw bad('unknown_breed');
+  const br = await normalizeBreed(c, b.species, b.breed_code, b.breed_mix);
   if (b.lot_id && !(await c.db.query('select 1 from lots where id = $1 and farm_id = $2', [b.lot_id, fid(c)])).rowCount) throw bad('lot_not_found');
   const ids = b.items.map((i) => i.internal_id), offs = b.items.map((i) => i.official_id).filter((x): x is string => !!x);
   const dupIn = (xs: string[]) => [...new Set(xs.filter((x, i) => xs.indexOf(x) !== i))];
@@ -121,10 +127,10 @@ herdRouter.post('/animals/batch', h(async (c) => {
   const created: string[] = [];
   for (const it of b.items) {
     const { rows } = await c.db.query(
-      `insert into animals (farm_id, internal_id, official_id, name, sex, species, birth_date, birth_date_approx, breed_code, lot_id, origin, entry_date, entry_from, status)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'active') returning id`,
-      [fid(c), it.internal_id, it.official_id, it.name, b.sex, b.species, b.birth_date ?? null, !!(b.birth_date && b.birth_date_approx), b.breed_code ?? null,
-       b.lot_id ?? null, b.origin ?? null, b.entry_date ?? null, b.entry_from]);
+      `insert into animals (farm_id, internal_id, official_id, name, sex, species, birth_date, birth_date_approx, breed_code, lot_id, origin, entry_date, entry_from, status, breed_mix)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'active',$14) returning id`,
+      [fid(c), it.internal_id, it.official_id, it.name, b.sex, b.species, b.birth_date ?? null, !!(b.birth_date && b.birth_date_approx), br.breed_code,
+       b.lot_id ?? null, b.origin ?? null, b.entry_date ?? null, b.entry_from, br.breed_mix]);
     created.push(rows[0].id);
   }
   await audit(c.db, { actor: c.user.id, action: 'animal.batch_created', resource: 'animal', resourceId: created[0], farmId: fid(c), details: { n: created.length }, ip: c.ip });

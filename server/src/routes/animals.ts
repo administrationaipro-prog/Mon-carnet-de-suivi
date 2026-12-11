@@ -9,6 +9,7 @@ import { getSetting } from '../db.js';
 import { checkWeighing, gmqSeries, weightAtAge, weighingStatus, round } from '../lib/indicators.js';
 import { inbreedingVerdict, toPercent } from '../lib/pedigree.js';
 import { loadPedigree, inbreedingLimits } from '../lib/pedigreeDb.js';
+import { CROSS_PARTS, NO_PARTS, codeForMix } from '../lib/breeds.js';
 
 export const animalsRouter = Router({ mergeParams: true });
 const fid = (c: Ctx) => c.req.params.farmId as string;
@@ -30,6 +31,7 @@ const zAnimal = z.object({
   sex: z.enum(['M', 'F']),
   birth_date: zDate.nullable().optional(),
   breed_code: z.string().max(40).nullable().optional(),
+  breed_mix: z.array(z.string().max(40)).max(4).nullable().optional(),
   breed_declared: zOptText(150),
   objective: z.enum(['meat', 'reproduction']).nullable().optional(),
   species: z.enum(['ovine', 'caprine']).optional(),
@@ -75,10 +77,25 @@ async function validateAnimal(c: Ctx, b: AnimalIn, selfId?: string) {
   }
   if (b.entry_date && b.entry_date > t) throw bad('date_in_future');
   if (b.entry_date && b.birth_date && b.entry_date < b.birth_date) throw bad('entry_before_birth');
-  if (b.breed_code) {
-    const br = await c.db.query('select 1 from breeds where code = $1', [b.breed_code]);
-    if (!br.rowCount) throw bad('unknown_breed');
+  Object.assign(b, await normalizeBreed(c, b.species ?? (selfId ? (await getAnimal(c, selfId)).species : 'ovine'), b.breed_code, b.breed_mix));
+}
+
+/**
+ * Race ou croisement : chaque race doit exister et convenir à l'espèce. Un croisement (2 à 4 races distinctes)
+ * prend le code du croisement connu ou CROSS_OTHER ; une seule race est enregistrée comme race pure.
+ */
+export async function normalizeBreed(c: Ctx, species: string, code?: string | null, mix?: string[] | null) {
+  const parts = mix ? [...new Set(mix.filter(Boolean))] : [];
+  const codes = parts.length ? parts : code ? [code] : [];
+  if (codes.length) {
+    const { rows } = await c.db.query('select code, species from breeds where code = any($1::text[])', [codes]);
+    if (rows.length !== codes.length) throw bad('unknown_breed');
+    if (rows.some((r) => r.species !== 'both' && r.species !== species)) throw bad('breed_species_mismatch');
+    if (parts.length > 1 && parts.some((p) => NO_PARTS.has(p) || CROSS_PARTS[p])) throw bad('unknown_breed');
   }
+  if (parts.length > 1) return { breed_code: codeForMix(parts), breed_mix: parts };
+  if (parts.length === 1) return { breed_code: parts[0], breed_mix: null };
+  return { breed_code: code ?? null, breed_mix: null };
 }
 
 /**
@@ -107,6 +124,7 @@ async function saveEntry(c: Ctx, id: string, b: AnimalIn, raw: any) {
   if (raw && 'origin' in raw) add('origin', b.origin ?? null);
   if (raw && 'entry_date' in raw) add('entry_date', b.entry_date ?? null);
   if (raw && 'entry_from' in raw) add('entry_from', b.entry_from);
+  if (raw && ('breed_mix' in raw || 'breed_code' in raw)) add('breed_mix', b.breed_mix ?? null);
   if (raw && 'birth_date_approx' in raw) add('birth_date_approx', !!(b.birth_date && b.birth_date_approx));
   else if (raw && 'birth_date' in raw && !b.birth_date) add('birth_date_approx', false);
   if (sets.length) await c.db.query(`update animals set ${sets.join(', ')} where id = $1`, vals);

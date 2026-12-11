@@ -168,13 +168,13 @@ adminRouter.put('/territories/:code', h(async (c) => {
 
 adminRouter.put('/breeds/:code', h(async (c) => {
   requirePlatform(c, 'admin');
-  const b = parse(z.object({ label_fr: z.string().min(1).max(100), label_en: z.string().min(1).max(100), synonyms: z.array(z.string().max(100)).max(20).default([]), is_cross: z.boolean() }), c.req.body);
+  const b = parse(z.object({ label_fr: z.string().min(1).max(100), label_en: z.string().min(1).max(100), synonyms: z.array(z.string().max(100)).max(20).default([]), is_cross: z.boolean(), species: z.enum(['ovine', 'caprine', 'both']).default('ovine') }), c.req.body);
   const code = String(c.req.params.code).toUpperCase();
   if (!/^[A-Z0-9_]{2,40}$/.test(code)) throw bad('invalid_code');
   await c.db.query(
-    `insert into breeds (code, label_fr, label_en, synonyms, is_cross) values ($1,$2,$3,$4,$5)
-     on conflict (code) do update set label_fr = excluded.label_fr, label_en = excluded.label_en, synonyms = excluded.synonyms, is_cross = excluded.is_cross`,
-    [code, b.label_fr, b.label_en, b.synonyms, b.is_cross]);
+    `insert into breeds (code, label_fr, label_en, synonyms, is_cross, species) values ($1,$2,$3,$4,$5,$6)
+     on conflict (code) do update set label_fr = excluded.label_fr, label_en = excluded.label_en, synonyms = excluded.synonyms, is_cross = excluded.is_cross, species = excluded.species`,
+    [code, b.label_fr, b.label_en, b.synonyms, b.is_cross, b.species]);
   await audit(c.db, { actor: c.user.id, action: 'admin.breed_saved', resource: 'breed', resourceId: code, ip: c.ip });
   return { ok: true };
 }));

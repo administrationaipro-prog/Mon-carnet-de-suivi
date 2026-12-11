@@ -90,7 +90,7 @@ export function Observe() {
 
       {a && <Card title={t('ob_touch')}>
         <div className="zone-art">
-          <SheepArt a={a} title={t('portrait_hint', { breed: label(a.breed_code) })} />
+          <SheepArt a={a} title={t('portrait_hint', { breed: label(a.breed_code, a.breed_mix) })} />
           {zones.map((z) => (
             <button key={z.zone} type="button" className={`zone-spot ${zone === z.zone ? 'on' : ''}`} style={{ left: `${(z.x / 320) * 100}%`, top: `${(z.y / 210) * 100}%` }}
               aria-pressed={zone === z.zone} onClick={() => pickZone(z.zone)}>
@@ -99,7 +99,7 @@ export function Observe() {
           ))}
         </div>
         <div className="row between small muted" style={{ marginTop: '.4rem' }}>
-          <span>{t('portrait_hint', { breed: label(a.breed_code) })}</span>
+          <span>{t('portrait_hint', { breed: label(a.breed_code, a.breed_mix) })}</span>
           {a.photo_file_id && <AnimalPortrait a={a} size={40} />}
         </div>
         {!zone && <p className="small muted" style={{ margin: '.3rem 0 0' }}>{t('ob_pick_zone')}</p>}

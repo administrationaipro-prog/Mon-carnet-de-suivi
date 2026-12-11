@@ -636,6 +636,14 @@ const fr = {
   'err.exit_before_birth': "La sortie précède la naissance.",
   'err.animal_not_found': "Animal introuvable.",
   'err.withdrawal_active': "Délai d’attente en cours : vente pour la boucherie impossible.",
+  'bp_search': 'Chercher une race…', 'bp_hint': 'Touchez une race pour une race pure, ou plusieurs races (jusqu’à {n}) pour un croisement.',
+  'bp_full': '{n} races au maximum : touchez une race choisie pour la retirer.', 'bp_found': '{n} race(s) sur {total}', 'bp_none': 'Aucune race ne correspond. Utilisez « Autre race (écrire) ».',
+  'bp_cross': 'Croisement', 'bp_single': 'Une seule race', 'bp_write': '✏️ Autre race (écrire)', 'bp_write_ph': 'Nom de la race',
+  'bp_special.UNKNOWN': '❓ Je ne sais pas', 'bp_special.CROSS_OTHER': '🔀 Autre croisement',
+  'bp_grp.ovine.local': 'Types locaux', 'bp_grp.ovine.hair': 'Races à poil', 'bp_grp.ovine.wool': 'Races à laine',
+  'bp_grp.caprine.local': 'Chèvres locales', 'bp_grp.caprine.fr': 'Races françaises', 'bp_grp.caprine.world': 'Races du monde',
+  'bp_from_parents': 'Race d’après les parents', 'bp_from_parents_auto': 'Race d’après les parents (enregistrée si vous n’en choisissez pas)', 'bp_now': 'choisie : {b}', 'bp_use': 'Utiliser',
+  'err.unknown_breed': 'Race inconnue.', 'err.breed_species_mismatch': 'Cette race ne correspond pas à l’espèce (mouton ou chèvre).',
   'err.end_before_start': 'La fin précède le début.', 'err.mail_not_configured': 'Envoi des courriels non configuré.', 'err.followup_before_date': 'Le suivi précède la date de l’événement.', 'err.account_suspended': 'Compte suspendu.',
 };
 
@@ -1256,6 +1264,14 @@ const en: Record<keyof typeof fr, string> = {
   'err.exit_before_birth': "The exit is before birth.",
   'err.animal_not_found': "Animal not found.",
   'err.withdrawal_active': "Withdrawal period running: sale for slaughter not possible.",
+  'bp_search': 'Search a breed…', 'bp_hint': 'Tap one breed for a purebred, or several breeds (up to {n}) for a cross.',
+  'bp_full': '{n} breeds at most: tap a chosen breed to remove it.', 'bp_found': '{n} breed(s) of {total}', 'bp_none': 'No breed matches. Use “Other breed (type it)”.',
+  'bp_cross': 'Cross', 'bp_single': 'Single breed', 'bp_write': '✏️ Other breed (type it)', 'bp_write_ph': 'Breed name',
+  'bp_special.UNKNOWN': '❓ I don’t know', 'bp_special.CROSS_OTHER': '🔀 Other cross',
+  'bp_grp.ovine.local': 'Local types', 'bp_grp.ovine.hair': 'Hair breeds', 'bp_grp.ovine.wool': 'Wool breeds',
+  'bp_grp.caprine.local': 'Local goats', 'bp_grp.caprine.fr': 'French breeds', 'bp_grp.caprine.world': 'World breeds',
+  'bp_from_parents': 'Breed from the parents', 'bp_from_parents_auto': 'Breed from the parents (saved if you pick none)', 'bp_now': 'chosen: {b}', 'bp_use': 'Use',
+  'err.unknown_breed': 'Unknown breed.', 'err.breed_species_mismatch': 'This breed does not match the species (sheep or goat).',
   'err.end_before_start': 'End is before start.', 'err.mail_not_configured': 'Email sending not configured.', 'err.followup_before_date': 'Follow-up is before the event date.', 'err.account_suspended': 'Account suspended.',
 };
 

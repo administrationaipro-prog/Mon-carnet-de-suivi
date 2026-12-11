@@ -53,6 +53,11 @@ export const LOOKS: Record<string, Look> = {
   TEXEL: { body: '#F5F0E6', legs: '#EEE6DA', hoof: '#5c4c40', face: '#F4EEE4', ear: '#EEE4D6', nose: '#1a1414', woolly: 2 },
   // Vendéen : laine blanche, tête et pattes brun-gris
   VENDEEN: { body: '#F2EADC', legs: '#7A6A5E', hoof: '#2a2018', face: '#7A6A5E', head: '#7A6A5E', ear: '#6A5A4E', nose: '#2a2018', woolly: 2 },
+  // Types locaux (sans race certifiée)
+  TYPE_BB: { body: '#B06A36', belly: DARK, legs: DARK, hoof: '#120c0c', face: '#B06A36', marks: DARK, ear: '#955A2C', nose: DARK, woolly: 0, mane: '#855027' },
+  TYPE_BLANC: { body: '#F3EDE2', legs: '#E7DDCF', hoof: '#6b5a4a', face: '#F1E9DD', ear: '#E9DDCC', nose: '#D2AE9F', woolly: 0, mane: '#E7DDCF' },
+  TYPE_CREOLE: { body: '#B98B5E', belly: '#6E4A2E', legs: '#7E5A3A', hoof: '#2a1d14', face: '#A87A4E', marks: '#F0E2CC', ear: '#9C7046', nose: '#3a2618', woolly: 0, mane: '#8E6440' },
+  TYPE_SM: { body: '#C8955A', legs: '#B98550', hoof: '#3a2818', face: '#C8955A', ear: '#B07C48', nose: '#5a3e26', woolly: 0, mane: '#B07C48' },
   BB_X_IDF: { body: '#C9A57E', belly: '#5E4231', legs: '#6A4B37', hoof: '#2a1d14', face: '#C29A6E', marks: '#6A4B37', ear: '#B08559', nose: '#3a2618', woolly: 1 },
   SM_X_IDF: { body: '#F1E8D9', legs: '#E6DACA', hoof: '#6b5a4a', face: '#EFE3D4', ear: '#E6D5C2', nose: '#D2AFA2', woolly: 1 },
   CROSS_OTHER: { body: '#CDB89F', legs: '#9C8670', hoof: '#3a2e24', face: '#C7B095', ear: '#B49B80', nose: '#5a4636', woolly: 0 },
@@ -61,15 +66,42 @@ export const LOOKS: Record<string, Look> = {
 /** Croisement : mélange des couleurs des races choisies ; laine et marques de la première race qui en a. */
 const hex = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 const blend = (cs: string[]) => '#' + cs.map(hex).reduce((a, b) => a.map((x, i) => x + b[i]), [0, 0, 0]).map((x) => Math.round(x / cs.length).toString(16).padStart(2, '0')).join('');
-export function lookOf(codes: string[]): Look {
-  const ls = codes.map((c) => LOOKS[c]).filter(Boolean);
-  if (ls.length < 2) return ls[0] ?? LOOKS.UNKNOWN;
+export function lookOf(codes: string[], table: Record<string, Look> = LOOKS): Look {
+  const ls = codes.map((c) => table[c]).filter(Boolean);
+  if (ls.length < 2) return ls[0] ?? table.UNKNOWN ?? LOOKS.UNKNOWN;
   const col = (k: keyof Look) => { const v = ls.map((l) => l[k]).filter((x): x is string => typeof x === 'string' && x.startsWith('#')); return v.length ? blend(v) : undefined; };
   const anyOf = (k: keyof Look) => (ls.filter((l) => l[k]).length >= ls.length / 2 ? col(k) : undefined);
   return { body: col('body')!, legs: col('legs')!, hoof: col('hoof')!, face: col('face')!, ear: col('ear')!, nose: col('nose')!, belly: anyOf('belly'), marks: anyOf('marks'), brow: anyOf('brow'), head: anyOf('head'), mane: anyOf('mane'),
     woolly: Math.round(ls.reduce((a, l) => a + l.woolly, 0) / ls.length) as 0 | 1 | 2 };
 }
 const GOAT: Look = { body: '#5E3B26', belly: '#3A2416', legs: '#3A2416', hoof: '#140d09', face: '#5E3B26', marks: '#F1E6D6', ear: '#4A2E1E', nose: '#1d120c', woolly: 0 };
+/** Chèvres : robe propre à chaque race (même silhouette). Les champs absents reprennent la chèvre par défaut. */
+const g = (x: Partial<Look>): Look => ({ ...GOAT, ...x });
+export const GOAT_LOOKS: Record<string, Look> = {
+  C_CREOLE: GOAT,
+  C_PEI: g({ body: '#7A5233', face: '#7A5233', ear: '#5E3E26', belly: '#4A3020', legs: '#4A3020' }),
+  C_ALPINE: g({ body: '#8A5A32', face: '#8A5A32', belly: '#211617', legs: '#211617', marks: '#211617', ear: '#6E4626' }),
+  C_LORRAINE: g({ body: '#5A524C', face: '#4E4642', belly: '#3A3430', legs: '#3A3430', ear: '#4A423E', marks: '#D8D0C6' }),
+  C_FOSSES: g({ body: '#3B2A20', face: '#3B2A20', belly: '#2A1C14', legs: '#2A1C14', ear: '#2E2018', marks: '#C9A57E' }),
+  C_SAVOIE: g({ body: '#7A5A48', face: '#F0E8DC', belly: '#F0E8DC', legs: '#6A4A38', ear: '#5E4232', marks: '#5E4232' }),
+  C_MASSIF_CENTRAL: g({ body: '#4A3A30', face: '#4A3A30', belly: '#2E241E', legs: '#2E241E', ear: '#3A2C24' }),
+  C_ROVE: g({ body: '#8B3E22', face: '#8B3E22', belly: '#6A2E18', legs: '#6A2E18', ear: '#702F1A', marks: '#E9D2B8' }),
+  C_CORSE: g({ body: '#4A3A32', face: '#4A3A32', belly: '#2E2420', legs: '#2E2420', ear: '#3A2C26' }),
+  C_POITEVINE: g({ body: '#2E2420', face: '#2E2420', belly: '#F1E8DA', legs: '#F1E8DA', marks: '#F1E8DA', ear: '#241C18' }),
+  C_PROVENCALE: g({ body: '#8A6A50', face: '#EEE2D2', belly: '#EEE2D2', legs: '#7A5C44', ear: '#6E523C', marks: '#6E523C' }),
+  C_PYRENEENNE: g({ body: '#3A2C24', face: '#3A2C24', belly: '#6E5240', legs: '#2A201A', ear: '#2E221C', marks: '#B89A7C' }),
+  C_SAANEN: g({ body: '#F6F2EA', face: '#F6F2EA', belly: '#ECE4D6', legs: '#ECE4D6', ear: '#EDE4D6', nose: '#D9B8AC', marks: '#E6DCCC', hoof: '#6b5a4a' }),
+  C_ANGORA: g({ body: '#F2ECE2', face: '#F2ECE2', belly: '#E8DECE', legs: '#E8DECE', ear: '#E8DECE', nose: '#CFAF9F', marks: '#E8DECE', hoof: '#6b5a4a', woolly: 2 }),
+  C_BOER: g({ body: '#F4EEE4', face: '#8B3A1E', head: '#8B3A1E', belly: '#EAE0D0', legs: '#EAE0D0', ear: '#7A3218', nose: '#3a1a0e', marks: '#F4EEE4', hoof: '#5c4c40' }),
+  C_ANGLO_NUBIAN: g({ body: '#9C6A3E', face: '#9C6A3E', belly: '#7A5030', legs: '#7A5030', ear: '#6A4428', marks: '#E8D4B8' }),
+  C_BEETAL: g({ body: '#6B4630', face: '#6B4630', belly: '#4E3222', legs: '#4E3222', ear: '#4E3222', marks: '#D9C2A6' }),
+  C_KIKO: g({ body: '#EFE9DE', face: '#EFE9DE', belly: '#E2D8C8', legs: '#E2D8C8', ear: '#E2D8C8', nose: '#C9A99A', marks: '#E2D8C8', hoof: '#6b5a4a' }),
+  C_NIGERIAN_DWARF: g({ body: '#7B5536', face: '#7B5536', belly: '#F0E6D6', legs: '#5E402A', ear: '#5E402A', marks: '#F0E6D6' }),
+  C_OBERHASLI: g({ body: '#8E4A24', face: '#8E4A24', belly: '#211617', legs: '#211617', ear: '#211617', marks: '#211617' }),
+  C_SAVANNA: g({ body: '#F4EFE6', face: '#F4EFE6', belly: '#E8E0D2', legs: '#E8E0D2', ear: '#E8E0D2', nose: '#3a2e28', marks: '#E8E0D2', hoof: '#3a2e28' }),
+  C_SPANISH: g({ body: '#7A5A40', face: '#6A4C34', belly: '#5A402C', legs: '#5A402C', ear: '#5A402C', marks: '#D8C0A0' }),
+  C_TOGGENBURG: g({ body: '#A07E5A', face: '#A07E5A', belly: '#8A6A48', legs: '#F0E6D6', ear: '#8A6A48', marks: '#F0E6D6' }),
+};
 
 const ageOf = (a: ArtAnimal) => a.age_days ?? (a.birth_date ? Math.round((Date.now() - Date.parse(a.birth_date)) / 86400000) : null);
 export function stageOf(a: ArtAnimal): 'young' | 'male' | 'female' {
@@ -102,7 +134,9 @@ export function zonesOf(a: ArtAnimal): { zone: Zone; x: number; y: number }[] {
 export function SheepArt({ a, bcs, className, style, title }: { a: ArtAnimal; bcs?: number | null; className?: string; style?: React.CSSProperties; title?: string }) {
   const uid = useId().replace(/[:]/g, '');
   const goat = a.species === 'caprine';
-  const L = goat ? GOAT : a.breed_mix && a.breed_mix.length > 1 ? lookOf(a.breed_mix) : LOOKS[a.breed_code ?? 'UNKNOWN'] ?? LOOKS.UNKNOWN;
+  const mixed = a.breed_mix && a.breed_mix.length > 1;
+  const L = goat ? (mixed ? lookOf(a.breed_mix!, GOAT_LOOKS) : GOAT_LOOKS[a.breed_code ?? ''] ?? GOAT)
+    : mixed ? lookOf(a.breed_mix!) : LOOKS[a.breed_code ?? 'UNKNOWN'] ?? LOOKS.UNKNOWN;
   const st = stageOf(a), g = geo(st, bcs);
   const h = g.head;
   const outline = 'rgba(40,20,30,.55)';

@@ -775,6 +775,15 @@ li.ev { border-left: 4px solid var(--mango); padding-left: .6rem; } li.ev.vet { 
 .tag-grid .breed-art { width: 44px; height: 32px; }
 .tag-grid > span.bad { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
 .tag-grid .more { justify-content: center; color: var(--muted); }
+.breed-tile { position: relative; }
+.breed-tile:disabled { opacity: .4; cursor: default; }
+.breed-tile .num { position: absolute; top: 4px; left: 6px; width: 20px; height: 20px; border-radius: 50%; background: var(--primary); color: #fff; font-style: normal; font-size: .72rem; font-weight: 800; display: grid; place-items: center; }
+.breed-picker .br-grp { font-size: .82rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; margin-top: .3rem; }
+.breed-picker .br-hint { margin: 0; color: var(--muted); }
+.mix-banner { display: flex; align-items: center; gap: .6rem; border: 2px solid var(--primary); background: var(--primary-soft); border-radius: 16px; padding: .5rem .6rem; }
+.mix-banner .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mix-banner small { color: var(--muted); font-size: .75rem; }
+.breed-art.big { width: 84px; height: 62px; flex-shrink: 0; }
 /* Sortie */
 .exit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 .exit-k { display: flex; flex-direction: column; align-items: center; gap: .25rem; min-height: 84px; justify-content: center; border: 2px solid var(--border); border-radius: 16px; background: var(--surface); font: inherit; font-weight: 750; font-size: .88rem; color: var(--text); cursor: pointer; text-align: center; padding: .5rem .3rem; }
@@ -782,7 +791,9 @@ li.ev { border-left: 4px solid var(--mango); padding-left: .6rem; } li.ev.vet { 
 .exit-k.on { border-color: var(--mango); background: var(--mango-soft); }
 @media (max-width: 520px) {
   .herd-cards { grid-template-columns: 1fr; }
-  .breed-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .breed-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; }
+  .breed-grid .pick-card { font-size: .72rem; padding: .45rem .2rem; }
+  .breed-grid .breed-art { width: 62px; height: 46px; }
   .series { grid-template-columns: 1fr 1fr; } .series .arrow { display: none; } .series > :first-child { grid-column: 1 / -1; }
   .herd .seg-tabs button { font-size: .78rem; padding: .5rem .15rem; }
 }
