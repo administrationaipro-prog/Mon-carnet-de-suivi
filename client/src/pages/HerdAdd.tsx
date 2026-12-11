@@ -5,11 +5,11 @@ import { useApp } from '../state';
 import { Card, ErrorMsg, Field, Notice, strOrNull, useLoad, useSubmit } from '../components/ui';
 import { SheepArt } from '../components/SheepArt';
 import { AnimalForm, useBreeds } from './Herd';
+import { BreedPicker, breedBody, childSel } from '../components/BreedPicker';
 
 const addDays = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 /** Âge approximatif → date de naissance estimée (marquée « ≈ »). */
 const birthFromAge = (n: number, unit: 'm' | 'y') => addDays(todayIso(), -Math.round(n * (unit === 'y' ? 365.25 : 30.44)));
-const MAIN_BREEDS = ['BLACKBELLY', 'MARTINIK', 'ILE_DE_FRANCE', 'DORPER', 'SAINT_MARTIN', 'CROSS_OTHER'];
 
 /** /herd/new : un animal en 3 étapes, ou plusieurs à la fois ; « ?full=1 » ouvre le formulaire complet. */
 export function NewAnimal() {
@@ -42,21 +42,6 @@ function BirthInput({ b, set }: { b: Birth; set: (b: Birth) => void }) {
   </div>;
 }
 
-function BreedPicker({ species, sex, value, onChange }: { species: string; sex: string; value: string; onChange: (v: string) => void }) {
-  const { t } = useApp();
-  const { breeds, label } = useBreeds();
-  const [more, setMore] = useState(false);
-  if (species === 'caprine') return null;
-  const main = breeds.filter((b) => MAIN_BREEDS.includes(b.code));
-  return <div className="stack-sm">
-    <div className="breed-grid">
-      {main.map((b) => <button key={b.code} type="button" className={`pick-card${value === b.code ? ' on' : ''}`} aria-pressed={value === b.code} onClick={() => onChange(value === b.code ? '' : b.code)}>
-        <span className="breed-art"><SheepArt a={{ species, breed_code: b.code, sex, age_days: 900 }} /></span>{label(b.code)}</button>)}
-    </div>
-    <button type="button" className="link-btn small" onClick={() => setMore(!more)}>{more ? '▾' : '▸'} {t('ch_other_breeds')}</button>
-    {more && <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={t('breed')}><option value="">—</option>{breeds.map((b) => <option key={b.code} value={b.code}>{label(b.code)}</option>)}</select>}
-  </div>;
-}
 
 function Origin({ origin, set, entry, setEntry }: { origin: 'born' | 'bought'; set: (o: 'born' | 'bought') => void; entry: { date: string; from: string }; setEntry: (e: { date: string; from: string }) => void }) {
   const { t } = useApp();
@@ -91,7 +76,9 @@ function OneWizard() {
   const lots = useLoad<any[]>(farm ? `/farms/${farm.id}/lots` : null);
   const all = useLoad<any[]>(farm ? `/farms/${farm.id}/animals?status=all` : null);
   const [step, setStep] = useState(1);
-  const [f, setF] = useState({ sex: '', species: 'ovine', breed_code: '', breed_declared: '', official_id: '', internal_id: '', name: '', lot_id: '', dam_id: '', sire_id: '', dam_external: '', sire_external: '' });
+  const [sel, setSel] = useState<string[]>([]);
+  const { label } = useBreeds();
+  const [f, setF] = useState({ sex: '', species: 'ovine', breed_declared: '', official_id: '', internal_id: '', name: '', lot_id: '', dam_id: '', sire_id: '', dam_external: '', sire_external: '' });
   const [origin, setOrigin] = useState<'born' | 'bought'>('born');
   const [entry, setEntry] = useState({ date: todayIso(), from: '' });
   const [birth, setBirth] = useState<Birth>({ mode: 'date', age: '', unit: 'y', date: '' });
@@ -102,7 +89,7 @@ function OneWizard() {
   const s = useSubmit(async () => {
     const b = birthOf(birth);
     const r = await post(`/farms/${farm!.id}/animals`, {
-      internal_id: internal, official_id: strOrNull(f.official_id), name: strOrNull(f.name), sex: f.sex, species: f.species, breed_code: f.breed_code || null,
+      internal_id: internal, official_id: strOrNull(f.official_id), name: strOrNull(f.name), sex: f.sex, species: f.species, ...breedBody(sel.length ? sel : kid),
       breed_declared: strOrNull(f.breed_declared), status: 'active', lot_id: f.lot_id || null, ...b,
       dam_id: f.dam_id || null, sire_id: f.sire_id || null, dam_external: f.dam_id ? null : strOrNull(f.dam_external), sire_external: f.sire_id ? null : strOrNull(f.sire_external),
       origin, entry_date: origin === 'bought' ? entry.date || null : null, entry_from: origin === 'bought' ? strOrNull(entry.from) : null,
@@ -110,6 +97,9 @@ function OneWizard() {
     nav(`/herd/${r.id}`);
   });
   const others = (all.data ?? []).filter((a) => a.status === 'active' && (a.species ?? 'ovine') === f.species);
+  const byId = (id: string) => (all.data ?? []).find((a) => a.id === id);
+  const kid = childSel(byId(f.sire_id), byId(f.dam_id));
+  const kidNew = kid.length > 0 && kid.join() !== sel.join();
   const ok1 = !!f.sex && (birth.mode === 'date' ? true : !birth.age || Number(birth.age) > 0);
   const ok2 = !!internal;
   return <div className="stack-sm">
@@ -121,12 +111,11 @@ function OneWizard() {
           {(['M', 'F'] as const).map((x) => <button key={x} type="button" className={f.sex === x ? 'on' : ''} aria-pressed={f.sex === x} onClick={() => setF({ ...f, sex: x })}>{t(`ch_sex_one.${x}`)}</button>)}
         </div>
         <div className="chips" style={{ marginTop: '.5rem' }}>
-          {(['ovine', 'caprine'] as const).map((x) => <button key={x} type="button" className={`chip-btn${f.species === x ? ' on' : ''}`} aria-pressed={f.species === x} onClick={() => setF({ ...f, species: x, breed_code: x === 'caprine' ? '' : f.breed_code })}>{x === 'ovine' ? '🐑' : '🐐'} {t(`species.${x}`)}</button>)}
+          {(['ovine', 'caprine'] as const).map((x) => <button key={x} type="button" className={`chip-btn${f.species === x ? ' on' : ''}`} aria-pressed={f.species === x} onClick={() => { if (x !== f.species) setSel([]); setF({ ...f, species: x }); }}>{x === 'ovine' ? '🐑' : '🐐'} {t(`species.${x}`)}</button>)}
         </div>
       </Card>
       <Card title={t('ch_breed')}>
-        <BreedPicker species={f.species} sex={f.sex || 'F'} value={f.breed_code} onChange={(v) => setF({ ...f, breed_code: v })} />
-        {f.species === 'caprine' && <Field label={t('breed_declared')}><input value={f.breed_declared} onChange={up('breed_declared')} /></Field>}
+        <BreedPicker species={f.species} sex={f.sex || 'F'} sel={sel} onChange={setSel} declared={f.breed_declared} onDeclared={(v) => setF({ ...f, breed_declared: v })} />
       </Card>
       <Card title={t('ch_born')}>
         <Origin origin={origin} set={setOrigin} entry={entry} setEntry={setEntry} />
@@ -152,6 +141,11 @@ function OneWizard() {
         <Field label={t('sire')}><select value={f.sire_id} onChange={up('sire_id')}><option value="">{t('unknown')}</option>{others.filter((a) => a.sex === 'M').map((a) => <option key={a.id} value={a.id}>{a.name ?? a.internal_id}{a.name ? ` (${a.internal_id})` : ''}</option>)}</select></Field>
         {!f.sire_id && <Field label={t('sire_external')}><input value={f.sire_external} onChange={up('sire_external')} /></Field>}
       </div>
+      {kidNew && <div className="mix-banner" style={{ marginTop: '.5rem' }}>
+        <span className="breed-art big"><SheepArt a={{ species: f.species, breed_code: kid[0], breed_mix: kid, sex: f.sex, age_days: 900 }} /></span>
+        <span className="grow"><small>{t(sel.length ? 'bp_from_parents' : 'bp_from_parents_auto')}</small><b>{label(kid[0], kid)}</b>{sel.length > 0 && <small className="muted"> · {t('bp_now', { b: label(sel[0], sel) })}</small>}</span>
+        <button type="button" className="btn small" onClick={() => setSel(kid)}>{t('bp_use')}</button>
+      </div>}
       <ErrorMsg error={s.error} />
       <div className="row between" style={{ marginTop: '.6rem' }}><button className="btn ghost" onClick={() => setStep(2)}>← {t('back')}</button><button className="btn primary" disabled={s.busy} onClick={() => s.run()}>{t('ch_save_one')}</button></div>
     </Card>}
@@ -174,7 +168,7 @@ function BatchAdd() {
   const { label } = useBreeds();
   const [sex, setSex] = useState<'M' | 'F'>('F');
   const [species, setSpecies] = useState('ovine');
-  const [breed, setBreed] = useState('');
+  const [sel, setSel] = useState<string[]>([]);
   const [lot, setLot] = useState('');
   const [origin, setOrigin] = useState<'born' | 'bought'>('bought');
   const [entry, setEntry] = useState({ date: todayIso(), from: '' });
@@ -188,7 +182,7 @@ function BatchAdd() {
   const s = useSubmit(async () => {
     const pre = prefix.trim();
     const r = await post(`/farms/${farm!.id}/animals/batch`, {
-      species, sex, breed_code: breed || null, lot_id: lot || null, ...birthOf(birth), origin,
+      species, sex, ...breedBody(sel), lot_id: lot || null, ...birthOf(birth), origin,
       entry_date: origin === 'bought' ? entry.date || null : null, entry_from: origin === 'bought' ? strOrNull(entry.from) : null,
       items: ser.nums.map((x) => ({ internal_id: x, official_id: pre ? `${pre} ${x}` : null })),
     });
@@ -201,9 +195,9 @@ function BatchAdd() {
         {(['M', 'F'] as const).map((x) => <button key={x} type="button" className={sex === x ? 'on' : ''} aria-pressed={sex === x} onClick={() => setSex(x)}>{t(`ch_sex_many.${x}`)}</button>)}
       </div>
       <div className="chips" style={{ margin: '.5rem 0' }}>
-        {(['ovine', 'caprine'] as const).map((x) => <button key={x} type="button" className={`chip-btn${species === x ? ' on' : ''}`} aria-pressed={species === x} onClick={() => { setSpecies(x); if (x === 'caprine') setBreed(''); }}>{x === 'ovine' ? '🐑' : '🐐'} {t(`species.${x}`)}</button>)}
+        {(['ovine', 'caprine'] as const).map((x) => <button key={x} type="button" className={`chip-btn${species === x ? ' on' : ''}`} aria-pressed={species === x} onClick={() => { if (x !== species) setSel([]); setSpecies(x); }}>{x === 'ovine' ? '🐑' : '🐐'} {t(`species.${x}`)}</button>)}
       </div>
-      <BreedPicker species={species} sex={sex} value={breed} onChange={setBreed} />
+      <BreedPicker species={species} sex={sex} sel={sel} onChange={setSel} />
       <div style={{ marginTop: '.5rem' }}><BirthInput b={birth} set={setBirth} /></div>
       <div className="grid2" style={{ marginTop: '.5rem' }}>
         <Field label={t('lot')}><select value={lot} onChange={(e) => setLot(e.target.value)}><option value="">{t('no_lot')}</option>{(lots.data ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></Field>
@@ -221,11 +215,11 @@ function BatchAdd() {
       {n > 0 && <>
         <p className="small" style={{ margin: '.3rem 0' }}><b>= {word}</b> · {t('ch_series_hint')}</p>
         <div className="tag-grid">
-          {ser.nums.slice(0, 40).map((x) => <span key={x} className={taken.includes(x) || taken.includes(`${prefix.trim()} ${x}`) ? 'bad' : ''}><span className="breed-art"><SheepArt a={{ species, breed_code: breed || 'UNKNOWN', sex, age_days: 900 }} /></span>{x}</span>)}
+          {ser.nums.slice(0, 40).map((x) => <span key={x} className={taken.includes(x) || taken.includes(`${prefix.trim()} ${x}`) ? 'bad' : ''}><span className="breed-art"><SheepArt a={{ species, breed_code: sel[0] ?? 'UNKNOWN', breed_mix: sel, sex, age_days: 900 }} /></span>{x}</span>)}
           {n > 40 && <span className="more">+{n - 40}</span>}
         </div>
       </>}
-      {breed && n > 0 && <p className="small muted" style={{ margin: '.3rem 0 0' }}>{label(breed)}{lot ? ` · ${(lots.data ?? []).find((l) => l.id === lot)?.name ?? ''}` : ''}</p>}
+      {sel.length > 0 && n > 0 && <p className="small muted" style={{ margin: '.3rem 0 0' }}>{label(sel[0], sel)}{lot ? ` · ${(lots.data ?? []).find((l) => l.id === lot)?.name ?? ''}` : ''}</p>}
     </Card>
     <ErrorMsg error={s.error} />
     {taken.length > 0 && <Notice kind="warn">{t('ch_taken_list', { ids: taken.join(', ') })}</Notice>}

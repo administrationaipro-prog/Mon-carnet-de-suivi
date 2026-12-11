@@ -984,3 +984,69 @@ do $$ begin
     alter table animals add constraint animals_death_cause_check check (death_cause is null or death_cause in ('disease','accident','lambing','predator','unknown'));
   end if;
 end $$;
+
+-- ===================== Races : espèce, groupe, nouvelles races ovines et caprines, croisements à plusieurs races =====================
+alter table breeds add column if not exists species text not null default 'ovine';
+alter table breeds add column if not exists grp text;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'breeds_species_check') then
+    alter table breeds add constraint breeds_species_check check (species in ('ovine','caprine','both'));
+  end if;
+end $$;
+-- Croisement : races qui le composent (2 à 4), dans l'ordre choisi ; breed_code vaut alors le code du croisement connu ou CROSS_OTHER
+alter table animals add column if not exists breed_mix text[];
+update breeds set label_fr = 'Barbados Blackbelly', synonyms = '{"Black Belly","Blackbelly","Barbados Black Belly","Tête noire"}' where code = 'BLACKBELLY' and label_fr = 'Black Belly';
+update breeds set label_fr = 'Barbados Blackbelly × Île-de-France' where code = 'BB_X_IDF' and label_fr = 'Black Belly × Île-de-France';
+update breeds set label_fr = 'Martinik' where code = 'MARTINIK' and label_fr = 'Mouton Martinik';
+update breeds set label_en = 'Saint-Martin', synonyms = '{"St Martin","Saint Martin"}' where code = 'SAINT_MARTIN' and label_en = 'St. Croix / Saint-Martin';
+update breeds set species = 'both' where code in ('UNKNOWN','CROSS_OTHER');
+insert into breeds (code, label_fr, label_en, synonyms, is_cross, species, grp) values
+  ('TYPE_BB','Type Black Belly','Black Belly type','{}', false, 'ovine', 'local'),
+  ('TYPE_BLANC','Type blanc','White type','{}', false, 'ovine', 'local'),
+  ('TYPE_CREOLE','Type créole','Creole type','{"Créole"}', false, 'ovine', 'local'),
+  ('TYPE_SM','Type Saint-Martin (fauve uni)','Saint-Martin type (plain fawn)','{}', false, 'ovine', 'local'),
+  ('AMERICAN_BLACKBELLY','American Blackbelly','American Blackbelly','{}', false, 'ovine', 'hair'),
+  ('SAINTE_CROIX','Sainte-Croix','St. Croix','{"St Croix","Saint Croix","St. Croix"}', false, 'ovine', 'hair'),
+  ('KATAHDIN','Katahdin','Katahdin','{}', false, 'ovine', 'hair'),
+  ('BASCO_BEARNAISE','Basco-Béarnaise','Basco-Béarnaise','{}', false, 'ovine', 'wool'),
+  ('CHAROLLAIS','Charollais','Charollais','{}', false, 'ovine', 'wool'),
+  ('CORSE','Corse','Corsican','{}', false, 'ovine', 'wool'),
+  ('LACAUNE_LAIT','Lacaune lait','Lacaune (dairy)','{}', false, 'ovine', 'wool'),
+  ('LACAUNE_VIANDE','Lacaune viande','Lacaune (meat)','{}', false, 'ovine', 'wool'),
+  ('LIMOUSINE','Limousine','Limousine','{}', false, 'ovine', 'wool'),
+  ('MANECH_TN','Manech tête noire','Black-faced Manech','{}', false, 'ovine', 'wool'),
+  ('MANECH_TR','Manech tête rousse','Red-faced Manech','{}', false, 'ovine', 'wool'),
+  ('MERINOS_ARLES','Mérinos d’Arles','Arles Merino','{"Merinos d''Arles"}', false, 'ovine', 'wool'),
+  ('NOIRE_VELAY','Noire du Velay','Black Velay','{}', false, 'ovine', 'wool'),
+  ('RAVA','Rava','Rava','{}', false, 'ovine', 'wool'),
+  ('SUFFOLK','Suffolk','Suffolk','{}', false, 'ovine', 'wool'),
+  ('TEXEL','Texel','Texel','{}', false, 'ovine', 'wool'),
+  ('VENDEEN','Vendéen','Vendéen','{}', false, 'ovine', 'wool'),
+  ('C_CREOLE','Créole','Creole','{}', false, 'caprine', 'local'),
+  ('C_PEI','Péï','Péï','{"Pei"}', false, 'caprine', 'local'),
+  ('C_ALPINE','Alpine','Alpine','{"Alpine chamoisée"}', false, 'caprine', 'fr'),
+  ('C_LORRAINE','Chèvre de Lorraine','Lorraine goat','{"Lorraine"}', false, 'caprine', 'fr'),
+  ('C_FOSSES','Chèvre des Fossés','Fossés goat','{"Fossés"}', false, 'caprine', 'fr'),
+  ('C_SAVOIE','Chèvre des Savoie','Savoie goat','{"Savoie"}', false, 'caprine', 'fr'),
+  ('C_MASSIF_CENTRAL','Chèvre du Massif central','Massif Central goat','{"Massif central"}', false, 'caprine', 'fr'),
+  ('C_ROVE','Chèvre du Rove','Rove goat','{"Rove"}', false, 'caprine', 'fr'),
+  ('C_CORSE','Corse','Corsican goat','{}', false, 'caprine', 'fr'),
+  ('C_POITEVINE','Poitevine','Poitevine','{}', false, 'caprine', 'fr'),
+  ('C_PROVENCALE','Provençale','Provençale','{}', false, 'caprine', 'fr'),
+  ('C_PYRENEENNE','Pyrénéenne','Pyrenean goat','{}', false, 'caprine', 'fr'),
+  ('C_SAANEN','Saanen','Saanen','{}', false, 'caprine', 'world'),
+  ('C_ANGORA','Angora','Angora','{}', false, 'caprine', 'world'),
+  ('C_BOER','Boer','Boer','{}', false, 'caprine', 'world'),
+  ('C_ANGLO_NUBIAN','Anglo-nubienne','Anglo-Nubian','{"Nubienne"}', false, 'caprine', 'world'),
+  ('C_BEETAL','Beetal','Beetal','{}', false, 'caprine', 'world'),
+  ('C_KIKO','Kiko','Kiko','{}', false, 'caprine', 'world'),
+  ('C_NIGERIAN_DWARF','Naine nigériane','Nigerian Dwarf','{}', false, 'caprine', 'world'),
+  ('C_OBERHASLI','Oberhasli','Oberhasli','{}', false, 'caprine', 'world'),
+  ('C_SAVANNA','Savanna','Savanna','{}', false, 'caprine', 'world'),
+  ('C_SPANISH','Spanish','Spanish','{}', false, 'caprine', 'world'),
+  ('C_TOGGENBURG','Toggenburg','Toggenburg','{}', false, 'caprine', 'world')
+on conflict (code) do nothing;
+update breeds set grp = 'hair' where code in ('BLACKBELLY','MARTINIK','SAINT_MARTIN','DORPER') and grp is null;
+update breeds set grp = 'wool' where code = 'ILE_DE_FRANCE' and grp is null;
+update breeds set grp = 'cross' where is_cross and grp is null;
+update breeds set grp = 'other' where code = 'UNKNOWN' and grp is null;

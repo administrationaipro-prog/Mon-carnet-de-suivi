@@ -58,7 +58,7 @@ export function AnimalDetail() {
           <span className="avatar portrait-wrap"><AnimalPortrait a={x} size={84} round={false} />{canWrite && <PortraitEditor a={x} onChange={a.reload} />}</span>
           <div style={{ minWidth: 0 }}>
             <h1>{x.name ?? x.internal_id}</h1>
-            <div className="hero-sub">{x.internal_id}{x.official_id ? ` · ${x.official_id}` : ''} · {label(x.breed_code)}</div>
+            <div className="hero-sub">{x.internal_id}{x.official_id ? ` · ${x.official_id}` : ''} · {label(x.breed_code, x.breed_mix)}</div>
             <div className="hero-sub">{t(`sex.${x.sex}`)}{x.birth_date ? ` · ${t('born_on', { date: d(x.birth_date) })} · ${t('age_n_days', { n: daysBetween(x.birth_date, x.exit_date ?? todayIso()) })}` : ''}</div>
           </div>
         </div>
@@ -99,7 +99,7 @@ export function AnimalDetail() {
             <dt>{t('sex')}</dt><dd>{t(`sex.${x.sex}`)}</dd>
             <dt>{t('birth_date')}</dt><dd>{x.birth_date ? <>{x.birth_date_approx ? '≈ ' : ''}{d(x.birth_date)}</> : <span className="muted">{t('missing')}</span>}</dd>
             {x.origin && <><dt>{t('ch_origin')}</dt><dd>{t(`ch_origin.${x.origin}`)}{x.entry_date ? ` · ${d(x.entry_date)}` : ''}{x.entry_from ? ` · ${x.entry_from}` : ''}</dd></>}
-            <dt>{t('breed')}</dt><dd>{label(x.breed_code)}{x.breed_declared ? ` (« ${x.breed_declared} »)` : ''}</dd>
+            <dt>{t('breed')}</dt><dd>{label(x.breed_code, x.breed_mix)}{x.breed_declared ? ` (« ${x.breed_declared} »)` : ''}</dd>
             <dt>{t('objective')}</dt><dd>{x.objective ? t(`objective.${x.objective}`) : '—'}</dd>
             <dt>{t('lot')}</dt><dd>{x.lot?.name ?? '—'}</dd>
             {x.status !== 'active' && <><dt>{t('exit_date')}</dt><dd>{d(x.exit_date)} {x.exit_reason ? `— ${x.exit_reason}` : ''}{x.exit_price != null ? ` · ${x.exit_price} €` : ''}</dd></>}

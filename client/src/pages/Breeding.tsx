@@ -19,7 +19,7 @@ function AnimalLine({ a, farm, mine }: { a: any; farm?: { name: string; locality
     <div className="row nowrap" style={{ alignItems: 'center', minWidth: 0 }}>
       <span className={`br-ani ${mine ? 'mine' : 'theirs'}`}>{emoji(a)}</span>
       <span style={{ minWidth: 0 }}><b>{a.name ?? a.internal_id}</b>
-        <div className="small muted">{[t(`sex.${a.sex}`), label(a.breed_code), years, a.official_id].filter(Boolean).join(' · ')}</div>
+        <div className="small muted">{[t(`sex.${a.sex}`), label(a.breed_code, a.breed_mix), years, a.official_id].filter(Boolean).join(' · ')}</div>
         {farm && <span className={`farmtag ${mine ? 'mine' : 'theirs'}`}>{mine ? t('br_my_farm') : `${farm.name}${farm.locality ? ` · ${farm.locality}` : ''}`}</span>}</span>
     </div>
   );

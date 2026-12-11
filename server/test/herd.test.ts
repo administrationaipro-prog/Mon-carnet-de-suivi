@@ -14,7 +14,6 @@ describe('Mon cheptel : liste enrichie, ajout groupé, lot groupé, sortie', () 
     lamb = await mk({ internal_id: 'PERLE-1', name: 'Perle-1', sex: 'M', birth_date: iso(20), dam_id: perle });
     lot = (await post(F, `${base}/lots`, { name: 'Brebis pleines' })).body.id;
   });
-  afterAll(async () => { await pool.end(); });
 
   it('catégories, mère des agneaux, pastilles « à faire » triées par urgence', async () => {
     await post(F, `${base}/health`, { animal_id: perle, date: iso(2), type: 'treatment', product: 'Produit X', withdrawal_days: 28 });
@@ -76,5 +75,49 @@ describe('Mon cheptel : liste enrichie, ajout groupé, lot groupé, sortie', () 
     const cur = (await F.get(`${base}/animals/${perle}`)).body;
     await put(F, `${base}/animals/${perle}`, { ...cur, status: 'active', exit_date: null, exit_reason: null, birth: null });
     expect((await F.get(`${base}/animals/${perle}`)).body).toMatchObject({ status: 'active', exit_kind: null, exit_buyer: null });
+  });
+});
+
+afterAll(async () => { await pool.end(); });
+
+describe('Races et croisements', () => {
+  let app: any, admin: any, F: any, base: string;
+  beforeAll(async () => { app = await setup(); admin = await makeAdmin(app); F = await approvedFarmer(app, admin, 'breeds@farm.org'); base = `/api/farms/${F.farmId}`; });
+
+  it('nouvelles races ovines et caprines, avec leur espèce', async () => {
+    const b = (await F.get('/api/ref/breeds')).body;
+    const by = new Map(b.map((x: any) => [x.code, x]));
+    expect(by.get('TEXEL')).toMatchObject({ label_fr: 'Texel', species: 'ovine', grp: 'wool' });
+    expect(by.get('TYPE_SM')).toMatchObject({ label_fr: 'Type Saint-Martin (fauve uni)', species: 'ovine', grp: 'local' });
+    expect(by.get('C_BOER')).toMatchObject({ label_fr: 'Boer', species: 'caprine' });
+    expect(by.get('BLACKBELLY').label_fr).toBe('Barbados Blackbelly');
+    expect(by.get('UNKNOWN').species).toBe('both');
+    expect(b.filter((x: any) => x.species === 'caprine')).toHaveLength(23);
+  });
+
+  it('croisement à plusieurs races : code connu ou « autre croisement », espèce contrôlée', async () => {
+    let r = await post(F, `${base}/animals`, { internal_id: 'X1', sex: 'F', breed_mix: ['ILE_DE_FRANCE', 'BLACKBELLY'] });
+    expect(r.body).toMatchObject({ breed_code: 'BB_X_IDF' });
+    r = await post(F, `${base}/animals`, { internal_id: 'X2', sex: 'M', breed_mix: ['BLACKBELLY', 'TEXEL', 'SUFFOLK'] });
+    expect(r.status).toBe(200);
+    const x2 = (await F.get(`${base}/animals/${r.body.id}`)).body;
+    expect(x2).toMatchObject({ breed_code: 'CROSS_OTHER', breed_mix: ['BLACKBELLY', 'TEXEL', 'SUFFOLK'] });
+    expect((await F.get(`${base}/animals/herd`)).body.animals.find((a: any) => a.id === r.body.id).breed_fr).toBe('Barbados Blackbelly × Texel × Suffolk');
+    expect((await post(F, `${base}/animals`, { internal_id: 'X3', sex: 'F', breed_mix: ['TEXEL'] })).body).toMatchObject({ breed_code: 'TEXEL' });
+    expect((await post(F, `${base}/animals`, { internal_id: 'X4', sex: 'F', breed_code: 'C_BOER' })).body.error).toBe('breed_species_mismatch');
+    expect((await post(F, `${base}/animals`, { internal_id: 'X5', sex: 'F', species: 'caprine', breed_mix: ['C_BOER', 'C_SAANEN'] })).body.breed_code).toBe('CROSS_OTHER');
+    expect((await post(F, `${base}/animals`, { internal_id: 'X6', sex: 'F', breed_mix: ['TEXEL', 'NOPE'] })).body.error).toBe('unknown_breed');
+    // ajout groupé avec croisement
+    const g = await post(F, `${base}/animals/batch`, { sex: 'F', breed_mix: ['MARTINIK', 'DORPER'], items: [{ internal_id: 'G1' }] });
+    expect((await F.get(`${base}/animals/${g.body.ids[0]}`)).body.breed_mix).toEqual(['MARTINIK', 'DORPER']);
+  });
+
+  it('mise bas : la race de l’agneau est déduite des parents (croisement)', async () => {
+    const ram = (await post(F, `${base}/animals`, { internal_id: 'TITAN', sex: 'M', breed_code: 'TEXEL', birth_date: '2022-01-01' })).body.id;
+    const ewe = (await post(F, `${base}/animals`, { internal_id: 'PERLE', sex: 'F', breed_code: 'BLACKBELLY', birth_date: '2022-01-01' })).body.id;
+    const r = await post(F, `${base}/repro/lambing`, { ewe_id: ewe, ram_id: ram, date: iso(1), lambs: [{ sex: 'F' }] });
+    expect(r.status).toBe(200);
+    const lamb = (await F.get(`${base}/animals/${r.body.lambs[0].id}`)).body;
+    expect(lamb).toMatchObject({ breed_code: 'CROSS_OTHER', breed_mix: ['TEXEL', 'BLACKBELLY'] });
   });
 });

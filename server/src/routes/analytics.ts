@@ -1,3 +1,4 @@
+import { mixLabel } from '../lib/breeds.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { h, farmAccess, parse, zDate, today, type Ctx } from '../http.js';
@@ -54,8 +55,13 @@ analyticsRouter.get('/analytics', h(async (c) => {
 
   // Croissance par race/croisement
   const groups = new Map<string, any[]>();
+  // un croisement détaillé est regroupé par mélange de races (« Barbados Blackbelly × Texel »)
+  const brs = (await c.db.query('select code, label_fr, label_en from breeds')).rows;
+  const lfr = new Map(brs.map((r) => [r.code, r.label_fr as string])), len = new Map(brs.map((r) => [r.code, r.label_en as string]));
   for (const a of exposed) {
-    const k = a.breed_code ?? 'UNKNOWN';
+    const mix = a.breed_mix?.length > 1 ? [...a.breed_mix].sort() : null;
+    const k = mix ? mix.join('+') : a.breed_code ?? 'UNKNOWN';
+    if (mix) { a.label_fr = mixLabel(mix, lfr); a.label_en = mixLabel(mix, len); }
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k)!.push(a);
   }
