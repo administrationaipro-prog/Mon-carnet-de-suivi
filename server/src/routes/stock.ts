@@ -91,13 +91,17 @@ stockRouter.delete('/stock/:id', h(async (c) => {
 stockRouter.post('/stock/:id/movements', h(async (c) => {
   await farmAccess(c, fid(c), 'write');
   const it = await getItem(c, c.req.params.id as string);
-  const b = parse(z.object({ type: z.enum(['count', 'in', 'out']), quantity: z.number().min(0).max(1000000), date: zDate.optional(), note: zOptText(300) }), c.req.body);
+  const b = parse(z.object({ type: z.enum(['count', 'in', 'out']), quantity: z.number().min(0).max(1000000), date: zDate.optional(), note: zOptText(300),
+    unit_price: z.number().min(0).max(100000).nullable().optional() }), c.req.body);
   const date = b.date ?? today();
   if (date > today()) throw bad('date_in_future');
   if (b.type !== 'count' && b.quantity <= 0) throw bad('quantity_not_positive');
-  await c.db.query(`insert into stock_movements (farm_id, item_id, type, quantity, date, note, author_id) values ($1,$2,$3,$4,$5,$6,$7)`,
-    [fid(c), it.id, b.type, b.quantity, date, b.note, c.user.id]);
+  // Prix payé à l'entrée (pour « Mes comptes ») : celui saisi, sinon le prix unitaire de l'article
+  const price = b.type === 'in' ? (b.unit_price ?? (it.unit_price !== null && it.unit_price !== undefined ? Number(it.unit_price) : null)) : null;
+  await c.db.query(`insert into stock_movements (farm_id, item_id, type, quantity, date, note, author_id, unit_price) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
+    [fid(c), it.id, b.type, b.quantity, date, b.note, c.user.id, price]);
   if (b.type !== 'out') await c.db.query('update stock_items set last_alert_at = null where id = $1', [it.id]); // alerte réarmée
+  if (b.type === 'in' && b.unit_price !== null && b.unit_price !== undefined) await c.db.query('update stock_items set unit_price = $2 where id = $1', [it.id, b.unit_price]); // dernier prix payé
   const fresh = (await c.db.query('select * from stock_items where id = $1', [it.id])).rows[0];
   await checkStockAlert(c.db, fresh);
   return withEstimate(c, (await c.db.query('select * from stock_items where id = $1', [it.id])).rows[0]);

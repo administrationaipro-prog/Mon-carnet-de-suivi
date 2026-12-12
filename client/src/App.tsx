@@ -1,5 +1,6 @@
 import type React from 'react';
 import { BackToExit } from './components/BackToExit';
+import { FinancePage } from './pages/Finance';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { AppProvider, useApp } from './state';
 import { Layout } from './components/Layout';
@@ -77,6 +78,7 @@ function Routed() {
         <Route path="/analytics" element={needFarm(<Analytics />)} />
         <Route path="/feeding" element={needFarm(<Feeding />)} />
         <Route path="/stock" element={needFarm(<Stock />)} />
+        <Route path="/comptes" element={needFarm(<FinancePage />)} />
         <Route path="/registre" element={needFarm(<FlockRegister />)} />
         <Route path="/boutique" element={needFarm(<Shop />)} />
         <Route path="/health" element={needFarm(<Health />)} />

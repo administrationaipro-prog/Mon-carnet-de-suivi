@@ -72,9 +72,10 @@ function ItemForm({ initial, products, onDone, onCancel }: { initial?: any; prod
 /** Saisie d'un mouvement : inventaire, entrée ou sortie. */
 function MovementForm({ item, type, onDone }: { item: any; type: 'count' | 'in' | 'out'; onDone: () => void }) {
   const { t, farm } = useApp();
-  const [f, setF] = useState({ quantity: '', date: todayIso(), note: '' });
+  const [f, setF] = useState({ quantity: '', date: todayIso(), note: '', price: item.unit_price !== null && item.unit_price !== undefined ? String(item.unit_price) : '' });
   const s = useSubmit(async () => {
-    await post(`/farms/${farm!.id}/stock/${item.id}/movements`, { type, quantity: numOrNull(f.quantity) ?? 0, date: f.date, note: strOrNull(f.note) });
+    await post(`/farms/${farm!.id}/stock/${item.id}/movements`, { type, quantity: numOrNull(f.quantity) ?? 0, date: f.date, note: strOrNull(f.note),
+      ...(type === 'in' ? { unit_price: numOrNull(f.price) } : {}) });
     onDone();
   });
   return (
@@ -84,6 +85,11 @@ function MovementForm({ item, type, onDone }: { item: any; type: 'count' | 'in' 
         <Field label={`${t('shop_qty')} (${item.unit})`} required><input required autoFocus type="number" min={0} step="0.5" inputMode="decimal" value={f.quantity} onChange={(e) => setF({ ...f, quantity: e.target.value })} /></Field>
         <Field label={t('date')}><input type="date" max={todayIso()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
       </div>
+      {type === 'in' && (
+        <Field label={t('stock_unit_price', { unit: item.unit })} hint={t('stock_unit_price_hint')}>
+          <input type="number" min={0} step="0.01" inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />
+        </Field>
+      )}
       <Field label={`${t('note')} (${t('optional')})`}><input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
       <ErrorMsg error={s.error} />
       <button className="btn primary block" disabled={s.busy}>{t('save')}</button>

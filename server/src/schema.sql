@@ -1264,3 +1264,50 @@ do $$ declare t text; begin
   end loop;
 end $$;
 insert into settings (key, value) values ('ticker_speed', '"normal"') on conflict (key) do nothing;
+
+-- ---------- Mes comptes : charges, recettes, coût de revient (réservé au responsable) ----------
+alter table animals add column if not exists purchase_price numeric(10,2);
+alter table stock_movements add column if not exists unit_price numeric(10,2);
+alter table farms add column if not exists campaign_start_month integer not null default 1;
+alter table farms add column if not exists finance_collaborators boolean not null default false;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'animals_purchase_price_check') then
+    alter table animals add constraint animals_purchase_price_check check (purchase_price is null or purchase_price >= 0);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'stock_movements_unit_price_check') then
+    alter table stock_movements add constraint stock_movements_unit_price_check check (unit_price is null or unit_price >= 0);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'farms_campaign_start_month_check') then
+    alter table farms add constraint farms_campaign_start_month_check check (campaign_start_month between 1 and 12);
+  end if;
+end $$;
+create table if not exists finance_entries (
+  id uuid primary key default gen_random_uuid(),
+  farm_id uuid not null references farms(id) on delete cascade,
+  kind text not null check (kind in ('expense','income')),
+  category text not null,
+  amount numeric(12,2) not null check (amount > 0),
+  vat numeric(12,2) check (vat is null or vat >= 0),
+  date date not null,
+  party text,
+  label text,
+  lot_id uuid references lots(id) on delete set null,
+  note text,
+  receipt bytea,
+  receipt_mime text,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check ((kind = 'expense' and category in ('feed','health','animals','equipment','fuel','utilities','labour','insurance','other'))
+      or (kind = 'income' and category in ('sales','aid','products','other')))
+);
+create index if not exists finance_entries_farm on finance_entries(farm_id, date);
+create or replace function app_can_finance(f uuid) returns boolean language sql stable as $$
+  select exists (select 1 from memberships m join farms fa on fa.id = m.farm_id
+                 where m.farm_id = f and m.user_id = app_uid() and m.status = 'active' and fa.status = 'active'
+                   and (m.role = 'owner' or (m.role = 'collaborator' and fa.finance_collaborators)))
+$$;
+alter table finance_entries enable row level security;
+alter table finance_entries force row level security;
+drop policy if exists p_finance on finance_entries;
+create policy p_finance on finance_entries for all using (app_can_finance(farm_id)) with check (app_can_finance(farm_id));

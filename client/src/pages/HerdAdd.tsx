@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError, post, todayIso } from '../api';
 import { useApp } from '../state';
-import { Card, ErrorMsg, Field, Notice, strOrNull, useLoad, useSubmit } from '../components/ui';
+import { Card, ErrorMsg, Field, Notice, numOrNull, strOrNull, useLoad, useSubmit } from '../components/ui';
 import { SheepArt } from '../components/SheepArt';
 import { AnimalForm, useBreeds } from './Herd';
 import { BreedPicker, breedBody, childSel } from '../components/BreedPicker';
@@ -43,7 +43,7 @@ function BirthInput({ b, set }: { b: Birth; set: (b: Birth) => void }) {
 }
 
 
-function Origin({ origin, set, entry, setEntry }: { origin: 'born' | 'bought'; set: (o: 'born' | 'bought') => void; entry: { date: string; from: string }; setEntry: (e: { date: string; from: string }) => void }) {
+function Origin({ origin, set, entry, setEntry, batch = false }: { origin: 'born' | 'bought'; set: (o: 'born' | 'bought') => void; entry: { date: string; from: string; price: string }; setEntry: (e: { date: string; from: string; price: string }) => void; batch?: boolean }) {
   const { t } = useApp();
   return <div className="stack-sm">
     <div className="chips">
@@ -52,6 +52,7 @@ function Origin({ origin, set, entry, setEntry }: { origin: 'born' | 'bought'; s
     {origin === 'bought' && <div className="grid2">
       <Field label={t('ch_entry_date')}><input type="date" max={todayIso()} value={entry.date} onChange={(e) => setEntry({ ...entry, date: e.target.value })} /></Field>
       <Field label={t('ch_entry_from')}><input maxLength={150} value={entry.from} onChange={(e) => setEntry({ ...entry, from: e.target.value })} placeholder={t('ch_entry_from_ph')} /></Field>
+      <Field label={batch ? t('fi_purchase_price_each') : t('fi_purchase_price')} hint={t('fi_purchase_hint')}><input type="number" min={0} step="0.01" inputMode="decimal" value={entry.price} onChange={(e) => setEntry({ ...entry, price: e.target.value })} /></Field>
     </div>}
   </div>;
 }
@@ -80,7 +81,7 @@ function OneWizard() {
   const { label } = useBreeds();
   const [f, setF] = useState({ sex: '', species: 'ovine', breed_declared: '', official_id: '', internal_id: '', name: '', lot_id: '', dam_id: '', sire_id: '', dam_external: '', sire_external: '' });
   const [origin, setOrigin] = useState<'born' | 'bought'>('born');
-  const [entry, setEntry] = useState({ date: todayIso(), from: '' });
+  const [entry, setEntry] = useState({ date: todayIso(), from: '', price: '' });
   const [birth, setBirth] = useState<Birth>({ mode: 'date', age: '', unit: 'y', date: '' });
   const up = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   // N° de travail proposé : les 4 derniers chiffres de la boucle
@@ -92,7 +93,7 @@ function OneWizard() {
       internal_id: internal, official_id: strOrNull(f.official_id), name: strOrNull(f.name), sex: f.sex, species: f.species, ...breedBody(sel.length ? sel : kid),
       breed_declared: strOrNull(f.breed_declared), status: 'active', lot_id: f.lot_id || null, ...b,
       dam_id: f.dam_id || null, sire_id: f.sire_id || null, dam_external: f.dam_id ? null : strOrNull(f.dam_external), sire_external: f.sire_id ? null : strOrNull(f.sire_external),
-      origin, entry_date: origin === 'bought' ? entry.date || null : null, entry_from: origin === 'bought' ? strOrNull(entry.from) : null,
+      origin, entry_date: origin === 'bought' ? entry.date || null : null, entry_from: origin === 'bought' ? strOrNull(entry.from) : null, purchase_price: origin === 'bought' ? numOrNull(entry.price) : null,
     });
     nav(`/herd/${r.id}`);
   });
@@ -118,7 +119,7 @@ function OneWizard() {
         <BreedPicker species={f.species} sex={f.sex || 'F'} sel={sel} onChange={setSel} declared={f.breed_declared} onDeclared={(v) => setF({ ...f, breed_declared: v })} />
       </Card>
       <Card title={t('ch_born')}>
-        <Origin origin={origin} set={setOrigin} entry={entry} setEntry={setEntry} />
+        <Origin origin={origin} set={setOrigin} entry={entry} setEntry={setEntry} batch />
         <div style={{ marginTop: '.5rem' }}><BirthInput b={birth} set={setBirth} /></div>
       </Card>
       <button className="btn primary block" disabled={!ok1} onClick={() => setStep(2)}>{t('ch_next_2')}</button>
@@ -171,7 +172,7 @@ function BatchAdd() {
   const [sel, setSel] = useState<string[]>([]);
   const [lot, setLot] = useState('');
   const [origin, setOrigin] = useState<'born' | 'bought'>('bought');
-  const [entry, setEntry] = useState({ date: todayIso(), from: '' });
+  const [entry, setEntry] = useState({ date: todayIso(), from: '', price: '' });
   const [birth, setBirth] = useState<Birth>({ mode: 'age', age: '', unit: 'y', date: '' });
   const [prefix, setPrefix] = useState('FR 972 ');
   const [from, setFrom] = useState('');
@@ -183,7 +184,7 @@ function BatchAdd() {
     const pre = prefix.trim();
     const r = await post(`/farms/${farm!.id}/animals/batch`, {
       species, sex, ...breedBody(sel), lot_id: lot || null, ...birthOf(birth), origin,
-      entry_date: origin === 'bought' ? entry.date || null : null, entry_from: origin === 'bought' ? strOrNull(entry.from) : null,
+      entry_date: origin === 'bought' ? entry.date || null : null, entry_from: origin === 'bought' ? strOrNull(entry.from) : null, purchase_price: origin === 'bought' ? numOrNull(entry.price) : null,
       items: ser.nums.map((x) => ({ internal_id: x, official_id: pre ? `${pre} ${x}` : null })),
     });
     nav(`/herd?added=${r.created}`);
@@ -202,7 +203,7 @@ function BatchAdd() {
       <div className="grid2" style={{ marginTop: '.5rem' }}>
         <Field label={t('lot')}><select value={lot} onChange={(e) => setLot(e.target.value)}><option value="">{t('no_lot')}</option>{(lots.data ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></Field>
       </div>
-      <Origin origin={origin} set={setOrigin} entry={entry} setEntry={setEntry} />
+      <Origin origin={origin} set={setOrigin} entry={entry} setEntry={setEntry} batch />
     </Card>
     <Card title={t('ch_tags')}>
       <div className="series">
