@@ -1103,7 +1103,12 @@ try {
   await desk.getByLabel('Fournisseur').fill('Clinique du Lamentin');
   await desk.getByLabel('Libellé').fill(`Visite vétérinaire ${RUN}`);
   await desk.getByLabel('Dont TVA (facultatif)').fill('6.68');
-  await shot(desk, '21b-comptes-saisie');
+  // facture : photo directe ou image de la galerie (sans « capture »)
+  if (await desk.locator('.fi-photo input[capture]').count() !== 1) throw new Error('bouton « Prendre une photo » absent');
+  await desk.locator('.fi-photo', { hasText: 'Choisir dans la galerie' }).locator('input:not([capture])').setInputFiles({ name: 'facture.png', mimeType: 'image/png', buffer: PNG1 });
+  await expectText(desk, 'Facture jointe');
+  await desk.locator('.fi-photo').first().scrollIntoViewIfNeeded();
+  await desk.screenshot({ path: `${SCREENS}/21b-comptes-saisie.png` });
   await desk.getByRole('button', { name: 'Enregistrer', exact: true }).click();
   await expectText(desk, `Visite vétérinaire ${RUN}`);
   await desk.locator('.fi-cat', { hasText: 'Santé & vétérinaire' }).first().click();
@@ -1112,6 +1117,7 @@ try {
   const exp = await desk.evaluate(async (fid) => { const today = new Date().toISOString().slice(0, 10); const y = today.slice(0, 4);
     const r = await fetch(`/api/farms/${fid}/finance/export.csv?from=${y}-01-01&to=${y}-12-31`); const p = await fetch(`/api/farms/${fid}/finance/export.pdf?from=${y}-01-01&to=${y}-12-31`);
     return [r.status, (await r.text()).includes('Visite vétérinaire'), p.status]; }, farmId);
+  if (!(await desk.locator('.fi-receipt').count())) throw new Error('facture non jointe à la dépense');
   if (exp[0] !== 200 || !exp[1] || exp[2] !== 200) throw new Error('export des comptes : ' + JSON.stringify(exp));
   await desk.setViewportSize({ width: 1366, height: 900 });
   log('Mes comptes : résultat de l’année, dépense saisie (poste, fournisseur, TVA), détail par poste, exports tableur et PDF');
