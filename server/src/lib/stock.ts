@@ -7,7 +7,7 @@
 import { addDays, daysBetween, round } from './indicators.js';
 
 export type Movement = { type: 'count' | 'in' | 'out'; quantity: number; date: string; created_at?: string | Date };
-export type StockParams = { consumption_qty: number | null; consumption_days: number | null; alert_units: number; lead_days: number };
+export type StockParams = { consumption_qty: number | null; consumption_days: number | null; alert_units: number; lead_days: number; plan_rate_per_day?: number | string | null };
 export type StockStatus = 'ok' | 'order' | 'empty' | 'unknown';
 export type StockEstimate = {
   base_date: string | null; base_quantity: number | null; estimated: number | null; rate_per_day: number | null;
@@ -26,8 +26,13 @@ export function estimateStock(p: StockParams, movements: Movement[], today: stri
   const baseDate = start >= 0 ? sorted[start].date : sorted[0].date;
   let qty = start >= 0 ? sorted[start].quantity : 0;
   for (const m of sorted.slice(start + 1)) qty += m.type === 'in' ? m.quantity : m.type === 'out' ? -m.quantity : 0;
-  const rate = p.consumption_qty && p.consumption_days ? p.consumption_qty / p.consumption_days : null;
-  const elapsed = Math.max(0, daysBetween(baseDate, today));
+  // Rythme : celui des rations (« Donné » enregistre déjà les sorties, on n'extrapole donc que depuis la dernière sortie),
+  // à défaut celui saisi à la main sur l'article.
+  const plan = p.plan_rate_per_day === null || p.plan_rate_per_day === undefined ? null : Number(p.plan_rate_per_day);
+  const rate = plan !== null ? (plan > 0 ? plan : null) : p.consumption_qty && p.consumption_days ? p.consumption_qty / p.consumption_days : null;
+  let from = baseDate;
+  if (plan !== null) for (const m of sorted.slice(start + 1)) if (m.type === 'out' && m.date > from) from = m.date;
+  const elapsed = Math.max(0, daysBetween(from, today));
   const estimated = Math.max(0, round(qty - (rate ?? 0) * elapsed, 2));
   const daysLeft = rate ? round(estimated / rate, 1) : null;
   const rupture = daysLeft !== null ? addDays(today, Math.floor(daysLeft)) : null;
