@@ -20,66 +20,6 @@ function AnimalSelect({ value, onChange, sex, required, label }: { value: string
 
 const canWrite = (role?: string) => role === 'owner' || role === 'collaborator';
 
-// ---------------- Alimentation ----------------
-export function Feeding() {
-  const { t, farm, d, num } = useApp();
-  const list = useLoad<any[]>(farm ? `/farms/${farm.id}/feeding` : null);
-  const lots = useLoad<any[]>(farm ? `/farms/${farm.id}/lots` : null);
-  const init = { target: 'lot', animal_id: '', lot_id: '', feed: '', quantity_kg: '', basis: 'fresh', kind: 'distributed', frequency: '', water: '', start_date: todayIso(), end_date: '', cost_eur: '', note: '' };
-  const [f, setF] = useState(init);
-  const s = useSubmit(async () => {
-    await post(`/farms/${farm!.id}/feeding`, {
-      animal_id: f.target === 'animal' ? f.animal_id || null : null, lot_id: f.target === 'lot' ? f.lot_id || null : null, feed: f.feed, quantity_kg: numOrNull(f.quantity_kg),
-      basis: f.basis, kind: f.kind, frequency: strOrNull(f.frequency), water: strOrNull(f.water), start_date: f.start_date, end_date: strOrNull(f.end_date), cost_eur: numOrNull(f.cost_eur), note: strOrNull(f.note),
-    });
-    setF({ ...init, target: f.target, lot_id: f.lot_id, animal_id: f.animal_id }); list.reload();
-  });
-  const rm = useSubmit(async (id: string) => { await del(`/farms/${farm!.id}/feeding/${id}`); list.reload(); });
-  if (!farm) return null;
-  const up = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
-  return (
-    <div className="stack">
-      <div className="row between wrap"><h1>{t('feeding_title')}</h1><button className="btn" onClick={() => downloadUrl(`/api/farms/${farm.id}/export/feeding.csv`)}>{t('export_csv')}</button></div>
-      {canWrite(farm.role) && (
-        <Card>
-          <form className="stack" onSubmit={(e) => { e.preventDefault(); s.run(); }}>
-            <div className="grid3">
-              <Field label={t('target')}><select value={f.target} onChange={up('target')}><option value="lot">{t('target_lot')}</option><option value="animal">{t('target_animal')}</option></select></Field>
-              {f.target === 'lot' ? (
-                <Field label={t('lot')} required><select required value={f.lot_id} onChange={up('lot_id')}><option value="">—</option>{(lots.data ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></Field>
-              ) : <AnimalSelect label={t('select_animal')} required value={f.animal_id} onChange={(v) => setF({ ...f, animal_id: v })} />}
-              <Field label={t('feed')} required><input required value={f.feed} onChange={up('feed')} list="feeds" /></Field>
-              <Field label={t('quantity_kg')} required><input required type="number" step="0.001" min="0" inputMode="decimal" value={f.quantity_kg} onChange={up('quantity_kg')} /></Field>
-              <Field label={t('basis')}><select value={f.basis} onChange={up('basis')}><option value="fresh">{t('basis.fresh')}</option><option value="dm">{t('basis.dm')}</option></select></Field>
-              <Field label={t('feeding_kind')}><select value={f.kind} onChange={up('kind')}><option value="distributed">{t('fkind.distributed')}</option><option value="consumed">{t('fkind.consumed')}</option></select></Field>
-              <Field label={t('frequency')}><input value={f.frequency} onChange={up('frequency')} /></Field>
-              <Field label={t('water')}><input value={f.water} onChange={up('water')} /></Field>
-              <Field label={t('cost_eur')}><input type="number" step="0.01" min="0" inputMode="decimal" value={f.cost_eur} onChange={up('cost_eur')} /></Field>
-              <Field label={t('start_date')} required><input type="date" required value={f.start_date} onChange={up('start_date')} /></Field>
-              <Field label={t('end_date')}><input type="date" min={f.start_date} value={f.end_date} onChange={up('end_date')} /></Field>
-              <Field label={t('note')}><input value={f.note} onChange={up('note')} /></Field>
-            </div>
-            <datalist id="feeds">{['Herbe pâturée', 'Foin', 'Granulé', 'Maïs', 'Tourteau de soja', 'Bagasse', 'Feuilles de glyricidia', 'Pierre à lécher'].map((x) => <option key={x} value={x} />)}</datalist>
-            <p className="small muted">{t('feeding_hint')}</p>
-            {!lots.data?.length && f.target === 'lot' && <Notice><Link to="/parcels">{t('lots')} →</Link></Notice>}
-            <ErrorMsg error={s.error} />
-            <button className="btn primary" disabled={s.busy}>{t('add')}</button>
-          </form>
-        </Card>
-      )}
-      <ErrorMsg error={rm.error || list.error} />
-      <div className="table-wrap"><table className="table">
-        <thead><tr><th>{t('period')}</th><th>{t('target')}</th><th>{t('feed')}</th><th className="num">{t('quantity_kg')}</th><th>{t('basis')}</th><th>{t('feeding_kind')}</th><th>{t('frequency')}</th><th className="num">{t('cost_eur')}</th>{canWrite(farm.role) && <th />}</tr></thead>
-        <tbody>{(list.data ?? []).map((x) => (
-          <tr key={x.id}><td>{d(x.start_date)}{x.end_date ? ` → ${d(x.end_date)}` : ''}</td><td>{x.lot_name ? `${t('lot')} ${x.lot_name}` : x.internal_id}</td><td>{x.feed}</td><td className="num">{num(x.quantity_kg, 2)}</td>
-            <td>{t(`basis.${x.basis}`)}</td><td>{t(`fkind.${x.kind}`)}</td><td>{x.frequency ?? ''}</td><td className="num">{num(x.cost_eur, 2)}</td>
-            {canWrite(farm.role) && <td><button className="btn small ghost" onClick={() => window.confirm(t('delete') + ' ?') && rm.run(x.id)}>✕</button></td>}</tr>
-        ))}</tbody>
-      </table></div>
-    </div>
-  );
-}
-
 // ---------------- Santé ----------------
 // ---------------- Reproduction ----------------
 export function Repro() {

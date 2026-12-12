@@ -5,6 +5,7 @@ import { bad, conflict, notFound } from '../lib/errors.js';
 import { audit } from '../lib/audit.js';
 import { checkStockAlert, itemEstimate } from '../lib/stockAlerts.js';
 import { sendMail, notify } from '../lib/mail.js';
+import { refreshPlanRates } from './feeding.js';
 
 /** Stocks de l'exploitation et commandes passées dans la boutique (données privées de l'exploitation). */
 export const stockRouter = Router({ mergeParams: true });
@@ -42,7 +43,8 @@ async function withEstimate(c: Ctx, item: any) {
 }
 
 stockRouter.get('/stock', h(async (c) => {
-  await farmAccess(c, fid(c), 'read');
+  const role = await farmAccess(c, fid(c), 'read');
+  if (role === 'owner' || role === 'collaborator') await refreshPlanRates(c); // consommation prévue par les rations
   const { rows } = await c.db.query('select * from stock_items where farm_id = $1 and active order by name', [fid(c)]);
   const out = [];
   for (const it of rows) out.push(await withEstimate(c, it));

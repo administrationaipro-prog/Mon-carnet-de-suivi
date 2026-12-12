@@ -49,4 +49,16 @@ describe('Estimation des stocks', () => {
     expect(estimateStock(hay, [], '2026-11-01').status).toBe('unknown');
     expect(estimateStock(hay, [{ type: 'count', quantity: 9, date: '2026-12-01' }], '2026-11-01').status).toBe('unknown');
   });
+  it('rythme des rations : extrapolé seulement depuis la dernière distribution enregistrée', () => {
+    const p = { ...hay, plan_rate_per_day: 0.5 };
+    const mv = [
+      { type: 'count' as const, quantity: 10, date: '2026-11-01' },
+      { type: 'out' as const, quantity: 0.5, date: '2026-11-02' },
+      { type: 'out' as const, quantity: 0.5, date: '2026-11-03' },
+    ];
+    expect(estimateStock(p, mv, '2026-11-03')).toMatchObject({ estimated: 9, days_left: 18, rate_per_day: 0.5 });
+    expect(estimateStock(p, mv, '2026-11-05')).toMatchObject({ estimated: 8 }); // 2 jours oubliés : estimés
+    // ration en pause (pâturage) : pas d'extrapolation, même avec un rythme saisi
+    expect(estimateStock({ ...hay, plan_rate_per_day: 0 }, mv, '2026-11-20')).toMatchObject({ estimated: 9, days_left: null });
+  });
 });

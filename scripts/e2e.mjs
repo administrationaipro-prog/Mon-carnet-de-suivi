@@ -191,12 +191,14 @@ try {
   await farmer.getByRole('button', { name: 'Ajouter' }).first().click();
   await expectText(farmer, 'Engraissement');
   await farmer.goto(`${BASE}/feeding`);
+  await farmer.getByRole('button', { name: /Autre distribution \(ponctuelle\)/ }).click();
   await farmer.getByLabel(/^Lot/).selectOption({ label: 'Engraissement' });
   await farmer.getByLabel('Aliment').fill('Granulé');
   await farmer.getByLabel('Quantité (kg)').fill('25');
   await farmer.getByLabel('Coût (€)').fill('18.50');
   await farmer.getByLabel('Début').fill('2026-11-01');
   await farmer.getByRole('button', { name: 'Ajouter' }).click();
+  await farmer.getByRole('tab', { name: 'Semaine' }).click();
   await expectText(farmer, 'Granulé');
   log('Lot créé et ration enregistrée (distribuée, base brute, coût)');
 
@@ -833,6 +835,59 @@ try {
   const back = await desk.evaluate(async (id) => (await (await fetch(`/api/farms/${id[0]}/animals/${id[1]}`, { credentials: 'same-origin' })).json()), [farmId, a106.id]);
   if (back.status !== 'active') throw new Error('la sortie annulée devrait remettre l’animal au cheptel : ' + back.status);
   log('Ergonomie : bandeau de test retiré du haut des pages, animal trouvé par la fin de boucle depuis l’en-tête, pesée puis sortie annulées d’un geste');
+
+  // ---------- Alimentation : ration habituelle, « Donné » d'un toucher, stock retiré (facultatif), pâturage ----------
+  await desk.setViewportSize({ width: 390, height: 860 });
+  const outs = async () => desk.evaluate(async (fid) => {
+    const items = await (await fetch(`/api/farms/${fid}/stock`, { credentials: 'same-origin' })).json();
+    const hay = items.find((x) => x.name === 'Foin');
+    const mv = await (await fetch(`/api/farms/${fid}/stock/${hay.id}/movements`, { credentials: 'same-origin' })).json();
+    return { n: mv.filter((m) => m.type === 'out' && (m.note ?? '').startsWith('Distribution')).length };
+  }, farmId);
+  await desk.goto(`${BASE}/feeding`);
+  const bp = desk.locator('.fd-lot', { hasText: 'Brebis pleines' });
+  await bp.getByRole('button', { name: 'Régler la ration' }).click();
+  const fdlg = desk.getByRole('dialog');
+  await fdlg.getByRole('button', { name: /^Foin [\d,]+ botte$/ }).click();
+  await fdlg.locator('.fd-tile', { hasText: 'Bananes vertes' }).click();
+  if (!(await fdlg.locator('.fd-tile', { hasText: 'Bananes vertes' }).locator('svg').count())) throw new Error('la banane verte doit être dessinée (pas l’émoji jaune)');
+  if (await fdlg.getByLabel('Poids d’1 botte :').count()) await fdlg.getByLabel('Poids d’1 botte :').fill('20');
+  await fdlg.locator('.fd-row', { hasText: 'Foin' }).locator('output').click();
+  await fdlg.getByRole('textbox', { name: 'Foin par bête et par jour' }).fill('2');
+  await fdlg.getByRole('button', { name: /Soir/ }).click();
+  await fdlg.getByText('Pour 2 bêtes').waitFor();
+  await shot(desk, '16b-ration-habituelle');
+  await fdlg.getByRole('button', { name: 'Enregistrer la ration' }).click();
+  await bp.getByText('à donner').waitFor();
+  await shot(desk, '16a-alimentation-aujourdhui');
+  await bp.getByRole('button', { name: /Donné/ }).click();
+  await desk.locator('.undo-toast', { hasText: 'Brebis pleines : nourri' }).getByText(/Retiré du stock : 0,2 botte foin/).waitFor();
+  if ((await outs()).n !== 1) throw new Error('« Donné » doit retirer le foin du stock');
+  await desk.locator('.undo-toast').getByRole('button', { name: /Annuler/ }).click();
+  await desk.locator('.undo-toast', { hasText: 'Annulé' }).waitFor();
+  if ((await outs()).n !== 0) throw new Error('« Annuler » doit remettre le foin en stock');
+  // ration changée ce jour : foin donné mais pas pris dans le stock (ex. foin coupé sur place), bananes non données
+  await bp.getByRole('button', { name: /Changer/ }).click();
+  const ch = desk.getByRole('dialog');
+  await ch.locator('.fd-row', { hasText: 'Foin' }).getByLabel('Retirer du stock à chaque « Donné »').uncheck();
+  await ch.locator('.fd-row', { hasText: 'Bananes vertes' }).getByRole('checkbox').first().uncheck();
+  await ch.getByRole('button', { name: /Donné/ }).click();
+  await desk.locator('.undo-toast', { hasText: 'Rien retiré du stock' }).waitFor();
+  if ((await outs()).n !== 0) throw new Error('le foin décoché ne doit pas être retiré du stock');
+  await bp.locator('.chip.ok').waitFor();
+  // pâturage : la ration est en pause, rien n'est retiré
+  await bp.getByRole('button', { name: 'Ration habituelle' }).click();
+  await desk.getByRole('dialog').locator('.fd-tile', { hasText: 'Pâturage' }).click();
+  await desk.getByRole('dialog').getByRole('button', { name: /Mettre le lot au pré/ }).click();
+  await bp.getByText('au pré · jour 1').waitFor();
+  await desk.getByRole('tab', { name: 'Semaine' }).click();
+  await desk.locator('.fd-cell.given').first().waitFor();
+  await shot(desk, '16c-alimentation-semaine');
+  await desk.getByRole('tab', { name: 'Aujourd’hui' }).click();
+  await bp.getByRole('button', { name: /Rentrer le lot/ }).click();
+  await bp.getByText('au pré').waitFor({ state: 'detached' });
+  await desk.setViewportSize({ width: 1366, height: 900 });
+  log('Alimentation : ration réglée une fois (banane verte), « Donné » d’un toucher retire le foin du stock, annulé, ration du jour changée sans retrait, pâturage puis retour');
 
   // ---------- Aucune page ne doit déborder horizontalement sur un petit téléphone ----------
   await desk.setViewportSize({ width: 360, height: 740 });

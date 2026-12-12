@@ -1050,3 +1050,46 @@ update breeds set grp = 'hair' where code in ('BLACKBELLY','MARTINIK','SAINT_MAR
 update breeds set grp = 'wool' where code = 'ILE_DE_FRANCE' and grp is null;
 update breeds set grp = 'cross' where is_cross and grp is null;
 update breeds set grp = 'other' where code = 'UNKNOWN' and grp is null;
+
+-- ===================== Alimentation : ration habituelle par lot, « Donné » en un toucher =====================
+-- Une ration par lot : aliments (du stock ou non) et quantité par bête et par jour.
+-- « Donné » crée les distributions du jour et retire du stock ce qui vient du stock (si l'éleveur le souhaite).
+-- Au pâturage, la ration est en pause : rien n'est retiré du stock.
+create table if not exists feeding_plans (
+  id uuid primary key default gen_random_uuid(),
+  farm_id uuid not null references farms(id) on delete cascade,
+  lot_id uuid not null,
+  items jsonb not null default '[]',
+  times text[] not null default '{morning}',
+  water boolean not null default false,
+  end_date date,
+  pasture boolean not null default false,
+  parcel_id uuid,
+  pasture_since date,
+  author_id uuid references users(id),
+  updated_at timestamptz not null default now(),
+  unique (farm_id, lot_id),
+  foreign key (lot_id, farm_id) references lots(id, farm_id) on delete cascade
+);
+alter table feeding_plans add column if not exists created_at timestamptz not null default now();
+alter table feeding_events add column if not exists batch_id uuid;
+alter table feeding_events add column if not exists source text;
+alter table feeding_events add column if not exists stock_item_id uuid;
+alter table feeding_events add column if not exists stock_movement_id uuid;
+alter table feeding_events add column if not exists heads integer;
+create index if not exists feeding_events_batch on feeding_events(batch_id) where batch_id is not null;
+create index if not exists feeding_events_lot_date on feeding_events(lot_id, start_date);
+alter table stock_items add column if not exists unit_kg numeric(10,3) check (unit_kg > 0);
+alter table stock_items add column if not exists unit_price numeric(10,2) check (unit_price >= 0);
+-- Consommation prévue par les rations (unités / jour), recalculée à chaque ration enregistrée ou distribution.
+alter table stock_items add column if not exists plan_rate_per_day numeric(12,4);
+alter table feeding_plans enable row level security;
+alter table feeding_plans force row level security;
+drop policy if exists p_read on feeding_plans;
+drop policy if exists p_insert on feeding_plans;
+drop policy if exists p_update on feeding_plans;
+drop policy if exists p_delete on feeding_plans;
+create policy p_read on feeding_plans for select using (app_can_read(farm_id));
+create policy p_insert on feeding_plans for insert with check (app_can_write(farm_id));
+create policy p_update on feeding_plans for update using (app_can_write(farm_id)) with check (app_can_write(farm_id));
+create policy p_delete on feeding_plans for delete using (app_can_write(farm_id));
