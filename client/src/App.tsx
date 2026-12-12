@@ -1,4 +1,5 @@
 import type React from 'react';
+import { BackToExit } from './components/BackToExit';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { AppProvider, useApp } from './state';
 import { Layout } from './components/Layout';
@@ -63,6 +64,7 @@ function Routed() {
   const needFarm = (el: React.ReactElement) => (farm ? el : <Navigate to="/" replace />);
   return (
     <Layout>
+      <BackToExit />
       <Routes>
         {publicRoutes}
         <Route path="/" element={<Home />} />

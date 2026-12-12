@@ -1070,6 +1070,29 @@ try {
   await adminDel(`/admin/ticker/partners/${partner.id}`);
   log('Bandeau d’annonces : message créé par l’administrateur (lien vers le concours), météo de la zone de l’éleveur avec alerte pluie, partenaire avec logo ; défilement, clic vers le concours, mode « animations réduites »');
 
+  // ---------- Bouton retour (application installée) : rubriques non empilées, double appui pour quitter ----------
+  await desk.setViewportSize({ width: 390, height: 860 });
+  await desk.evaluate(() => localStorage.setItem('carnet.force_standalone', '1'));
+  await desk.goto(`${BASE}/`); await desk.locator('.hero').waitFor();
+  const navTo = async (name) => { await desk.getByRole('link', { name, exact: true }).filter({ visible: true }).first().click(); };
+  await navTo('Mon cheptel'); await desk.waitForURL(/\/herd$/);
+  await desk.getByRole('link').filter({ visible: true }).filter({ hasText: /Bélier 1/ }).first().click(); await desk.waitForURL(/\/herd\/[0-9a-f-]{36}$/);
+  await desk.goBack(); await desk.waitForURL(/\/herd$/);
+  await navTo('Registre'); await desk.waitForURL(/\/registre$/);
+  await navTo('Boutique'); await desk.waitForURL(/\/boutique$/);
+  await desk.goBack(); await desk.waitForURL((u) => new URL(u).pathname === '/');
+  await desk.locator('.hero').waitFor();
+  await desk.waitForFunction(() => history.state?.exitGuard === true);
+  await desk.goBack();
+  await expectText(desk, 'Appuyez encore sur retour pour quitter');
+  await desk.waitForFunction(() => history.state?.idx === 0 && location.pathname === '/');
+  await shot(desk, '20a-retour-quitter');
+  // sans second appui : message retiré, garde remise
+  await desk.waitForFunction(() => history.state?.exitGuard === true && !document.querySelector('.exit-toast'), null, { timeout: 6000 });
+  await desk.evaluate(() => localStorage.removeItem('carnet.force_standalone'));
+  await desk.setViewportSize({ width: 1366, height: 900 });
+  log('Bouton retour : d’une rubrique à l’autre, « retour » ramène à l’accueil ; sur l’accueil, « Appuyez encore une fois pour quitter », puis le second appui ferme l’application');
+
   // ---------- Aucune page ne doit déborder horizontalement sur un petit téléphone ----------
   await desk.setViewportSize({ width: 360, height: 740 });
   const overflowing = [];
