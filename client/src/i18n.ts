@@ -1101,6 +1101,7 @@ const fr = {
   'tk_speed.slow': 'Lente',
   'err.link_invalid': 'Lien invalide : une page qui commence par / ou un site en https://.',
   'err.url_invalid': 'Adresse invalide : elle doit commencer par https://.',
+  exit_again: 'Appuyez encore sur retour pour quitter',
   'err.end_before_start': 'La fin précède le début.', 'err.mail_not_configured': 'Envoi des courriels non configuré.', 'err.followup_before_date': 'Le suivi précède la date de l’événement.', 'err.account_suspended': 'Compte suspendu.',
 };
 
@@ -2186,6 +2187,7 @@ const en: Record<keyof typeof fr, string> = {
   'tk_speed.slow': 'Slow',
   'err.link_invalid': 'Invalid link: a page starting with / or an https:// website.',
   'err.url_invalid': 'Invalid address: it must start with https://.',
+  exit_again: 'Press back again to exit',
   'err.end_before_start': 'End is before start.', 'err.mail_not_configured': 'Email sending not configured.', 'err.followup_before_date': 'Follow-up is before the event date.', 'err.account_suspended': 'Account suspended.',
 };
 

@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { NavLink, Link } from 'react-router-dom';
+import { NavLink, Link, useLocation } from 'react-router-dom';
 import { useApp } from '../state';
 import { readQueue, subscribe, flush } from '../offline';
 import { InstallButton } from './Install';
@@ -60,6 +60,7 @@ const vetNav: [string, string, IconName, string][] = [
 
 export function Layout({ children }: { children: ReactNode }) {
   const { t, me, farm, setFarmId, logout } = useApp();
+  const { pathname } = useLocation();
   const [menu, setMenu] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [search, setSearch] = useState(false);
@@ -78,8 +79,11 @@ export function Layout({ children }: { children: ReactNode }) {
     ['/concours', 'nav_contest', 'trophy'],
     ['/notifications', 'nav_notifications', 'bell'], ['/account', 'nav_account', 'user'],
   ];
+  // D'une rubrique principale à une autre : l'historique n'empile pas les rubriques, « retour » ramène à l'accueil
+  const top = new Set(links.map((x) => x[0]));
+  const replaceNav = pathname !== '/' && top.has(pathname);
   const tab = (to: string, k: string, icon: IconName) => (
-    <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => (isActive ? 'active' : '')}><span className="tab-ic"><Icon name={icon} /></span><small>{t(k)}</small></NavLink>
+    <NavLink key={to} to={to} end={to === '/'} replace={replaceNav} className={({ isActive }) => (isActive ? 'active' : '')}><span className="tab-ic"><Icon name={icon} /></span><small>{t(k)}</small></NavLink>
   );
   return (
     <UndoProvider><div className="app">
@@ -103,7 +107,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <div className="body">
         <nav className={`sidebar ${menu ? 'open' : ''}`} onClick={() => setMenu(false)} aria-label="Navigation">
           {links.map(([to, k, icon]) => (
-            <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => (isActive ? 'active' : '')}><Icon name={icon} />{t(k)}</NavLink>
+            <NavLink key={to} to={to} end={to === '/'} replace={replaceNav} className={({ isActive }) => (isActive ? 'active' : '')}><Icon name={icon} />{t(k)}</NavLink>
           ))}
           <div className="nav-install"><InstallButton block small /></div>
           <button className="btn ghost nav-logout" onClick={logout}><Icon name="logout" />{t('logout')}</button>
