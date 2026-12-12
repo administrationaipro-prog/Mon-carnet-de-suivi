@@ -23,6 +23,7 @@ import { stockRouter } from './routes/stock.js';
 import { shopRouter, adminShopRouter } from './routes/shop.js';
 import { adminRouter, refRouter } from './routes/admin.js';
 import { farmContestRouter, contestRouter, validatorRouter, adminContestRouter } from './routes/contest.js';
+import { tickerRouter, adminTickerRouter } from './routes/ticker.js';
 import { pool } from './db.js';
 import { config } from './config.js';
 
@@ -41,7 +42,7 @@ export function createApp() {
   // Gros corps JSON (fichier encodé) réservé à l'import du compte rendu de laboratoire
   const bigJson = express.json({ limit: '30mb' }), smallJson = express.json({ limit: '1mb' });
   const photoJson = express.json({ limit: '5mb' });
-  app.use((req, res, next) => (/\/copro\/[0-9a-f-]{36}\/import$/.test(req.path) ? bigJson : /\/(health\/[0-9a-f-]{36}\/photos|animals\/[0-9a-f-]{36}\/(photo|birth-photo)|weighings\/[0-9a-f-]{36}\/photo|health\/batches\/[0-9a-f-]{36}\/product|contests\/validate\/[0-9a-f-]{36}\/(weighing|health))$/.test(req.path) ? photoJson : smallJson)(req, res, next));
+  app.use((req, res, next) => (/\/copro\/[0-9a-f-]{36}\/import$/.test(req.path) ? bigJson : /\/(health\/[0-9a-f-]{36}\/photos|animals\/[0-9a-f-]{36}\/(photo|birth-photo)|weighings\/[0-9a-f-]{36}\/photo|health\/batches\/[0-9a-f-]{36}\/product|contests\/validate\/[0-9a-f-]{36}\/(weighing|health)|admin\/ticker\/partners(\/[0-9a-f-]{36})?)$/.test(req.path) ? photoJson : smallJson)(req, res, next));
   app.use(cookieParser());
 
   const api = express.Router();
@@ -77,6 +78,8 @@ export function createApp() {
   api.use('/contests/validate', validatorRouter);
   api.use('/contests', contestRouter);
   api.use('/admin/contests', adminContestRouter);
+  api.use('/ticker', tickerRouter);
+  api.use('/admin/ticker', adminTickerRouter);
   api.use('/shop', shopRouter);
   api.use('/admin/shop', adminShopRouter);
   api.use('/farms', farmsRouter);

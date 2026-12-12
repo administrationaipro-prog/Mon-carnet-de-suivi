@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { AdminTicker } from './Ticker';
 import { useEffect, useState } from 'react';
 import { del, patch, post, put } from '../api';
 import { useApp } from '../state';
@@ -6,7 +7,7 @@ import { Icon } from '../components/Icon';
 import { AdminVets } from './Vet';
 import { Badge, Card, ErrorMsg, Field, Notice, Stat, useLoad, useSubmit } from '../components/ui';
 
-const TABS = ['admin_stats', 'users', 'farms_admin', 'admin_vets', 'shop_admin', 'referentials', 'settings', 'audit', 'outbox'] as const;
+const TABS = ['admin_stats', 'users', 'farms_admin', 'admin_vets', 'shop_admin', 'tk_admin_tab', 'referentials', 'settings', 'audit', 'outbox'] as const;
 
 export function Admin() {
   const { t } = useApp();
@@ -20,6 +21,7 @@ export function Admin() {
       {tab === 'farms_admin' && <Farms />}
       {tab === 'admin_vets' && <AdminVets />}
       {tab === 'shop_admin' && <AdminShop />}
+      {tab === 'tk_admin_tab' && <AdminTicker />}
       {tab === 'referentials' && <Referentials />}
       {tab === 'settings' && <Settings />}
       {tab === 'audit' && <Audit />}

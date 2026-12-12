@@ -8,6 +8,7 @@ import { useApp } from '../state';
 import { Card, ErrorMsg, Loading, Notice, Stat, useLoad, useSubmit, Badge } from '../components/ui';
 import { Registration } from './Registration';
 import { VetSpace, VetProfileForm } from './Vet';
+import { HomeTicker } from './Ticker';
 
 export function Invitations() {
   const { t, me, refresh } = useApp();
@@ -227,6 +228,7 @@ export function Home() {
                 <div className="k wide"><small>{t('v3_weighings')}</small><b className="num">{dash.data.weighings.last_30_days}</b><i>{t('v3_30d')}</i></div>
               </div>
               {g && <Sparkline points={g.weekly.map((w: any) => w.gmq)} />}
+              <HomeTicker />
             </section>
 
             {canWrite && (

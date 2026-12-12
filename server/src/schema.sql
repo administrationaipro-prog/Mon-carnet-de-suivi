@@ -1229,3 +1229,38 @@ begin
     execute format('create policy p_contest_service on %I for select using (current_setting(''app.ctx'', true) = ''contest_service'')', t);
   end loop;
 end $$;
+
+-- ---------- Bandeau d'annonces (accueil) : messages de l'administrateur + partenaires ----------
+create table if not exists ticker_messages (
+  id uuid primary key default gen_random_uuid(),
+  text text not null check (length(text) between 1 and 200),
+  link text,
+  starts_on date,
+  ends_on date,
+  active boolean not null default true,
+  position integer not null default 0,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now()
+);
+create table if not exists ticker_partners (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (length(name) between 1 and 80),
+  url text,
+  logo bytea,
+  logo_mime text,
+  active boolean not null default true,
+  position integer not null default 0,
+  updated_at timestamptz not null default now(),
+  created_at timestamptz not null default now()
+);
+do $$ declare t text; begin
+  foreach t in array array['ticker_messages','ticker_partners'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('alter table %I force row level security', t);
+    execute format('drop policy if exists p_read on %I', t);
+    execute format('drop policy if exists p_admin on %I', t);
+    execute format('create policy p_read on %I for select using (app_uid() is not null)', t);
+    execute format('create policy p_admin on %I for all using (app_is_admin()) with check (app_is_admin())', t);
+  end loop;
+end $$;
+insert into settings (key, value) values ('ticker_speed', '"normal"') on conflict (key) do nothing;

@@ -1029,6 +1029,47 @@ try {
   await desk.setViewportSize({ width: 1366, height: 900 });
   log('Concours des jeunes : inscription depuis la fiche (accord de l’éleveur), pesées avec photo et alimentation, vermifuge avec lot et photo, classement caché à l’éleveur, fiche complète pour l’organisateur, pesée de contrôle et contrôle santé par le vétérinaire, publication');
 
+  // ---------- Bandeau d'annonces : message de l'administrateur, météo de la zone, partenaires ----------
+  const adminDel = (path) => admin.evaluate(async (p) => (await fetch('/api' + p, { method: 'DELETE', credentials: 'same-origin', headers: { 'x-requested-with': 'carnet' } })).status, path);
+  await admin.goto(`${BASE}/admin`);
+  await admin.getByRole('tab', { name: 'Bandeau' }).click();
+  await admin.getByRole('button', { name: '＋ Ajouter un message' }).click();
+  await admin.getByLabel('Texte').fill(`🏆 Concours des jeunes ${RUN} : inscrivez vos agneaux`);
+  await admin.getByLabel('Lien (facultatif)').selectOption({ label: 'Page Concours' });
+  await admin.getByLabel('Fin (facultatif)').fill(dayIso(30));
+  await admin.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await expectText(admin, `Concours des jeunes ${RUN} : inscrivez vos agneaux`);
+  const partner = (await adminPost('/admin/ticker/partners', { name: `Coopérative ${RUN.slice(-4)}`, url: 'https://exemple.org', logo: { mime: 'image/png', data_base64: PNG1.toString('base64') } })).body;
+  await admin.reload(); await admin.getByRole('tab', { name: 'Bandeau' }).click();
+  await expectText(admin, `Coopérative ${RUN.slice(-4)}`);
+  await shot(admin, '19a-admin-bandeau');
+  await deskCtx.grantPermissions(['geolocation'], { origin: BASE });
+  await deskCtx.setGeolocation({ latitude: 14.6161, longitude: -61.0588 });
+  await desk.setViewportSize({ width: 390, height: 860 });
+  await desk.goto(`${BASE}/`);
+  const tkr = desk.locator('.hero .tk');
+  await tkr.waitFor();
+  await tkr.getByText(`Concours des jeunes ${RUN}`).first().waitFor();
+  await tkr.getByText('Météo · ma zone').first().waitFor({ timeout: 10000 });
+  await tkr.getByText('Alerte pluie demain').first().waitFor();
+  await tkr.getByText(`Coopérative ${RUN.slice(-4)}`).first().waitFor();
+  if (await desk.evaluate(() => getComputedStyle(document.querySelector('.tk-run')).animationName) !== 'tk-scroll') throw new Error('le bandeau ne défile pas');
+  await desk.waitForTimeout(600);
+  await shot(desk, '19b-accueil-bandeau');
+  for (const k of ['c', 'd', 'e']) { await desk.waitForTimeout(5000); await desk.locator('.hero').screenshot({ path: `${SCREENS}/19${k}-bandeau-defile.png` }); }
+  await tkr.locator('.tk-seq').first().getByRole('link', { name: new RegExp(`Concours des jeunes ${RUN}`) }).evaluate((el) => el.click());
+  await desk.waitForURL(/\/concours$/);
+  // animations réduites : une annonce à la fois, sans défilement
+  await desk.emulateMedia({ reducedMotion: 'reduce' });
+  await desk.goto(`${BASE}/`); await desk.locator('.hero .tk-rot').waitFor();
+  if (await desk.locator('.hero .tk-run').count()) throw new Error('défilement malgré « réduire les animations »');
+  await desk.emulateMedia({ reducedMotion: null });
+  await desk.setViewportSize({ width: 1366, height: 900 });
+  const msgs = (await admin.evaluate(async () => (await fetch('/api/admin/ticker', { credentials: 'same-origin' })).json())).messages;
+  for (const m of msgs.filter((x) => x.text.includes(RUN))) await adminDel(`/admin/ticker/messages/${m.id}`);
+  await adminDel(`/admin/ticker/partners/${partner.id}`);
+  log('Bandeau d’annonces : message créé par l’administrateur (lien vers le concours), météo de la zone de l’éleveur avec alerte pluie, partenaire avec logo ; défilement, clic vers le concours, mode « animations réduites »');
+
   // ---------- Aucune page ne doit déborder horizontalement sur un petit téléphone ----------
   await desk.setViewportSize({ width: 360, height: 740 });
   const overflowing = [];
