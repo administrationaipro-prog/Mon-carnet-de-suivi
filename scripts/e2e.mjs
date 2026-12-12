@@ -920,6 +920,7 @@ try {
   await csd.getByRole('button', { name: 'Fermer' }).click();
   await desk.goto(`${BASE}/herd/${a107.id}`);
   await desk.locator('.cs-cta').waitFor();
+  if (await desk.getByRole('button', { name: 'Nouvelle pesée' }).count()) throw new Error('un animal vendu ne doit plus proposer « Nouvelle pesée »');
   await shot(desk, '17b-fiche-cession-animal');
   await desk.setViewportSize({ width: 1366, height: 900 });
   log('Fiche de cession : vente enregistrée, fiche pour l’acheteur ouverte depuis le registre (acheteur repris, prix privé par défaut), PDF téléchargé ; bouton sur la fiche de l’animal');

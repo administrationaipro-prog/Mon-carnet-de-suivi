@@ -82,7 +82,7 @@ export function AnimalDetail() {
         {x.withdrawal.milk && <div className="withdraw milk">🥛 {x.withdrawal.milk.excluded ? t('dw_badge_milk_excl', { product: x.withdrawal.milk.product, date: d(x.withdrawal.milk.until) }) : t('dw_badge_milk', { date: d(x.withdrawal.milk.until), product: x.withdrawal.milk.product })}</div>}
       </div>}
       {canWrite && <div className="row wrap">
-        <button className="btn primary" onClick={() => setWeighOpen(true)}><Icon name="scale" />{t('nav_weigh')}</button>
+        {x.status === 'active' && <button className="btn primary" onClick={() => setWeighOpen(true)}><Icon name="scale" />{t('nav_weigh')}</button>}
         <Link className="btn" to={`/herd/${x.id}/edit`}><Icon name="edit" size={18} />{t('edit')}</Link>
         {x.status === 'active' && <Link className="btn" to={`/herd/sortie?ids=${x.id}`}>🚪 {t('ch_exit')}</Link>}
         {farm.role === 'owner' && <button className="btn danger" onClick={() => remove.run()}><Icon name="trash" size={18} />{t('delete')}</button>}
