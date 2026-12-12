@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { pool } from '../src/db.js';
 import { setup, makeAdmin, approvedFarmer, post } from './helpers.js';
+import { ageFr } from '../src/lib/cessionPdf.js';
 
 const today = new Date().toISOString().slice(0, 10);
 const Y = Number(today.slice(0, 4));
@@ -67,5 +68,24 @@ describe('Registre des entrées et sorties, inventaire', () => {
     expect(a.health.filter((h: any) => h.id === deadExit.health_ids[0])).toHaveLength(0);
     expect((await post(F, `${base}/animals/exit/undo`, { ids: [ids[1]] })).body.error).toBe('animal_active');
     expect((await F.get(`${base}/register?year=${Y}`)).body.exits).toBe(1);
+  });
+  it('fiche de cession : PDF par animal, parties choisies, contrôles', async () => {
+    await post(F, `${base}/health`, { animal_id: ids[0], date: today, type: 'treatment', treatment_kind: 'dewormer', product: 'Cydectine', withdrawal_days: 14, treatment: 'Vermifuge' });
+    const one = await F.get(`${base}/register/cession.pdf?ids=${ids[0]}&s=identity,origin,growth,repro,health,price&buyer=GAEC%20des%20Mornes&msg=Calme`);
+    expect(one.status).toBe(200);
+    expect(one.headers['content-type']).toContain('application/pdf');
+    expect(one.headers['content-disposition']).toContain('fiche-cession-FR-972-0090.pdf');
+    const two = await F.get(`${base}/register/cession.pdf?ids=${ids[0]},${ewe}`);
+    expect(two.status).toBe(200);
+    expect(two.headers['content-disposition']).toContain('fiche-cession-2-animaux.pdf');
+    expect((await F.get(`${base}/register/cession.pdf?ids=nope`)).body.error).toBe('invalid_ids');
+    expect((await F.get(`${base}/register/cession.pdf?ids=00000000-0000-4000-8000-000000000000`)).status).toBe(404);
+  });
+
+  it('âge en clair sur la fiche', () => {
+    expect(ageFr('2024-03-14', '2026-12-08')).toBe('2 ans 8 mois');
+    expect(ageFr('2026-11-20', '2026-12-08')).toBe('18 j');
+    expect(ageFr('2026-06-01', '2026-12-08')).toBe('6 mois');
+    expect(ageFr(null, '2026-12-08')).toBeNull();
   });
 });

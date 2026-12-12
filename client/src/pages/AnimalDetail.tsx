@@ -11,6 +11,7 @@ import { useBreeds } from './Herd';
 import { ShareForBreeding } from './Breeding';
 import { Gestations } from '../components/Gestations';
 import { AnimalPortrait, PortraitEditor } from '../components/AnimalPortrait';
+import { CessionSheet } from '../components/Cession';
 
 const SEV: Record<string, string> = { mild: '🙂', watch: '😟', urgent: '🚨' };
 /** Icône de la frise santé selon le type d'événement. */
@@ -33,6 +34,7 @@ export function AnimalDetail() {
   const [weighOpen, setWeighOpen] = useState(false);
   const [edit, setEdit] = useState<any | null>(null);
   const [tab, setTab] = useState<'growth' | 'health' | 'family' | 'repro'>('growth');
+  const [cession, setCession] = useState(false);
   const canWrite = farm?.role === 'owner' || farm?.role === 'collaborator';
   const resolve = useSubmit(async (hid: string, resolved: boolean) => { await patch(`/farms/${farm!.id}/health/${hid}/resolve`, { resolved }); a.reload(); });
   const remove = useSubmit(async () => {
@@ -85,6 +87,10 @@ export function AnimalDetail() {
         {x.status === 'active' && <Link className="btn" to={`/herd/sortie?ids=${x.id}`}>🚪 {t('ch_exit')}</Link>}
         {farm.role === 'owner' && <button className="btn danger" onClick={() => remove.run()}><Icon name="trash" size={18} />{t('delete')}</button>}
       </div>}
+      {farm.role !== 'vet' && <button type="button" className="cs-cta" onClick={() => setCession(true)}>
+        <span aria-hidden>📄</span><span><b>{t('cs_btn')}</b><small>{x.status === 'active' ? t('cs_cta_before') : t('cs_cta_after')}</small></span><b aria-hidden>›</b>
+      </button>}
+      {cession && <CessionSheet ids={[x.id]} title={x.name ?? x.official_id ?? x.internal_id} buyer={x.exit_buyer} onClose={() => setCession(false)} />}
       <ErrorMsg error={remove.error} />
       <div className="seg-tabs" role="tablist" aria-label={t('identity')}>
         {(['growth', 'health', 'family', ...((x.sex === 'F' || x.repro.length > 0) ? ['repro'] : [])] as const).map((k) => (
