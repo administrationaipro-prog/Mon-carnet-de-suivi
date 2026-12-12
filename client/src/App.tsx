@@ -18,6 +18,7 @@ import { Observe } from './pages/Observe';
 import { Analytics } from './pages/Analytics';
 import { ReproHome, LutteWizard, LambingPage, EchoPage } from './pages/Repro';
 import { Stock } from './pages/Stock';
+import { Register as FlockRegister } from './pages/Register';
 import { Shop } from './pages/Shop';
 import { Members, Collective } from './pages/Farm';
 import { Account, Notifications } from './pages/Account';
@@ -73,6 +74,7 @@ function Routed() {
         <Route path="/analytics" element={needFarm(<Analytics />)} />
         <Route path="/feeding" element={needFarm(<Feeding />)} />
         <Route path="/stock" element={needFarm(<Stock />)} />
+        <Route path="/registre" element={needFarm(<FlockRegister />)} />
         <Route path="/boutique" element={needFarm(<Shop />)} />
         <Route path="/health" element={needFarm(<Health />)} />
         <Route path="/health/vermifuge" element={needFarm(<Deworm />)} />

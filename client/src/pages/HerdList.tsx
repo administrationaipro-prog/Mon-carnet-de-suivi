@@ -274,7 +274,7 @@ export function Herd() {
       {sp.get('added') && <Notice kind="ok">{t('ch_added', { n: sp.get('added') })}</Notice>}
       <ErrorMsg error={h.error} />
       {h.loading && !h.data ? <Loading /> : !shown.length ? <Notice>{q.trim() || filter !== 'all' || cat || lot ? t('ch_none_match') : exited ? t('ch_none_exited') : t('no_animals')}</Notice> : body}
-      <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn small ghost" onClick={() => downloadUrl(`/api/farms/${farm.id}/export/animals.csv`)}>{t('export_csv')}</button></div>
+      <div className="row" style={{ justifyContent: 'flex-end', gap: '.4rem' }}><Link className="btn small" to="/registre">📒 {t('nav_register')}</Link><button className="btn small ghost" onClick={() => downloadUrl(`/api/farms/${farm.id}/export/animals.csv`)}>{t('export_csv')}</button></div>
 
       {sel && <div className="sel-bar" role="region" aria-label={t('ch_n_chosen', { n: sel.size })}>
         <b>{t('ch_n_chosen', { n: sel.size })}</b>

@@ -152,6 +152,7 @@ const VET_SCOPE: Record<string, string | null> = {
   analytics: 'herd', indicators: 'herd', 'mating-simulator': 'repro', mating: 'repro', repro: 'repro', inbreeding: 'herd',
   health: 'health', parasite: 'health', copro: 'health', files: 'health',
   feeding: 'feeding', stock: 'feeding', orders: 'feeding', parcels: 'feeding',
+  register: 'herd',
   vet: null,
 };
 export async function vetScopeGuard(req: Request, _res: Response, next: NextFunction) {

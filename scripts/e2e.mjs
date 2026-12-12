@@ -787,16 +787,41 @@ try {
   await expectText(desk, '1 / 1');
   log('Mon cheptel : agneaux sous leur mère, lot changé pour 2 animaux, 10 brebis ajoutées en série, recherche par fin de boucle, ajout en 3 étapes, sortie (morte, cause versée à la santé), pesée à la suite');
 
+  // ---------- Registre des entrées et sorties ----------
+  await desk.goto(`${BASE}/herd`);
+  await desk.getByRole('link', { name: /Registre/ }).first().click();
+  await expectText(desk, 'Registre du cheptel');
+  await desk.locator('.rg-mv', { hasText: 'Câline' }).filter({ hasText: 'prédateur / chien' }).waitFor();
+  await desk.locator('.rg-mv', { hasText: '10 brebis' }).filter({ hasText: 'GAEC Rivière' }).click();
+  await desk.locator('.rg-list').getByRole('link', { name: /0105/ }).waitFor();
+  await desk.getByRole('button', { name: '🐣 Naissances' }).click();
+  if (await desk.locator('.rg-mv', { hasText: 'Câline' }).count()) throw new Error('le filtre Naissances ne devrait pas montrer la sortie de Câline');
+  await desk.getByRole('button', { name: 'Inventaire', exact: true }).click();
+  await expectText(desk, 'Effectif de l’année');
+  const rg = await desk.evaluate(async (fid) => (await fetch(`/api/farms/${fid}/register`, { credentials: 'same-origin' })).json(), farmId);
+  if (rg.opening + rg.entries - rg.exits !== rg.closing) throw new Error("effectif du registre incohérent : " + JSON.stringify(rg));
+  await desk.locator('.rg-eq .res', { hasText: String(rg.closing) }).waitFor();
+  await desk.getByRole('button', { name: 'Imprimer', exact: true }).click();
+  const [pdf] = await Promise.all([desk.waitForEvent('download'), desk.getByRole('button', { name: /Registre \d{4} \(PDF\)/ }).click()]);
+  if (!/registre-entrees-sorties-\d{4}\.pdf/.test(pdf.suggestedFilename())) throw new Error('nom du PDF du registre : ' + pdf.suggestedFilename());
+  log(`Registre : ${rg.entries} entrées et ${rg.exits} sorties reprises des fiches, effectif cohérent (${rg.opening} + ${rg.entries} − ${rg.exits} = ${rg.closing}), filtres, inventaire, PDF`);
+
   // ---------- Aucune page ne doit déborder horizontalement sur un petit téléphone ----------
   await desk.setViewportSize({ width: 360, height: 740 });
   const overflowing = [];
-  for (const path of ['/', '/herd', '/herd?f=exited', `/herd/${b1.id}`, '/herd/new', '/herd/new?full=1', `/herd/sortie?ids=${b1.id}`, '/weigh', '/analytics', '/feeding', '/stock', '/boutique', '/health', '/repro', '/repro?tab=test', '/repro?tab=carrieres', '/repro/lutte', '/repro/mise-bas', '/repro/echographie', '/repro/journal', '/parcels', '/members', '/collective', '/account', '/notifications', '/installer', '/parasitisme', '/parasitisme/tournee', '/parasitisme/seuils/ovine', '/veterinaire', '/saillies', '/saillies?tab=mine']) {
+  for (const path of ['/', '/herd', '/herd?f=exited', `/herd/${b1.id}`, '/herd/new', '/herd/new?full=1', `/herd/sortie?ids=${b1.id}`, '/weigh', '/analytics', '/feeding', '/stock', '/boutique', '/health', '/repro', '/repro?tab=test', '/repro?tab=carrieres', '/repro/lutte', '/repro/mise-bas', '/repro/echographie', '/repro/journal', '/parcels', '/members', '/collective', '/account', '/notifications', '/installer', '/parasitisme', '/parasitisme/tournee', '/parasitisme/seuils/ovine', '/veterinaire', '/saillies', '/saillies?tab=mine', '/registre']) {
     await desk.goto(BASE + path); await desk.waitForTimeout(400);
     const extra = await desk.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (extra > 1) overflowing.push(`${path} (+${extra}px)`);
     if (path === '/herd') await shot(desk, '13f-cheptel-telephone');
     if (path === '/herd/new') await shot(desk, '13g-ajout-telephone');
     if (path.startsWith('/herd/sortie')) await shot(desk, '13h-sortie-telephone');
+    if (path === '/registre') {
+      await shot(desk, '14a-registre-mouvements');
+      await desk.getByRole('button', { name: 'Inventaire', exact: true }).click(); await desk.waitForTimeout(400); await shot(desk, '14b-registre-inventaire');
+      await desk.getByRole('button', { name: 'Imprimer', exact: true }).click(); await desk.waitForTimeout(200); await shot(desk, '14c-registre-imprimer');
+      for (const tab of ['Inventaire', 'Imprimer']) { await desk.getByRole('button', { name: tab, exact: true }).click(); const x = await desk.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); if (x > 1) overflowing.push(`/registre ${tab} (+${x}px)`); }
+    }
   }
   await desk.setViewportSize({ width: 1366, height: 900 });
   if (overflowing.length) throw new Error('Pages qui débordent sur téléphone : ' + overflowing.join(', '));

@@ -2,13 +2,13 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf
 
 // Registre des traitements : mentions du registre d'élevage (animal, date, médicament, posologie et quantité,
 // voie, durée, temps d'attente, ordonnance, décideur). À imprimer et conserver 5 ans.
-const clean = (s: unknown) => String(s ?? '').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/…/g, '...')
+export const clean = (s: unknown) => String(s ?? '').replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/…/g, '...')
   .replace(/œ/g, 'oe').replace(/Œ/g, 'OE').replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF€]/g, '');
 const iso = (d: unknown) => (d instanceof Date ? d.toISOString().slice(0, 10) : typeof d === 'string' ? d.slice(0, 10) : '');
-const fr = (d: unknown) => { const s = iso(d); return s ? s.split('-').reverse().join('/') : '-'; };
+export const fr = (d: unknown) => { const s = iso(d); return s ? s.split('-').reverse().join('/') : '-'; };
 const addDays = (d: string, n: number) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 
-function wrap(s: string, font: PDFFont, size: number, width: number): string[] {
+export function wrap(s: string, font: PDFFont, size: number, width: number): string[] {
   const out: string[] = [];
   for (const para of clean(s).split('\n')) {
     let line = '';

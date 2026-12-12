@@ -68,7 +68,7 @@ export function HerdExit() {
         </div>
         {when === 'other' && <Field label={t('ch_exit_date')}><input type="date" max={todayIso()} value={date} onChange={(e) => setDate(e.target.value)} /></Field>}
         {kind.startsWith('sale') && <div className="grid2" style={{ marginTop: '.5rem' }}>
-          <Field label={t('ch_buyer')}><input value={buyer} onChange={(e) => setBuyer(e.target.value)} maxLength={150} /></Field>
+          <Field label={t('ch_buyer')} hint={t('ch_buyer_hint')}><input value={buyer} onChange={(e) => setBuyer(e.target.value)} maxLength={150} /></Field>
           <Field label={animals.length > 1 ? t('ch_price_each') : t('ch_price')}><input type="number" min={0} step="0.01" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></Field>
         </div>}
         {kind === 'dead' && <div style={{ marginTop: '.6rem' }}>
