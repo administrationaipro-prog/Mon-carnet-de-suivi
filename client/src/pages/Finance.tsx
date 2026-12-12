@@ -126,6 +126,7 @@ function EntryForm({ id, onClose, onSaved }: { id: string | null; onClose: () =>
     onSaved();
   });
   const rm = useSubmit(async () => { await del(`/farms/${farm!.id}/finance/entries/${id}`); onSaved(); });
+  const pick = async (e: React.ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { const r = await shrink(f, 1600); setReceipt({ mime: r.mime, data_base64: r.data_base64 }); } };
   if (!base) return <Modal title={t('fi_edit')} onClose={onClose}><ErrorMsg error={existing.error} /><Loading /></Modal>;
   const cats = base.kind === 'expense' ? EXP : INC;
   const hadReceipt = id && existing.data?.has_receipt && receipt === undefined;
@@ -159,10 +160,15 @@ function EntryForm({ id, onClose, onSaved }: { id: string | null; onClose: () =>
             </select>
           </Field>
         </div>
-        <div className="row nowrap">
-          <label className="btn small fi-photo">📷 {receipt || hadReceipt ? t('fi_receipt_change') : t('fi_receipt_add')}
-            <input type="file" accept="image/*" capture="environment" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) { const r = await shrink(f, 1600); setReceipt({ mime: r.mime, data_base64: r.data_base64 }); } }} /></label>
+        <div>
+        <div className="fi-lbl">{t('fi_receipt_add')}</div>
+        <div className="row">
+          <label className="btn small fi-photo">📷 {t('fi_receipt_camera')}
+            <input type="file" accept="image/*" capture="environment" hidden onChange={pick} /></label>
+          <label className="btn small fi-photo">🖼️ {t('fi_receipt_gallery')}
+            <input type="file" accept="image/*" hidden onChange={pick} /></label>
           {(receipt || hadReceipt) && <><span className="small">✓ {t('fi_receipt_ok')}</span><button type="button" className="btn ghost small" onClick={() => setReceipt(null)}>{t('tk_remove_logo')}</button></>}
+        </div>
         </div>
         <Field label={`${t('note')} (${t('optional')})`}><input maxLength={1000} value={base.note} onChange={(e) => set({ note: e.target.value })} /></Field>
         {!(s.error instanceof Error && s.error.message === 'category') && <ErrorMsg error={s.error} />}
