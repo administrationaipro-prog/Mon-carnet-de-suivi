@@ -664,6 +664,14 @@ const fr = {
   'rg_dl_csv': 'Tableau (CSV)', 'rg_dl_csv_sub': 'Pour un tableur ou la comptabilité',
   'rg_note': 'Ce document aide à tenir votre registre. Il ne remplace pas les déclarations officielles (notification des mouvements, recensement) faites auprès de l’EDE.',
   'err.invalid_year': 'Année non valable.',
+  'undo': 'Annuler', 'undo_done': 'Annulé', 'undo_failed': 'Impossible d’annuler : vérifiez la connexion.',
+  'se_title': 'Trouver un animal', 'se_ph': 'Boucle ou nom…', 'se_kb_letters': 'Clavier lettres', 'se_kb_digits': 'Clavier chiffres',
+  'se_hint': 'Tapez la fin de la boucle (ex. 0042) ou le nom.', 'se_none': 'Aucun animal trouvé.',
+  'se_weigh': 'Peser', 'se_care': 'Soigner', 'se_note': 'Remarque', 'se_card': 'Fiche',
+  'se_n': '{n} animal(aux)', 'se_n_tail': '{n} animal(aux) · les derniers chiffres de la boucle suffisent',
+  'ac_display': 'Affichage', 'ac_theme': 'Thème', 'ac_text': 'Taille du texte', 'ac_text.m': 'Texte normal', 'ac_text.l': 'Texte grand', 'ac_text.xl': 'Texte très grand', 'ac_about': 'À propos',
+  'hh_saved.observation': 'Observation enregistrée', 'hh_saved.analysis': 'Analyse enregistrée', 'hh_saved.treatment': 'Soin enregistré', 'hh_saved.followup': 'Suivi enregistré',
+  'ch_lot_done': 'Lot changé pour {n} animal(aux)', 'ch_exit_done': 'Sortie enregistrée ({n})',
   'err.end_before_start': 'La fin précède le début.', 'err.mail_not_configured': 'Envoi des courriels non configuré.', 'err.followup_before_date': 'Le suivi précède la date de l’événement.', 'err.account_suspended': 'Compte suspendu.',
 };
 
@@ -1312,6 +1320,14 @@ const en: Record<keyof typeof fr, string> = {
   'rg_dl_csv': 'Spreadsheet (CSV)', 'rg_dl_csv_sub': 'For a spreadsheet or accounting',
   'rg_note': 'This document helps you keep your register. It does not replace official declarations (movement notification, census) to the livestock identification office (EDE).',
   'err.invalid_year': 'Invalid year.',
+  'undo': 'Undo', 'undo_done': 'Undone', 'undo_failed': 'Could not undo: check the connection.',
+  'se_title': 'Find an animal', 'se_ph': 'Tag or name…', 'se_kb_letters': 'Letter keyboard', 'se_kb_digits': 'Number keyboard',
+  'se_hint': 'Type the end of the tag (e.g. 0042) or the name.', 'se_none': 'No animal found.',
+  'se_weigh': 'Weigh', 'se_care': 'Treat', 'se_note': 'Remark', 'se_card': 'Record',
+  'se_n': '{n} animal(s)', 'se_n_tail': '{n} animal(s) · the last digits of the tag are enough',
+  'ac_display': 'Display', 'ac_theme': 'Theme', 'ac_text': 'Text size', 'ac_text.m': 'Normal text', 'ac_text.l': 'Large text', 'ac_text.xl': 'Extra large text', 'ac_about': 'About',
+  'hh_saved.observation': 'Observation saved', 'hh_saved.analysis': 'Analysis saved', 'hh_saved.treatment': 'Treatment saved', 'hh_saved.followup': 'Follow-up saved',
+  'ch_lot_done': 'Group changed for {n} animal(s)', 'ch_exit_done': 'Exit recorded ({n})',
   'err.end_before_start': 'End is before start.', 'err.mail_not_configured': 'Email sending not configured.', 'err.followup_before_date': 'Follow-up is before the event date.', 'err.account_suspended': 'Account suspended.',
 };
 

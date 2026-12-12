@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { post, todayIso } from '../api';
+import { del, post, todayIso } from '../api';
+import { useUndo } from '../components/Undo';
 import { useApp } from '../state';
 import { shrink } from '../photo';
 import { Card, ErrorMsg, Field, Notice, useLoad, useSubmit } from '../components/ui';
@@ -14,6 +15,7 @@ const SEVERITIES = [['mild', '🙂'], ['watch', '😟'], ['urgent', '🚨']] as 
 /** « J'ai remarqué quelque chose » : l'animal, la zone touchée sur son portrait, ce qu'on voit, la gravité, une photo. */
 export function Observe() {
   const { t, farm } = useApp();
+  const undo = useUndo();
   const [params] = useSearchParams();
   const { label } = useBreeds();
   const animals = useLoad<any[]>(farm ? `/farms/${farm.id}/animals` : null);
@@ -51,6 +53,8 @@ export function Observe() {
     });
     for (const p of photos) await post(`/farms/${farm!.id}/health/${ev.id}/photos`, await shrink(p));
     setDone({ id: ev.id, urgent: severity === 'urgent' });
+    const fid = farm!.id;
+    undo({ title: t('hh_saved.observation'), sub: a.name ?? a.internal_id, undo: async () => { await del(`/farms/${fid}/health/${ev.id}`); setDone(null); } });
   });
   if (!farm) return null;
   const name = a ? a.name ?? a.internal_id : '';

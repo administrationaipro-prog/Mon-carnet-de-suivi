@@ -6,6 +6,8 @@ import { InstallButton } from './Install';
 import { Icon, type IconName } from './Icon';
 import { ActionSheet } from './ActionSheet';
 import { BrandIcon } from './Brand';
+import { AnimalSearch } from './AnimalSearch';
+import { UndoProvider } from './Undo';
 
 /** Thème : automatique (réglage de l’appareil) → clair → sombre. */
 export function ThemeButton() {
@@ -60,6 +62,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const { t, me, farm, setFarmId, logout } = useApp();
   const [menu, setMenu] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [search, setSearch] = useState(false);
   const canWrite = !!farm && farm.role !== 'referent' && farm.role !== 'vet';
   const role = me?.user?.platform_role;
   const hasFarm = !!farm;
@@ -78,7 +81,7 @@ export function Layout({ children }: { children: ReactNode }) {
     <NavLink key={to} to={to} end={to === '/'} className={({ isActive }) => (isActive ? 'active' : '')}><span className="tab-ic"><Icon name={icon} /></span><small>{t(k)}</small></NavLink>
   );
   return (
-    <div className="app">
+    <UndoProvider><div className="app">
       <header className="topbar">
         <button className="icon-btn menu-btn" aria-label={t('nav_more')} aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name={menu ? 'x' : 'menu'} /></button>
         <Link to="/" className="brand"><BrandIcon size={36} /><span>{t('app_name')}</span></Link>
@@ -87,10 +90,10 @@ export function Layout({ children }: { children: ReactNode }) {
             {me.farms.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         ) : farm ? <span className="farm-name hide-mobile" title={t('farm')}>{farm.name}</span> : <span />}
+        {farm && <button type="button" className="top-search" onClick={() => setSearch(true)}><Icon name="search" size={18} /><span>{t('se_ph')}</span></button>}
         <div className="topbar-right">
+          {!farm && <LangSwitch />}
           {canWrite && <button className="btn accent small add-btn" onClick={() => setSheet(true)}><Icon name="plus" size={18} stroke={2.4} />{t('v3_add')}</button>}
-          <ThemeButton />
-          <LangSwitch />
           <Link to="/notifications" className="icon-btn" aria-label={t('nav_notifications')}><Icon name="bell" />{!!me?.unread_notifications && <span className="dot">{me.unread_notifications}</span>}</Link>
           <button className="btn ghost small hide-mobile" onClick={logout}><Icon name="logout" size={18} />{t('logout')}</button>
         </div>
@@ -130,6 +133,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <button onClick={() => setMenu(!menu)} aria-expanded={menu}><span className="tab-ic"><Icon name={menu ? 'x' : 'menu'} /></span><small>{t('nav_more')}</small></button>
       </nav>
       {sheet && <ActionSheet onClose={() => setSheet(false)} />}
-    </div>
+      {search && <AnimalSearch onClose={() => setSearch(false)} />}
+    </div></UndoProvider>
   );
 }

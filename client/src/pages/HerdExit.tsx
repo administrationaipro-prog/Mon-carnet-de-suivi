@@ -4,6 +4,7 @@ import { ApiError, post, todayIso } from '../api';
 import { useApp } from '../state';
 import { Card, ErrorMsg, Field, Loading, Notice, numOrNull, strOrNull, useLoad, useSubmit } from '../components/ui';
 import { AnimalPortrait } from '../components/AnimalPortrait';
+import { useUndo } from '../components/Undo';
 
 type Kind = 'sale_breeding' | 'sale_slaughter' | 'dead' | 'culled';
 const KINDS: [Kind, string][] = [['sale_breeding', '🤝'], ['sale_slaughter', '🥩'], ['dead', '🕊️'], ['culled', '🏷️']];
@@ -24,12 +25,17 @@ export function HerdExit() {
   const [price, setPrice] = useState('');
   const [cause, setCause] = useState<(typeof CAUSES)[number] | ''>('');
   const [note, setNote] = useState('');
+  const undo = useUndo();
   const day = when === 'today' ? todayIso() : when === 'yesterday' ? yesterday() : date;
   const s = useSubmit(async () => {
-    await post(`/farms/${farm!.id}/animals/exit`, {
+    const fid = farm!.id;
+    const r = await post<{ exited: number; health_ids: string[] }>(`/farms/${fid}/animals/exit`, {
       ids, kind, date: day, buyer: kind.startsWith('sale') ? strOrNull(buyer) : null, price: kind.startsWith('sale') ? numOrNull(price) : null,
       death_cause: kind === 'dead' ? cause || null : null, note: strOrNull(note),
     });
+    const names = animals.map((a: any) => a.name ?? a.internal_id);
+    undo({ title: t('ch_exit_done', { n: ids.length }), sub: names.slice(0, 3).join(', ') + (names.length > 3 ? '…' : ''),
+      undo: async () => { await post(`/farms/${fid}/animals/exit/undo`, { ids, health_ids: r.health_ids ?? [] }); nav('/herd'); } });
     nav('/herd?f=exited');
   });
   if (!farm) return null;

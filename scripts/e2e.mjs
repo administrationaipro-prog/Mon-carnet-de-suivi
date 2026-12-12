@@ -806,6 +806,34 @@ try {
   if (!/registre-entrees-sorties-\d{4}\.pdf/.test(pdf.suggestedFilename())) throw new Error('nom du PDF du registre : ' + pdf.suggestedFilename());
   log(`Registre : ${rg.entries} entrées et ${rg.exits} sorties reprises des fiches, effectif cohérent (${rg.opening} + ${rg.entries} − ${rg.exits} = ${rg.closing}), filtres, inventaire, PDF`);
 
+  // ---------- Ergonomie : recherche depuis l'en-tête, « Annuler » ----------
+  await desk.goto(`${BASE}/`);
+  if (await desk.getByText('Ne saisissez pas de données sensibles').count()) throw new Error('le bandeau de test ne devrait plus être en haut des pages');
+  await desk.locator('.top-search').click();
+  await desk.getByLabel('Boucle ou nom…').fill('0105');
+  await expectText(desk, 'les derniers chiffres de la boucle suffisent');
+  await desk.locator('.se-res mark', { hasText: '105' }).first().waitFor();
+  await desk.locator('.se-acts').getByRole('button', { name: /Peser/ }).click();
+  await desk.getByLabel('Poids (kg)').fill('45');
+  await desk.getByRole('button', { name: 'Enregistrer la pesée' }).click();
+  await desk.locator('.undo-toast', { hasText: 'Pesée enregistrée' }).waitFor();
+  await shot(desk, '15a-annuler-pesee');
+  const w105 = async () => (await desk.evaluate(async (fid) => (await (await fetch(`/api/farms/${fid}/animals?status=all&q=0105`, { credentials: 'same-origin' })).json())[0], farmId)).weighings_count;
+  if (await w105() !== 1) throw new Error('la pesée de 0105 devrait être enregistrée');
+  await desk.locator('.undo-toast').getByRole('button', { name: /Annuler/ }).click();
+  await desk.locator('.undo-toast', { hasText: 'Annulé' }).waitFor();
+  if (await w105() !== 0) throw new Error('« Annuler » devrait retirer la pesée');
+  // sortie annulée : l'animal revient dans le cheptel
+  const a106 = await desk.evaluate(async (fid) => (await (await fetch(`/api/farms/${fid}/animals?q=0106`, { credentials: 'same-origin' })).json())[0], farmId);
+  await desk.goto(`${BASE}/herd/sortie?ids=${a106.id}`);
+  await desk.getByRole('button', { name: 'Morte' }).click();
+  await desk.getByRole('button', { name: /Enregistrer la sortie/ }).click();
+  await desk.locator('.undo-toast', { hasText: 'Sortie enregistrée' }).getByRole('button', { name: /Annuler/ }).click();
+  await desk.waitForURL(/\/herd$/);
+  const back = await desk.evaluate(async (id) => (await (await fetch(`/api/farms/${id[0]}/animals/${id[1]}`, { credentials: 'same-origin' })).json()), [farmId, a106.id]);
+  if (back.status !== 'active') throw new Error('la sortie annulée devrait remettre l’animal au cheptel : ' + back.status);
+  log('Ergonomie : bandeau de test retiré du haut des pages, animal trouvé par la fin de boucle depuis l’en-tête, pesée puis sortie annulées d’un geste');
+
   // ---------- Aucune page ne doit déborder horizontalement sur un petit téléphone ----------
   await desk.setViewportSize({ width: 360, height: 740 });
   const overflowing = [];
@@ -814,6 +842,13 @@ try {
     const extra = await desk.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (extra > 1) overflowing.push(`${path} (+${extra}px)`);
     if (path === '/herd') await shot(desk, '13f-cheptel-telephone');
+    if (path === '/') {
+      await shot(desk, '15b-accueil-telephone');
+      await desk.locator('.top-search').click(); await desk.getByLabel('Boucle ou nom…').fill('0105'); await desk.locator('.se-acts').waitFor();
+      const x = await desk.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); if (x > 1) overflowing.push(`recherche (+${x}px)`);
+      await shot(desk, '15c-recherche-telephone'); await desk.keyboard.press('Escape');
+    }
+    if (path === '/account') await shot(desk, '15d-compte-affichage');
     if (path === '/herd/new') await shot(desk, '13g-ajout-telephone');
     if (path.startsWith('/herd/sortie')) await shot(desk, '13h-sortie-telephone');
     if (path === '/registre') {
@@ -827,8 +862,13 @@ try {
   if (overflowing.length) throw new Error('Pages qui débordent sur téléphone : ' + overflowing.join(', '));
   log('Aucune page ne déborde horizontalement sur un téléphone de 360 px');
 
+  // langue et taille du texte : réglées dans « Mon compte »
+  await desk.goto(`${BASE}/account`);
+  await desk.getByRole('button', { name: 'Texte très grand' }).click();
+  if ((await desk.evaluate(() => document.documentElement.dataset.text)) !== 'xl') throw new Error('taille du texte non appliquée');
+  await desk.getByRole('button', { name: 'Texte normal' }).click();
+  await desk.getByRole('button', { name: 'English', exact: true }).click();
   await desk.goto(`${BASE}/herd`);
-  await desk.getByRole('button', { name: 'EN', exact: true }).click();
   await expectText(desk, 'My flock');
   await desk.getByRole('button', { name: 'Table', exact: true }).click();
   await expectText(desk, 'Overall ADG');

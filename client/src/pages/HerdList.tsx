@@ -4,6 +4,7 @@ import { patch } from '../api';
 import { useApp } from '../state';
 import { ErrorMsg, Loading, Modal, Notice, useLoad, useSubmit, downloadUrl } from '../components/ui';
 import { AnimalPortrait } from '../components/AnimalPortrait';
+import { useUndo } from '../components/Undo';
 
 type Badge = { kind: string; date?: string | null; day?: number; product?: string };
 type A = {
@@ -285,15 +286,25 @@ export function Herd() {
           <button type="button" disabled={!ids.length} onClick={() => nav(`/herd/sortie?ids=${ids.join(',')}`)}><span>🚪</span>{t('ch_exit')}</button>
         </div>
       </div>}
-      {lotOpen && <LotModal ids={ids} lots={lots.data ?? []} onClose={() => setLotOpen(false)} onDone={() => { setLotOpen(false); setSel(null); h.reload(); }} />}
+      {lotOpen && <LotModal ids={ids} animals={h.data?.animals ?? []} lots={lots.data ?? []} onClose={() => setLotOpen(false)} onDone={() => { setLotOpen(false); setSel(null); h.reload(); }} onUndone={() => h.reload()} />}
     </div>
   );
 }
 
-function LotModal({ ids, lots, onClose, onDone }: { ids: string[]; lots: any[]; onClose: () => void; onDone: () => void }) {
+function LotModal({ ids, animals, lots, onClose, onDone, onUndone }: { ids: string[]; animals: A[]; lots: any[]; onClose: () => void; onDone: () => void; onUndone: () => void }) {
   const { t, farm } = useApp();
+  const undo = useUndo();
   const [lot, setLot] = useState('');
-  const s = useSubmit(async () => { await patch(`/farms/${farm!.id}/animals/lot`, { ids, lot_id: lot === 'none' ? null : lot }); onDone(); });
+  const s = useSubmit(async () => {
+    const fid = farm!.id;
+    // lot d'origine de chaque animal, pour « Annuler »
+    const before = new Map<string | null, string[]>();
+    for (const id of ids) { const k = animals.find((a) => a.id === id)?.lot_id ?? null; before.set(k, [...(before.get(k) ?? []), id]); }
+    await patch(`/farms/${fid}/animals/lot`, { ids, lot_id: lot === 'none' ? null : lot });
+    const name = lot === 'none' ? t('no_lot') : lots.find((l) => l.id === lot)?.name ?? '';
+    undo({ title: t('ch_lot_done', { n: ids.length }), sub: name, undo: async () => { for (const [k, xs] of before) await patch(`/farms/${fid}/animals/lot`, { ids: xs, lot_id: k }); onUndone(); } });
+    onDone();
+  });
   return <Modal title={t('ch_a_lot')} onClose={onClose}>
     <div className="stack-sm">
       <p className="small muted" style={{ margin: 0 }}>{t('ch_lot_for', { n: ids.length })}</p>

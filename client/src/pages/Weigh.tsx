@@ -113,7 +113,7 @@ function WeighOne() {
               </div>
             </div>
           </Card>
-          {animal ? <WeighingForm key={animal.id} animal={animal} last={animal.last_weighing ? { date: animal.last_weighing, weight_kg: animal.last_weight } : null} onSaved={() => { list.reload(); recent.reload(); }} />
+          {animal ? <WeighingForm key={animal.id} animal={animal} last={animal.last_weighing ? { date: animal.last_weighing, weight_kg: animal.last_weight } : null} onSaved={() => { list.reload(); recent.reload(); }} onUndone={() => { list.reload(); recent.reload(); }} />
             : <p className="small muted center">{t('protocol_info')}</p>}
         </div>
       )}
