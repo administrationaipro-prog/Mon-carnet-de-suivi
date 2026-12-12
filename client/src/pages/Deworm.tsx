@@ -4,6 +4,7 @@ import { post, todayIso } from '../api';
 import { useApp } from '../state';
 import { Card, ErrorMsg, Field, Notice, numOrNull, strOrNull, useLoad, useSubmit } from '../components/ui';
 import { useHealthCatalog } from './Health';
+import { shrink } from '../photo';
 
 type Notice = {
   brand: string; product: string; dewormer: string; composition: string; dose_text: { fr: string; en: string }; kg_per_ml: number; max_ml?: number;
@@ -38,6 +39,8 @@ export function Deworm() {
   const [ref, setRef] = useState('');
   const [recall, setRecall] = useState('');
   const [agree, setAgree] = useState(false);
+  const [lot, setLot] = useState('');
+  const [photo, setPhoto] = useState<{ name: string; mime: string; data_base64: string } | null>(null);
   const [done, setDone] = useState<any>(null);
 
   // Animaux de la préconisation pré-cochés
@@ -80,10 +83,11 @@ export function Deworm() {
       decided_by: by, recommendation_id: by === 'vet' ? rec?.id : null, date, treatment_kind: dew?.family === 'anticoccidials' ? 'anticoccidial' : 'dewormer',
       product: prod.trim(), molecule: notice ? dew?.label ?? null : by === 'vet' ? rec?.label : strOrNull(own.molecule) ?? dew?.label ?? null,
       kg_per_ml: kgPerMl ?? null, max_ml: maxMl, route: strOrNull(route ?? ''), withdrawal_days: meatDays ?? null, withdrawal_milk_days: milkDays ?? null,
-      milk_excluded: milkExcluded, recall_date: strOrNull(recall), delivery: by === 'farmer' ? delivery : null, prescription_ref: by === 'farmer' ? strOrNull(ref) : null,
+      milk_excluded: milkExcluded, recall_date: strOrNull(recall), delivery: by === 'farmer' ? delivery : null, prescription_ref: by === 'farmer' ? strOrNull(ref) : null, product_lot: strOrNull(lot),
       declaration_accepted: by === 'farmer' ? agree : undefined, declaration_version: by === 'farmer' ? decl?.version : undefined, declaration_lang: lang,
       animals: rows.map((x) => ({ animal_id: x.a.id, weight_kg: x.w, dose_ml: x.auto ? null : x.dose })),
     });
+    if (photo && (r as any)?.batch_id) await post(`/farms/${farm!.id}/health/batches/${(r as any).batch_id}/product`, { photo });
     setDone({ ...r, rows });
   });
   if (!farm) return null;
@@ -207,6 +211,12 @@ export function Deworm() {
               <button key={n} type="button" aria-pressed={recall === addDays(date, n)} className={`btn small ${recall === addDays(date, n) ? 'primary' : 'ghost'}`} onClick={() => setRecall(recall === addDays(date, n) ? '' : addDays(date, n))}>{t('hp_days', { n })}</button>
             ))}{recall && <span>{d(recall)}</span>}</div>
 
+            <div className="grid2">
+              <Field label={t('ct_lot_label')} hint={t('ct_lot_hint')}><input value={lot} onChange={(e) => setLot(e.target.value)} /></Field>
+              <div className="field"><span className="field-label">{t('ct_product_photo')}</span>
+                <label className="btn small" style={{ alignSelf: 'flex-start' }}>📷 {photo ? t('ct_photo_ok') : t('ct_take_photo')}
+                  <input type="file" accept="image/*" capture="environment" hidden onChange={async (e) => { const x = e.target.files?.[0]; if (x) setPhoto(await shrink(x, 1400)); e.target.value = ''; }} /></label></div>
+            </div>
             {by === 'farmer' && <>
               <fieldset className="radio-list"><legend className="field-label">{t('dw_delivery')} *</legend>
                 {(['prescription', 'care_protocol', 'none'] as const).map((v) => (

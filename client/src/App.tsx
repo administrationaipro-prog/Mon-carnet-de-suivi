@@ -32,6 +32,7 @@ import { VetSpace, FarmVetAccess, VerifyPage } from './pages/Vet';
 import { BreedingHome, ListingPage, BreedingSimulation, ProposalPage } from './pages/Breeding';
 import { ParasiteHome, ExamTour, ParasiteSettingsPage, CoproPage } from './pages/Parasite';
 import { ReproProtocolPage } from './components/ReproProtocol';
+import { ContestPage, AdminContests, AdminContest, AdminEntrySheet } from './pages/Contest';
 
 function AdminFarm() { const { id } = useParams(); return <AdminFarmView id={id!} />; }
 
@@ -99,12 +100,16 @@ function Routed() {
         <Route path="/parasitisme/copro/:id" element={needFarm(<CoproPage />)} />
         <Route path="/veterinaire" element={needFarm(<FarmVetAccess />)} />
         <Route path="/veto" element={<VetSpace />} />
+        <Route path="/concours" element={<ContestPage />} />
         <Route path="/account" element={<Account />} />
         <Route path="/notifications" element={<Notifications />} />
         {(role === 'admin' || role === 'validator') && <Route path="/review" element={<ReviewList />} />}
         {(role === 'admin' || role === 'validator') && <Route path="/review/:id" element={<ReviewDetail />} />}
         {role === 'admin' && <Route path="/admin" element={<Admin />} />}
         {role === 'admin' && <Route path="/admin/farm/:id" element={<AdminFarm />} />}
+        {role === 'admin' && <Route path="/admin/concours" element={<AdminContests />} />}
+        {role === 'admin' && <Route path="/admin/concours/:id" element={<AdminContest />} />}
+        {role === 'admin' && <Route path="/admin/concours/:id/:eid" element={<AdminEntrySheet />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Layout>

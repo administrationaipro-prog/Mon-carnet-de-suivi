@@ -820,7 +820,8 @@ end $$;
 
 -- ===================== Santé : photos, analyses choisies, préconisations du vétérinaire =====================
 alter table files drop constraint if exists files_kind_check;
-alter table files add constraint files_kind_check check (kind in ('copro_source','copro_signed','health_photo','animal_photo'));
+-- liste complète (la contrainte est rejouée à chaque démarrage : elle doit accepter tous les types existants)
+alter table files add constraint files_kind_check check (kind in ('copro_source','copro_signed','health_photo','animal_photo','weighing_photo','birth_photo','treatment_photo'));
 alter table files add column if not exists health_event_id uuid references health_events(id) on delete cascade;
 create index if not exists files_health_event on files(health_event_id) where health_event_id is not null;
 
@@ -1093,3 +1094,138 @@ create policy p_read on feeding_plans for select using (app_can_read(farm_id));
 create policy p_insert on feeding_plans for insert with check (app_can_write(farm_id));
 create policy p_update on feeding_plans for update using (app_can_write(farm_id)) with check (app_can_write(farm_id));
 create policy p_delete on feeding_plans for delete using (app_can_write(farm_id));
+
+-- ===================== Concours des jeunes (croissance 0–90 jours) =====================
+alter table files drop constraint if exists files_kind_check;
+alter table files add constraint files_kind_check check (kind in ('copro_source','copro_signed','health_photo','animal_photo','weighing_photo','birth_photo','treatment_photo'));
+alter table weighings add column if not exists photo_file_id uuid references files(id) on delete set null;
+alter table weighings add column if not exists diet text[];
+alter table births add column if not exists photo_file_id uuid references files(id) on delete set null;
+alter table health_events add column if not exists product_lot text;
+alter table health_events add column if not exists product_photo_id uuid references files(id) on delete set null;
+
+create table if not exists contests (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  species text not null check (species in ('ovine','caprine','both')),
+  birth_from date not null,
+  birth_to date not null,
+  close_date date not null,
+  register_max_days integer not null default 30 check (register_max_days between 1 and 90),
+  deworm_from_day integer not null default 30 check (deworm_from_day between 0 and 100),
+  deworm_to_day integer not null default 60 check (deworm_to_day between 0 and 100),
+  penalty_g_per_day numeric(6,2) not null default 5 check (penalty_g_per_day >= 0),
+  tolerance_pct numeric(5,2) not null default 3 check (tolerance_pct between 0 and 50),
+  podium_size integer not null default 3 check (podium_size between 1 and 10),
+  status text not null default 'open' check (status in ('open','published')),
+  results jsonb,
+  published_at timestamptz,
+  published_by uuid references users(id),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (birth_to >= birth_from),
+  check (deworm_to_day >= deworm_from_day)
+);
+
+create table if not exists contest_validators (
+  contest_id uuid not null references contests(id) on delete cascade,
+  user_id uuid not null references users(id) on delete cascade,
+  kind text not null check (kind in ('vet','referent')),
+  added_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  primary key (contest_id, user_id)
+);
+
+create table if not exists contest_entries (
+  id uuid primary key default gen_random_uuid(),
+  contest_id uuid not null references contests(id) on delete cascade,
+  farm_id uuid not null,
+  animal_id uuid not null,
+  species text not null,
+  sex text not null check (sex in ('M','F')),
+  litter integer not null check (litter between 1 and 3),
+  consent_at timestamptz not null default now(),
+  registered_by uuid references users(id),
+  status text not null default 'active' check (status in ('active','withdrawn','excluded')),
+  excluded_reason text,
+  excluded_by uuid references users(id),
+  control_weight_kg numeric(7,2) check (control_weight_kg > 0),
+  control_date date,
+  control_photo_id uuid,
+  control_tag_checked boolean,
+  control_signature text,
+  control_note text,
+  control_by uuid references users(id),
+  control_at timestamptz,
+  gap_accepted_by uuid references users(id),
+  gap_accepted_at timestamptz,
+  health_status text check (health_status in ('good','not_good')),
+  health_checks jsonb,
+  health_note text,
+  health_signature text,
+  health_date date,
+  health_by uuid references users(id),
+  health_at timestamptz,
+  created_at timestamptz not null default now(),
+  unique (contest_id, animal_id),
+  foreign key (animal_id, farm_id) references animals(id, farm_id) on delete cascade
+);
+create index if not exists contest_entries_farm on contest_entries(farm_id);
+-- Date et poids de naissance figés à l'inscription (une modification ultérieure est signalée à l'organisateur)
+alter table contest_entries add column if not exists entry_birth_date date;
+alter table contest_entries add column if not exists entry_birth_weight_kg numeric(6,2);
+
+-- Photos prises par le validateur (pesée de contrôle) : hors des fichiers de l'exploitation
+create table if not exists contest_files (
+  id uuid primary key default gen_random_uuid(),
+  entry_id uuid not null references contest_entries(id) on delete cascade,
+  mime text not null,
+  size integer not null,
+  sha256 text not null,
+  data bytea not null,
+  uploaded_by uuid references users(id),
+  created_at timestamptz not null default now()
+);
+
+-- Droits : l'éleveur voit et gère ses inscriptions ; l'organisateur et les validateurs passent par le serveur
+-- (app.ctx = 'contest_service'), qui limite la lecture aux animaux inscrits.
+alter table contests enable row level security;
+alter table contests force row level security;
+drop policy if exists p_read on contests;
+drop policy if exists p_service on contests;
+create policy p_read on contests for select using (app_uid() is not null);
+create policy p_service on contests for all using (current_setting('app.ctx', true) = 'contest_service') with check (current_setting('app.ctx', true) = 'contest_service');
+
+alter table contest_validators enable row level security;
+alter table contest_validators force row level security;
+drop policy if exists p_read on contest_validators;
+drop policy if exists p_service on contest_validators;
+create policy p_read on contest_validators for select using (user_id = app_uid());
+create policy p_service on contest_validators for all using (current_setting('app.ctx', true) = 'contest_service') with check (current_setting('app.ctx', true) = 'contest_service');
+
+alter table contest_entries enable row level security;
+alter table contest_entries force row level security;
+drop policy if exists p_read on contest_entries;
+drop policy if exists p_insert on contest_entries;
+drop policy if exists p_update on contest_entries;
+drop policy if exists p_service on contest_entries;
+create policy p_read on contest_entries for select using (app_can_read(farm_id));
+create policy p_insert on contest_entries for insert with check (app_can_write(farm_id));
+create policy p_update on contest_entries for update using (app_can_write(farm_id)) with check (app_can_write(farm_id));
+create policy p_service on contest_entries for all using (current_setting('app.ctx', true) = 'contest_service') with check (current_setting('app.ctx', true) = 'contest_service');
+
+alter table contest_files enable row level security;
+alter table contest_files force row level security;
+drop policy if exists p_service on contest_files;
+create policy p_service on contest_files for all using (current_setting('app.ctx', true) = 'contest_service') with check (current_setting('app.ctx', true) = 'contest_service');
+
+do $$
+declare t text;
+begin
+  foreach t in array array['animals','weighings','births','health_events','repro_events','files','feeding_plans','lots']
+  loop
+    execute format('drop policy if exists p_contest_service on %I', t);
+    execute format('create policy p_contest_service on %I for select using (current_setting(''app.ctx'', true) = ''contest_service'')', t);
+  end loop;
+end $$;

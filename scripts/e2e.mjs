@@ -925,10 +925,114 @@ try {
   await desk.setViewportSize({ width: 1366, height: 900 });
   log('Fiche de cession : vente enregistrée, fiche pour l’acheteur ouverte depuis le registre (acheteur repris, prix privé par défaut), PDF téléchargé ; bouton sur la fiche de l’animal');
 
+  // ---------- Concours des jeunes : inscription, suivi, fiche complète, contrôles, publication ----------
+  const dayIso = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const contest = await adminPost('/admin/contests', { name: `Concours des jeunes ${RUN}`, species: 'ovine', birth_from: dayIso(-200), birth_to: dayIso(0), close_date: dayIso(30) });
+  if (contest.status !== 200) throw new Error('concours non créé : ' + JSON.stringify(contest));
+  const kid = contest.body.id;
+  const lambC = (await post(`/farms/${farmId}/animals`, { internal_id: `PERLE-${RUN.slice(-4)}`, name: 'Perle-2027-2', sex: 'M', birth_date: dayIso(-8), breed_code: 'BLACKBELLY', birth: { litter_size: 2, birth_weight_kg: 4.1 } })).body;
+  if (!lambC.id) throw new Error('agneau non créé : ' + JSON.stringify(lambC));
+  await desk.setViewportSize({ width: 390, height: 860 });
+  await desk.goto(`${BASE}/herd/${lambC.id}`);
+  await expectText(desk, `Concours des jeunes ${RUN}`);
+  const cc = desk.locator('.ct-card', { hasText: `Concours des jeunes ${RUN}` });
+  await cc.getByText('Ovin · Mâle · Naissance double').waitFor();
+  await shot(desk, '18a-concours-inscription');
+  if (!(await cc.getByRole('button', { name: /Inscrire au concours/ }).isDisabled())) throw new Error('inscription possible sans l’accord de l’éleveur');
+  await cc.getByLabel(/J’accepte que l’organisateur du concours/).check();
+  await cc.getByRole('button', { name: /Inscrire au concours/ }).click();
+  await expectText(desk, 'Croissance depuis la naissance');
+  await expectText(desk, 'Le classement reste caché');
+  // 85 jours plus tard (dates décalées en base, dans le contexte RLS de l'éleveur)
+  await asUser(FARMER.email, 'update animals set birth_date = birth_date - 85 where id = $1', [lambC.id]);
+  await asUser(FARMER.email, 'update contest_entries set entry_birth_date = entry_birth_date - 85 where animal_id = $1', [lambC.id]);
+  const jpg = await desk.screenshot({ type: 'jpeg', quality: 60, clip: { x: 0, y: 0, width: 240, height: 180 } });
+  const jpgB64 = jpg.toString('base64');
+  await desk.reload();
+  await desk.locator('input[aria-label="Prendre la photo"]').setInputFiles({ name: 'naissance.jpg', mimeType: 'image/jpeg', buffer: jpg });
+  await desk.getByText('Photo de naissance à ajouter').waitFor({ state: 'detached' });
+  for (const [d, kg] of [[-63, 13.2], [-33, 22.4]]) {
+    const w = (await post(`/farms/${farmId}/animals/${lambC.id}/weighings`, { date: dayIso(d), weight_kg: kg, confirm: true, diet: d === -63 ? ['milk', 'concentrate'] : ['milk', 'concentrate', 'hay'] })).body;
+    const ph = (await post(`/farms/${farmId}/weighings/${w.id}/photo`, { name: 'p.jpg', mime: 'image/jpeg', data_base64: jpgB64 })).body;
+    if (!ph.file_id) throw new Error('photo de pesée refusée : ' + JSON.stringify(ph));
+  }
+  // pesée J90 depuis la fiche : photo et alimentation demandées
+  await desk.reload();
+  await desk.getByRole('button', { name: 'Nouvelle pesée', exact: true }).click();
+  const wd = desk.getByRole('dialog');
+  await wd.getByText('Concours : photo et alimentation').waitFor();
+  await wd.locator('input[aria-label="Photo de l’agneau"]').setInputFiles({ name: 'j90.jpg', mimeType: 'image/jpeg', buffer: jpg });
+  await wd.getByRole('button', { name: /Photo prête/ }).waitFor();
+  for (const k of ['🌾 Grain, granulés', '🌿 Foin', 'Sevré']) await wd.getByRole('button', { name: k }).click();
+  await wd.getByLabel('Poids (kg)').first().fill('33,5');
+  await shot(desk, '18b-concours-pesee-photo');
+  await wd.getByRole('button', { name: /Enregistrer la pesée/ }).click();
+  await expectText(desk, 'Pesée enregistrée');
+  await wd.getByRole('button', { name: 'Fermer' }).click();
+  // vermifuge J45 avec n° de lot et photo du produit
+  const tr = (await post(`/farms/${farmId}/health/treatments`, { decided_by: 'farmer', date: dayIso(-48), product: 'Cydectine 0,1 % solution orale pour ovins', kg_per_ml: 5, delivery: 'prescription', prescription_ref: 'ORD-27',
+    product_lot: 'L24-118', animals: [{ animal_id: lambC.id, weight_kg: 16 }], declaration_accepted: true, declaration_version: '2026-12-v1' })).body;
+  await post(`/farms/${farmId}/health/batches/${tr.batch_id}/product`, { photo: { name: 'flacon.jpg', mime: 'image/jpeg', data_base64: jpgB64 } });
+  await desk.reload();
+  await expectText(desk, '(J45) ✓');
+  await expectText(desk, '316 g/j');
+  await cc.scrollIntoViewIfNeeded();
+  await shot(desk, '18c-concours-suivi-eleveur');
+  // l'organisateur : classement en direct, fiche complète, validateurs
+  const addVal = await adminPost(`/admin/contests/${kid}/validators`, { email: VET.email, kind: 'vet' });
+  if (addVal.status !== 200) throw new Error('validateur non ajouté : ' + JSON.stringify(addVal));
+  await admin.goto(`${BASE}/admin/concours/${kid}`);
+  await expectText(admin, 'Perle-2027-2');
+  await expectText(admin, 'pesée à contrôler');
+  if (!(await admin.getByRole('button', { name: /Publier les résultats/ }).isDisabled())) throw new Error('publication possible sans contrôle');
+  await shot(admin, '18d-concours-admin-classement');
+  await admin.getByRole('link', { name: /Perle-2027-2/ }).click();
+  await expectText(admin, 'Cydectine');
+  await expectText(admin, 'lot L24-118');
+  await admin.locator('.ct-thumbs img').first().waitFor();
+  if ((await admin.locator('.ct-thumbs img').count()) < 5) throw new Error('photos manquantes dans la fiche');
+  await expectText(admin, '🌾 Grain, granulés dès J30');
+  await shot(admin, '18e-concours-admin-fiche');
+  // le vétérinaire du concours : pesée de contrôle puis contrôle santé
+  const sign = async (pg) => { await pg.locator('.sigpad').last().scrollIntoViewIfNeeded(); const box = await pg.locator('.sigpad').last().boundingBox(); await pg.mouse.move(box.x + 20, box.y + 30); await pg.mouse.down(); await pg.mouse.move(box.x + 120, box.y + 50, { steps: 8 }); await pg.mouse.move(box.x + 200, box.y + 20, { steps: 8 }); await pg.mouse.up(); };
+  await vetP.goto(`${BASE}/concours`);
+  await expectText(vetP, `Contrôles à faire — Concours des jeunes ${RUN}`);
+  await vetP.getByRole('button', { name: /Pesée de contrôle/ }).click();
+  const cd = vetP.getByRole('dialog');
+  await cd.getByLabel('Poids (kg)').fill('33.2');
+  await cd.getByLabel(/Boucle vérifiée/).check();
+  await cd.locator('input[aria-label="Photo du contrôle"]').setInputFiles({ name: 'ctrl.jpg', mimeType: 'image/jpeg', buffer: jpg });
+  await cd.getByRole('button', { name: /Photo prête/ }).waitFor();
+  await sign(vetP);
+  await shot(vetP, '18f-concours-pesee-controle');
+  await cd.getByRole('button', { name: /Valider la pesée/ }).click();
+  await cd.waitFor({ state: 'detached' });
+  await vetP.getByRole('button', { name: /Contrôle santé/ }).click();
+  const hd = vetP.getByRole('dialog');
+  await hd.getByLabel('FAMACHA (1–5)').fill('2');
+  await hd.getByLabel('État corporel (1–5)').fill('3.5');
+  for (const z of ['État général', 'Yeux, muqueuses', 'Parasites', 'Aplombs, pattes']) await hd.locator('.ct-zones > div', { hasText: z }).getByRole('button', { name: 'Normal', exact: true }).click();
+  await hd.getByLabel('Animal en bonne santé').check();
+  await sign(vetP);
+  await shot(vetP, '18g-concours-controle-sante');
+  await hd.getByRole('button', { name: /Valider le contrôle santé/ }).click();
+  await hd.waitFor({ state: 'detached' });
+  // publication puis résultats visibles par l'éleveur
+  await admin.goto(`${BASE}/admin/concours/${kid}`);
+  await expectText(admin, 'bonne santé');
+  admin.once('dialog', (dlg) => dlg.accept());
+  await admin.getByRole('button', { name: /Publier les résultats/ }).click();
+  await expectText(admin, 'Résultats publiés le');
+  await desk.goto(`${BASE}/concours`);
+  await expectText(desk, 'Perle-2027-2 · vous');
+  await shot(desk, '18h-concours-resultats');
+  await desk.setViewportSize({ width: 1366, height: 900 });
+  log('Concours des jeunes : inscription depuis la fiche (accord de l’éleveur), pesées avec photo et alimentation, vermifuge avec lot et photo, classement caché à l’éleveur, fiche complète pour l’organisateur, pesée de contrôle et contrôle santé par le vétérinaire, publication');
+
   // ---------- Aucune page ne doit déborder horizontalement sur un petit téléphone ----------
   await desk.setViewportSize({ width: 360, height: 740 });
   const overflowing = [];
-  for (const path of ['/', '/herd', '/herd?f=exited', `/herd/${b1.id}`, '/herd/new', '/herd/new?full=1', `/herd/sortie?ids=${b1.id}`, '/weigh', '/analytics', '/feeding', '/stock', '/boutique', '/health', '/repro', '/repro?tab=test', '/repro?tab=carrieres', '/repro/lutte', '/repro/mise-bas', '/repro/echographie', '/repro/journal', '/parcels', '/members', '/collective', '/account', '/notifications', '/installer', '/parasitisme', '/parasitisme/tournee', '/parasitisme/seuils/ovine', '/veterinaire', '/saillies', '/saillies?tab=mine', '/registre']) {
+  for (const path of ['/', '/herd', '/herd?f=exited', `/herd/${b1.id}`, '/herd/new', '/herd/new?full=1', `/herd/sortie?ids=${b1.id}`, '/weigh', '/analytics', '/feeding', '/stock', '/boutique', '/health', '/repro', '/repro?tab=test', '/repro?tab=carrieres', '/repro/lutte', '/repro/mise-bas', '/repro/echographie', '/repro/journal', '/parcels', '/members', '/collective', '/account', '/notifications', '/installer', '/parasitisme', '/parasitisme/tournee', '/parasitisme/seuils/ovine', '/veterinaire', '/saillies', '/saillies?tab=mine', '/registre', '/concours']) {
     await desk.goto(BASE + path); await desk.waitForTimeout(400);
     const extra = await desk.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (extra > 1) overflowing.push(`${path} (+${extra}px)`);

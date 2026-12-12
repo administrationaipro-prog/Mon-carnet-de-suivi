@@ -268,11 +268,14 @@ animalsRouter.delete('/animals/:id', h(async (c) => {
 }));
 
 // ---------- Pesées / mesures ----------
+/** Alimentation de l'agneau notée à la pesée (suivi du concours des jeunes). */
+export const DIETS = ['milk', 'concentrate', 'hay', 'pasture', 'weaned'] as const;
 const zWeighing = z.object({
   date: zDate, weight_kg: z.number(), height_cm: z.number().positive().max(300).nullable().optional(),
   length_cm: z.number().positive().max(300).nullable().optional(), note: zOptText(500),
   confirm: z.boolean().optional(), client_uuid: z.string().uuid().optional(), reason: zOptText(500),
   source: z.enum(['manual', 'offline_sync']).optional(),
+  diet: z.array(z.enum(DIETS)).max(5).optional().nullable().transform((v) => (v && v.length ? [...new Set(v)] : null)),
 });
 
 async function runChecks(c: Ctx, animal: any, b: z.infer<typeof zWeighing>, selfId?: string) {
@@ -297,9 +300,9 @@ animalsRouter.post('/animals/:id/weighings', h(async (c) => {
   }
   const warnings = await runChecks(c, a, b);
   const { rows } = await c.db.query(
-    `insert into weighings (farm_id, animal_id, date, weight_kg, height_cm, length_cm, operator_id, source, client_uuid, note)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) returning *`,
-    [fid(c), a.id, b.date, b.weight_kg, b.height_cm ?? null, b.length_cm ?? null, c.user.id, b.source ?? 'manual', b.client_uuid ?? null, b.note]);
+    `insert into weighings (farm_id, animal_id, date, weight_kg, height_cm, length_cm, operator_id, source, client_uuid, note, diet)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning *`,
+    [fid(c), a.id, b.date, b.weight_kg, b.height_cm ?? null, b.length_cm ?? null, c.user.id, b.source ?? 'manual', b.client_uuid ?? null, b.note, b.diet]);
   await audit(c.db, { actor: c.user.id, action: 'weighing.created', resource: 'weighing', resourceId: rows[0].id, farmId: fid(c), details: warnings.length ? { confirmed_warnings: warnings } : undefined, ip: c.ip });
   return { ...rows[0], warnings };
 }));
@@ -314,8 +317,8 @@ animalsRouter.put('/weighings/:wid', h(async (c) => {
   const a = await getAnimal(c, cur.rows[0].animal_id);
   await runChecks(c, a, b, cur.rows[0].id);
   const { rows } = await c.db.query(
-    `update weighings set date=$3, weight_kg=$4, height_cm=$5, length_cm=$6, note=$7, updated_at = now() where id = $1 and farm_id = $2 returning *`,
-    [cur.rows[0].id, fid(c), b.date, b.weight_kg, b.height_cm ?? null, b.length_cm ?? null, b.note]);
+    `update weighings set date=$3, weight_kg=$4, height_cm=$5, length_cm=$6, note=$7, diet = coalesce($8, diet), updated_at = now() where id = $1 and farm_id = $2 returning *`,
+    [cur.rows[0].id, fid(c), b.date, b.weight_kg, b.height_cm ?? null, b.length_cm ?? null, b.note, b.diet]);
   await recordHistory(c.db, { farmId: fid(c), table: 'weighings', recordId: cur.rows[0].id, actor: c.user.id, action: 'update', before: cur.rows[0], after: rows[0], reason: b.reason });
   await audit(c.db, { actor: c.user.id, action: 'weighing.corrected', resource: 'weighing', resourceId: cur.rows[0].id, farmId: fid(c), ip: c.ip });
   return rows[0];
