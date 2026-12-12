@@ -886,8 +886,16 @@ try {
   await desk.getByRole('tab', { name: 'Aujourd’hui' }).click();
   await bp.getByRole('button', { name: /Rentrer le lot/ }).click();
   await bp.getByText('au pré').waitFor({ state: 'detached' });
+  // barre du bas : Registre et Boutique au pouce, plus de doublon du menu ☰
+  const tb = desk.locator('.tabbar');
+  await tb.getByRole('link', { name: 'Boutique' }).click();
+  await desk.waitForURL(/\/boutique$/);
+  await tb.getByRole('link', { name: 'Registre' }).click();
+  await desk.waitForURL(/\/registre$/);
+  if (await tb.getByText('Plus', { exact: true }).count()) throw new Error('« Plus » ne doit plus doubler le menu ☰');
+  await shot(desk, '16d-barre-du-bas');
   await desk.setViewportSize({ width: 1366, height: 900 });
-  log('Alimentation : ration réglée une fois (banane verte), « Donné » d’un toucher retire le foin du stock, annulé, ration du jour changée sans retrait, pâturage puis retour');
+  log('Alimentation : ration réglée une fois (banane verte), « Donné » d’un toucher retire le foin du stock, annulé, ration du jour changée sans retrait, pâturage puis retour ; barre du bas : Registre et Boutique');
 
   // ---------- Aucune page ne doit déborder horizontalement sur un petit téléphone ----------
   await desk.setViewportSize({ width: 360, height: 740 });
