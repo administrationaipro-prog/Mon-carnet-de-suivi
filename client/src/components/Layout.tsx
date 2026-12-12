@@ -121,7 +121,8 @@ export function Layout({ children }: { children: ReactNode }) {
             {tab('/', 'nav_home', 'home')}
             {tab('/herd', 'nav_herd', 'list')}
             {canWrite && <button className="fab" aria-label={t('v3_add')} aria-haspopup="dialog" aria-expanded={sheet} onClick={() => { setMenu(false); setSheet(true); }}><Icon name="plus" size={28} stroke={2.6} /></button>}
-            {tab('/analytics', 'nav_analytics', 'chart')}
+            {tab('/registre', 'nav_register', 'book')}
+            {tab('/boutique', 'nav_shop', 'cart')}
           </>
         ) : (
           <>
@@ -130,7 +131,8 @@ export function Layout({ children }: { children: ReactNode }) {
             {tab('/account', 'nav_account', 'user')}
           </>
         )}
-        <button onClick={() => setMenu(!menu)} aria-expanded={menu}><span className="tab-ic"><Icon name={menu ? 'x' : 'menu'} /></span><small>{t('nav_more')}</small></button>
+        {/* éleveur : le menu complet est en haut à gauche (☰), la barre garde des pages utiles au pouce */}
+        {(isVet || !hasFarm) && <button onClick={() => setMenu(!menu)} aria-expanded={menu}><span className="tab-ic"><Icon name={menu ? 'x' : 'menu'} /></span><small>{t('nav_more')}</small></button>}
       </nav>
       {sheet && <ActionSheet onClose={() => setSheet(false)} />}
       {search && <AnimalSearch onClose={() => setSearch(false)} />}
