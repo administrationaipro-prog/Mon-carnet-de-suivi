@@ -286,7 +286,7 @@ const zTreat = z.object({
   kg_per_ml: z.number().positive().max(1000).nullable().optional(), max_ml: z.number().positive().max(1000).nullable().optional(), route: zOptText(100),
   withdrawal_days: z.number().int().min(0).max(365).nullable().optional(), withdrawal_milk_days: z.number().int().min(0).max(365).nullable().optional(),
   milk_excluded: z.boolean().default(false), recall_date: zDate.nullable().optional(),
-  delivery: z.enum(['prescription', 'care_protocol', 'none']).nullable().optional(), prescription_ref: zOptText(80),
+  delivery: z.enum(['prescription', 'care_protocol', 'none']).nullable().optional(), prescription_ref: zOptText(80), product_lot: zOptText(60),
   declaration_accepted: z.boolean().optional(), declaration_version: z.string().max(40).optional(), declaration_lang: z.enum(['fr', 'en']).default('fr'), note: zOptText(1000),
   animals: z.array(z.object({ animal_id: z.string().uuid(), weight_kg: z.number().positive().max(300).nullable().optional(), dose_ml: z.number().positive().max(1000).nullable().optional() })).min(1).max(500),
 }).refine((v) => !v.recall_date || v.recall_date > v.date, { message: 'recall_before_date', path: ['recall_date'] });
@@ -330,11 +330,11 @@ healthPlusRouter.post('/health/treatments', h(async (c) => {
   for (const l of lines) {
     await c.db.query(
       `insert into health_events (farm_id, animal_id, date, type, treatment_kind, molecule, product, dose, treatment, withdrawal_days, withdrawal_milk_days, milk_excluded,
-         recall_date, note, author_id, recommendation_id, decided_by, delivery, prescription_ref, weight_kg, dose_ml, route, batch_id, declaration)
-       values ($1,$2,$3,'treatment',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)`,
+         recall_date, note, author_id, recommendation_id, decided_by, delivery, prescription_ref, weight_kg, dose_ml, route, batch_id, declaration, product_lot)
+       values ($1,$2,$3,'treatment',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)`,
       [fid(c), l.a.id, b.date, b.treatment_kind, rec ? rec.label : b.molecule, b.product, `${String(l.dose).replace('.', ',')} mL`, b.route,
        meat, b.withdrawal_milk_days ?? null, b.milk_excluded, b.recall_date ?? null, b.note, c.user.id, rec?.id ?? null, b.decided_by,
-       rec ? 'prescription' : b.delivery, b.prescription_ref, l.weight, l.dose, b.route, batch, declaration]);
+       rec ? 'prescription' : b.delivery, b.prescription_ref, l.weight, l.dose, b.route, batch, declaration, b.product_lot]);
   }
   await audit(c.db, { actor: c.user.id, action: b.decided_by === 'farmer' ? 'health.self_medication_declared' : 'health.vet_treatment_recorded', resource: 'health_batch', resourceId: batch,
     farmId: fid(c), ip: c.ip, details: { product: b.product, animals: lines.length, hash: declaration?.hash ?? null, recommendation: rec?.id ?? null } });

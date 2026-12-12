@@ -75,6 +75,7 @@ export function Layout({ children }: { children: ReactNode }) {
     ...(!hasFarm && role === 'analyst' ? [['/collective', 'nav_collective', 'globe'] as [string, string, IconName]] : []),
     ...(role === 'admin' || role === 'validator' ? [['/review', 'nav_review', 'shield'] as [string, string, IconName]] : []),
     ...(role === 'admin' ? [['/admin', 'nav_admin', 'gear'] as [string, string, IconName]] : []),
+    ['/concours', 'nav_contest', 'trophy'],
     ['/notifications', 'nav_notifications', 'bell'], ['/account', 'nav_account', 'user'],
   ];
   const tab = (to: string, k: string, icon: IconName) => (

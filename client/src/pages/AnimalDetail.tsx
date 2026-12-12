@@ -12,6 +12,7 @@ import { ShareForBreeding } from './Breeding';
 import { Gestations } from '../components/Gestations';
 import { AnimalPortrait, PortraitEditor } from '../components/AnimalPortrait';
 import { CessionSheet } from '../components/Cession';
+import { ContestCard } from './Contest';
 
 const SEV: Record<string, string> = { mild: '🙂', watch: '😟', urgent: '🚨' };
 /** Icône de la frise santé selon le type d'événement. */
@@ -35,6 +36,7 @@ export function AnimalDetail() {
   const [edit, setEdit] = useState<any | null>(null);
   const [tab, setTab] = useState<'growth' | 'health' | 'family' | 'repro'>('growth');
   const [cession, setCession] = useState(false);
+  const [inContest, setInContest] = useState(false);
   const canWrite = farm?.role === 'owner' || farm?.role === 'collaborator';
   const resolve = useSubmit(async (hid: string, resolved: boolean) => { await patch(`/farms/${farm!.id}/health/${hid}/resolve`, { resolved }); a.reload(); });
   const remove = useSubmit(async () => {
@@ -90,6 +92,7 @@ export function AnimalDetail() {
       {farm.role !== 'vet' && <button type="button" className="cs-cta" onClick={() => setCession(true)}>
         <span aria-hidden>📄</span><span><b>{t('cs_btn')}</b><small>{x.status === 'active' ? t('cs_cta_before') : t('cs_cta_after')}</small></span><b aria-hidden>›</b>
       </button>}
+      {farm.role !== 'vet' && x.birth_date && <ContestCard key={`${x.id}-${g.count}`} animalId={x.id} canWrite={canWrite} onState={setInContest} />}
       {cession && <CessionSheet ids={[x.id]} title={x.name ?? x.official_id ?? x.internal_id} buyer={x.exit_buyer} onClose={() => setCession(false)} />}
       <ErrorMsg error={remove.error} />
       <div className="seg-tabs" role="tablist" aria-label={t('identity')}>
@@ -243,7 +246,7 @@ export function AnimalDetail() {
         </Card>
       )}
 
-      {weighOpen && <Modal title={`${t('nav_weigh')} — ${x.internal_id}`} onClose={() => setWeighOpen(false)}><WeighingForm animal={x} last={g.last} onSaved={() => { a.reload(); }} onUndone={() => a.reload()} /></Modal>}
+      {weighOpen && <Modal title={`${t('nav_weigh')} — ${x.internal_id}`} onClose={() => setWeighOpen(false)}><WeighingForm animal={x} last={g.last} contest={inContest} onSaved={() => { a.reload(); }} onUndone={() => a.reload()} /></Modal>}
       {edit && <EditWeighing w={edit} onClose={() => setEdit(null)} onDone={() => { setEdit(null); a.reload(); hist.reload(); }} />}
     </div>
   );

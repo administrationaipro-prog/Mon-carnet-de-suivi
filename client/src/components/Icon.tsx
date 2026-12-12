@@ -40,6 +40,8 @@ const P: Record<string, string> = {
   book: 'M4 5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM4 19V5M19 19v2H6M8 7h7M8 11h5',
   contrast: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 3v18M12 7h4.5M12 11h6.5M12 15h6M12 19h3',
   search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4',
+  trophy: 'M8 4h8v5a4 4 0 01-8 0zM8 6H5a3 3 0 003 4M16 6h3a3 3 0 01-3 4M12 13v4M8.5 20h7M10 17h4',
+  camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a3.5 3.5 0 100-7 3.5 3.5 0 000 7z',
   dna: 'M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9M9.5 6.5h5M9.5 17.5h5',
 };
 
