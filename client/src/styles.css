@@ -1081,3 +1081,53 @@ html[data-text="xl"] { font-size: 125%; } html[data-text="xl"] body { font-size:
 
 /* « Appuyez encore une fois pour quitter » (application installée) */
 .exit-toast { position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 200; background: #241420; color: #fff; padding: .65rem 1.1rem; border-radius: 999px; font-size: .9rem; font-weight: 650; box-shadow: var(--shadow-lg); white-space: nowrap; max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis; animation: tk-fade .2s ease-out; }
+
+/* ---------- Mes comptes ---------- */
+.fi-periods { display: flex; gap: .4rem; flex-wrap: wrap; }
+.fi-periods button { flex: 1; min-width: 5.5rem; border: 1.5px solid var(--border); background: var(--surface); color: var(--muted); border-radius: 999px; padding: .45rem .6rem; font: inherit; font-size: .85rem; font-weight: 750; cursor: pointer; }
+.fi-periods button.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }
+.fi-hero { padding: 1.1rem 1.2rem 1rem; }
+.fi-hero-l { font-size: .7rem; font-weight: 800; letter-spacing: .05em; opacity: .85; }
+.fi-big { font-size: 2.3rem; font-weight: 850; letter-spacing: -.03em; line-height: 1.1; margin: .15rem 0 .7rem; }
+.fi-big.pos { color: #7FE0A8; } .fi-big.neg { color: #FFB4A8; }
+.fi-two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; font-size: .8rem; }
+.fi-two b { display: block; font-size: 1.15rem; }
+.fi-bar { height: 7px; border-radius: 99px; background: rgba(255, 255, 255, .18); overflow: hidden; margin-top: .3rem; }
+.fi-bar i { display: block; height: 100%; border-radius: 99px; } .fi-bar i.income { background: #7FE0A8; } .fi-bar i.expense { background: #F6B57C; }
+.fi-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.fi-tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .7rem .8rem; min-width: 0; }
+.fi-tile small { display: block; color: var(--muted); font-size: .75rem; font-weight: 700; }
+.fi-tile b { font-size: 1.25rem; } .fi-tile em { display: block; font-style: normal; font-size: .72rem; color: var(--muted); }
+.fi-note { background: var(--primary-softer); border: 1px solid var(--primary-soft); border-radius: var(--radius-sm); padding: .7rem .9rem; }
+.fi-note small { display: block; color: var(--muted); font-size: .75rem; font-weight: 700; } .fi-note b { font-size: .95rem; }
+.fi-chart { margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: .8rem .9rem .5rem; }
+.fi-chart rect.income, .fi-leg i.income { fill: var(--ok); background: var(--ok); } .fi-chart rect.expense, .fi-leg i.expense { fill: var(--accent); background: var(--accent); }
+.fi-leg { font-size: .72rem; color: var(--muted); font-weight: 700; } .fi-leg i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin: 0 .25rem 0 .55rem; }
+.fi-axis { stroke: var(--border); } .fi-mlabel { font-size: 8px; fill: var(--muted); }
+.fi-pos { color: var(--ok); } .fi-neg { color: var(--danger); }
+.fi-cats, .fi-ops { list-style: none; margin: 0; padding: 0; }
+.fi-cat { width: 100%; display: grid; grid-template-columns: 26px 1fr auto; grid-template-rows: auto auto; gap: .2rem .55rem; align-items: center; background: none; border: none; padding: .45rem 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.fi-cat-ic { grid-row: span 2; font-size: 1.15rem; } .fi-cat-name { font-weight: 700; font-size: .92rem; }
+.fi-cat-bar { grid-column: 2; height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.fi-cat-bar i { display: block; height: 100%; border-radius: 99px; } .fi-cat-bar i.expense { background: var(--accent); } .fi-cat-bar i.income { background: var(--ok); }
+.fi-cat-pct { grid-column: 3; text-align: right; font-size: .72rem; }
+.fi-auto { display: inline-block; font-size: .68rem; font-weight: 800; background: var(--info-soft); color: var(--info); border-radius: 99px; padding: .05rem .45rem; margin-left: .35rem; vertical-align: 1px; }
+.fi-ops { margin: .2rem 0 .4rem; }
+.fi-op { display: flex; align-items: center; gap: .3rem; border-bottom: 1px solid var(--grid); }
+.fi-op:last-child { border-bottom: none; }
+.fi-op-btn { flex: 1; min-width: 0; display: flex; align-items: center; gap: .6rem; padding: .55rem 0; background: none; border: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+div.fi-op-btn { cursor: default; }
+.fi-op-ic { font-size: 1.05rem; flex: none; } .fi-op-main { flex: 1; min-width: 0; display: grid; }
+.fi-op-main b { font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .fi-op-main small { font-size: .74rem; }
+.fi-op-amt { white-space: nowrap; font-size: .9rem; } .fi-op-amt.income { color: var(--ok); } .fi-op-amt.expense { color: var(--danger); }
+.fi-receipt { text-decoration: none; font-size: 1rem; padding: .3rem; }
+.fi-seg { display: flex; background: var(--surface-2); border-radius: 12px; padding: 3px; }
+.fi-seg button { flex: 1; border: none; background: none; padding: .55rem; border-radius: 10px; font: inherit; font-weight: 800; color: var(--muted); cursor: pointer; }
+.fi-seg button.on { background: var(--surface); box-shadow: 0 2px 6px -3px rgba(0, 0, 0, .3); } .fi-seg button.on.expense { color: var(--danger); } .fi-seg button.on.income { color: var(--ok); }
+.fi-amount { display: flex; align-items: center; gap: .4rem; } .fi-amount input { font-size: 1.6rem; font-weight: 800; text-align: right; } .fi-amount span { font-size: 1.4rem; font-weight: 800; }
+.fi-lbl { font-size: .85rem; font-weight: 700; margin-bottom: .35rem; }
+.fi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+.fi-grid button { border: 1.5px solid var(--border); background: var(--surface); border-radius: 12px; padding: .5rem .2rem; font: inherit; font-size: .74rem; font-weight: 750; line-height: 1.2; color: inherit; cursor: pointer; min-height: 60px; }
+.fi-grid button i { display: block; font-style: normal; font-size: 1.15rem; margin-bottom: .15rem; }
+.fi-grid button.on { border-color: var(--primary-bright); background: var(--primary-soft); color: var(--primary); }
+.danger-text { color: var(--danger); }

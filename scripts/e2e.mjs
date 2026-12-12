@@ -1093,10 +1093,33 @@ try {
   await desk.setViewportSize({ width: 1366, height: 900 });
   log('Bouton retour : d’une rubrique à l’autre, « retour » ramène à l’accueil ; sur l’accueil, « Appuyez encore une fois pour quitter », puis le second appui ferme l’application');
 
+  // ---------- Mes comptes : tableau de bord économique ----------
+  await desk.setViewportSize({ width: 390, height: 860 });
+  await desk.goto(`${BASE}/comptes`);
+  await desk.locator('.fi-hero').waitFor();
+  await desk.getByRole('button', { name: '＋ Dépense / recette' }).click();
+  await desk.getByLabel('Montant TTC').fill('85');
+  await desk.getByRole('button', { name: 'Santé & vétérinaire' }).click();
+  await desk.getByLabel('Fournisseur').fill('Clinique du Lamentin');
+  await desk.getByLabel('Libellé').fill(`Visite vétérinaire ${RUN}`);
+  await desk.getByLabel('Dont TVA (facultatif)').fill('6.68');
+  await shot(desk, '21b-comptes-saisie');
+  await desk.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await expectText(desk, `Visite vétérinaire ${RUN}`);
+  await desk.locator('.fi-cat', { hasText: 'Santé & vétérinaire' }).first().click();
+  await desk.locator('.fi-ops').first().waitFor();
+  await shot(desk, '21a-comptes');
+  const exp = await desk.evaluate(async (fid) => { const today = new Date().toISOString().slice(0, 10); const y = today.slice(0, 4);
+    const r = await fetch(`/api/farms/${fid}/finance/export.csv?from=${y}-01-01&to=${y}-12-31`); const p = await fetch(`/api/farms/${fid}/finance/export.pdf?from=${y}-01-01&to=${y}-12-31`);
+    return [r.status, (await r.text()).includes('Visite vétérinaire'), p.status]; }, farmId);
+  if (exp[0] !== 200 || !exp[1] || exp[2] !== 200) throw new Error('export des comptes : ' + JSON.stringify(exp));
+  await desk.setViewportSize({ width: 1366, height: 900 });
+  log('Mes comptes : résultat de l’année, dépense saisie (poste, fournisseur, TVA), détail par poste, exports tableur et PDF');
+
   // ---------- Aucune page ne doit déborder horizontalement sur un petit téléphone ----------
   await desk.setViewportSize({ width: 360, height: 740 });
   const overflowing = [];
-  for (const path of ['/', '/herd', '/herd?f=exited', `/herd/${b1.id}`, '/herd/new', '/herd/new?full=1', `/herd/sortie?ids=${b1.id}`, '/weigh', '/analytics', '/feeding', '/stock', '/boutique', '/health', '/repro', '/repro?tab=test', '/repro?tab=carrieres', '/repro/lutte', '/repro/mise-bas', '/repro/echographie', '/repro/journal', '/parcels', '/members', '/collective', '/account', '/notifications', '/installer', '/parasitisme', '/parasitisme/tournee', '/parasitisme/seuils/ovine', '/veterinaire', '/saillies', '/saillies?tab=mine', '/registre', '/concours']) {
+  for (const path of ['/', '/herd', '/herd?f=exited', `/herd/${b1.id}`, '/herd/new', '/herd/new?full=1', `/herd/sortie?ids=${b1.id}`, '/weigh', '/analytics', '/feeding', '/stock', '/boutique', '/health', '/repro', '/repro?tab=test', '/repro?tab=carrieres', '/repro/lutte', '/repro/mise-bas', '/repro/echographie', '/repro/journal', '/parcels', '/members', '/collective', '/account', '/notifications', '/installer', '/parasitisme', '/parasitisme/tournee', '/parasitisme/seuils/ovine', '/veterinaire', '/saillies', '/saillies?tab=mine', '/registre', '/concours', '/comptes']) {
     await desk.goto(BASE + path); await desk.waitForTimeout(400);
     const extra = await desk.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (extra > 1) overflowing.push(`${path} (+${extra}px)`);

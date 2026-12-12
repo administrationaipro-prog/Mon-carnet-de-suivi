@@ -161,8 +161,8 @@ adminShopRouter.post('/orders/:id/status', h(async (c) => {
     if (!item) item = (await c.db.query(
       `insert into stock_items (farm_id, name, category, unit, product_id, lead_days) values ($1,$2,$3,$4,$5,$6) returning *`,
       [o.farm_id, p.name, p.category, p.unit, p.id, p.delivery_days])).rows[0];
-    await c.db.query(`insert into stock_movements (farm_id, item_id, type, quantity, date, note, order_id, author_id) values ($1,$2,'in',$3,$4,$5,$6,$7)`,
-      [o.farm_id, item.id, o.quantity, b.delivery_date ?? today(), `Livraison commande ${o.id.slice(0, 8)}`, o.id, c.user.id]);
+    await c.db.query(`insert into stock_movements (farm_id, item_id, type, quantity, date, note, order_id, author_id, unit_price) values ($1,$2,'in',$3,$4,$5,$6,$7,$8)`,
+      [o.farm_id, item.id, o.quantity, b.delivery_date ?? today(), `Livraison commande ${o.id.slice(0, 8)}`, o.id, c.user.id, o.unit_price_eur ?? null]);
     await c.db.query('update stock_items set last_alert_at = null where id = $1', [item.id]);
   }
   await audit(c.db, { actor: c.user.id, action: `shop.order_${b.status}`, resource: 'order', resourceId: o.id, farmId: o.farm_id, details: { note: b.note ?? null }, ip: c.ip });

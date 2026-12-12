@@ -57,6 +57,7 @@ const zAnimal = z.object({
   origin: z.enum(['born', 'bought']).nullable().optional(),
   entry_date: zDate.nullable().optional(),
   entry_from: zOptText(150),
+  purchase_price: z.number().min(0).max(1_000_000).nullable().optional(),
   birth_date_approx: z.boolean().optional(),
 });
 type AnimalIn = z.infer<typeof zAnimal>;
@@ -124,6 +125,9 @@ async function saveEntry(c: Ctx, id: string, b: AnimalIn, raw: any) {
   if (raw && 'origin' in raw) add('origin', b.origin ?? null);
   if (raw && 'entry_date' in raw) add('entry_date', b.entry_date ?? null);
   if (raw && 'entry_from' in raw) add('entry_from', b.entry_from);
+  // Prix d'achat (« Mes comptes ») : seulement pour un animal acheté
+  if (raw && 'origin' in raw && b.origin !== 'bought') add('purchase_price', null);
+  else if (raw && 'purchase_price' in raw) add('purchase_price', b.purchase_price ?? null);
   if (raw && ('breed_mix' in raw || 'breed_code' in raw)) add('breed_mix', b.breed_mix ?? null);
   if (raw && 'birth_date_approx' in raw) add('birth_date_approx', !!(b.birth_date && b.birth_date_approx));
   else if (raw && 'birth_date' in raw && !b.birth_date) add('birth_date_approx', false);

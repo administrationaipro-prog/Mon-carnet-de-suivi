@@ -102,6 +102,7 @@ const zBatch = z.object({
   origin: z.enum(['born', 'bought']).nullable().optional(),
   entry_date: zDate.nullable().optional(),
   entry_from: zOptText(150),
+  purchase_price: z.number().min(0).max(1_000_000).nullable().optional(), // prix par animal
   items: z.array(z.object({ internal_id: z.string().trim().min(1).max(50), official_id: zOptText(50), name: zOptText(100) })).min(1).max(200),
 });
 
@@ -127,10 +128,10 @@ herdRouter.post('/animals/batch', h(async (c) => {
   const created: string[] = [];
   for (const it of b.items) {
     const { rows } = await c.db.query(
-      `insert into animals (farm_id, internal_id, official_id, name, sex, species, birth_date, birth_date_approx, breed_code, lot_id, origin, entry_date, entry_from, status, breed_mix)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'active',$14) returning id`,
+      `insert into animals (farm_id, internal_id, official_id, name, sex, species, birth_date, birth_date_approx, breed_code, lot_id, origin, entry_date, entry_from, status, breed_mix, purchase_price)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'active',$14,$15) returning id`,
       [fid(c), it.internal_id, it.official_id, it.name, b.sex, b.species, b.birth_date ?? null, !!(b.birth_date && b.birth_date_approx), br.breed_code,
-       b.lot_id ?? null, b.origin ?? null, b.entry_date ?? null, b.entry_from, br.breed_mix]);
+       b.lot_id ?? null, b.origin ?? null, b.entry_date ?? null, b.entry_from, br.breed_mix, b.origin === 'bought' ? b.purchase_price ?? null : null]);
     created.push(rows[0].id);
   }
   await audit(c.db, { actor: c.user.id, action: 'animal.batch_created', resource: 'animal', resourceId: created[0], farmId: fid(c), details: { n: created.length }, ip: c.ip });

@@ -49,7 +49,7 @@ export function SyncBar() {
 
 const farmNav: [string, string, IconName][] = [
   ['/', 'nav_home', 'home'], ['/herd', 'nav_herd', 'list'], ['/registre', 'nav_register', 'book'], ['/weigh', 'nav_weigh', 'scale'], ['/analytics', 'nav_analytics', 'chart'],
-  ['/feeding', 'nav_feeding', 'wheat'], ['/stock', 'nav_stock', 'box'], ['/boutique', 'nav_shop', 'cart'], ['/health', 'nav_health', 'health'], ['/parasitisme', 'nav_parasite', 'shield'], ['/repro', 'nav_repro', 'repro'], ['/parcels', 'nav_parcels', 'grid'],
+  ['/feeding', 'nav_feeding', 'wheat'], ['/stock', 'nav_stock', 'box'], ['/comptes', 'nav_finance', 'euro'], ['/boutique', 'nav_shop', 'cart'], ['/health', 'nav_health', 'health'], ['/parasitisme', 'nav_parasite', 'shield'], ['/repro', 'nav_repro', 'repro'], ['/parcels', 'nav_parcels', 'grid'],
   ['/members', 'nav_members', 'users'], ['/veterinaire', 'nav_vet_access', 'health'], ['/collective', 'nav_collective', 'globe'],
 ];
 /** Pages visibles d'un vétérinaire en consultation, selon les portées accordées par l'éleveur. */
@@ -72,7 +72,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const links: [string, string, IconName][] = [
     ...(me?.vet ? [['/veto', 'nav_vet_space', 'health'] as [string, string, IconName]] : []),
     ...(isVet ? vetNav.filter((x) => scopes.includes(x[3])).map((x) => [x[0], x[1], x[2]] as [string, string, IconName])
-      : hasFarm ? farmNav.filter((x) => x[0] !== '/veterinaire' || farm?.role === 'owner') : [['/', 'nav_home', 'home'] as [string, string, IconName]]),
+      : hasFarm ? farmNav.filter((x) => (x[0] !== '/veterinaire' || farm?.role === 'owner') && (x[0] !== '/comptes' || farm?.role === 'owner' || farm?.role === 'collaborator')) : [['/', 'nav_home', 'home'] as [string, string, IconName]]),
     ...(!hasFarm && role === 'analyst' ? [['/collective', 'nav_collective', 'globe'] as [string, string, IconName]] : []),
     ...(role === 'admin' || role === 'validator' ? [['/review', 'nav_review', 'shield'] as [string, string, IconName]] : []),
     ...(role === 'admin' ? [['/admin', 'nav_admin', 'gear'] as [string, string, IconName]] : []),
