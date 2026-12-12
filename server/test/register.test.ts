@@ -6,7 +6,7 @@ const today = new Date().toISOString().slice(0, 10);
 const Y = Number(today.slice(0, 4));
 
 describe('Registre des entrées et sorties, inventaire', () => {
-  let F: any, base: string, ewe: string, ids: string[] = [];
+  let F: any, base: string, ewe: string, ids: string[] = [], deadExit: any;
   beforeAll(async () => {
     const app = await setup(); const admin = await makeAdmin(app); F = await approvedFarmer(app, admin, 'registre@farm.org'); base = `/api/farms/${F.farmId}`;
     ewe = (await post(F, `${base}/animals`, { internal_id: 'E1', official_id: 'FR 972 0001', name: 'Perle', sex: 'F', birth_date: '2022-01-01' })).body.id;
@@ -17,7 +17,7 @@ describe('Registre des entrées et sorties, inventaire', () => {
     const b = await post(F, `${base}/animals/batch`, { ...buy, sex: 'F', items: [{ internal_id: '0101', official_id: 'FR 972 0101' }, { internal_id: '0102', official_id: 'FR 972 0102' }] });
     ids = [...r.body.ids, ...b.body.ids];
     await post(F, `${base}/animals/exit`, { ids: [ids[0]], kind: 'sale_breeding', date: today });
-    await post(F, `${base}/animals/exit`, { ids: [ids[1]], kind: 'dead', date: today, death_cause: 'predator' });
+    deadExit = (await post(F, `${base}/animals/exit`, { ids: [ids[1]], kind: 'dead', date: today, death_cause: 'predator' })).body;
   });
   afterAll(async () => { await pool.end(); });
 
@@ -56,5 +56,16 @@ describe('Registre des entrées et sorties, inventaire', () => {
     const c = await F.get(`${base}/register/moves.csv?year=${Y}`);
     expect(c.text).toContain('GAEC Rivière');
     expect(c.text.split('\r\n').filter(Boolean)).toHaveLength(1 + 7);
+  });
+
+  it('« Annuler » une sortie : l’animal revient, la cause de mort versée à la santé est retirée', async () => {
+    expect(deadExit.health_ids).toHaveLength(1);
+    const r = await post(F, `${base}/animals/exit/undo`, { ids: [ids[1]], health_ids: deadExit.health_ids });
+    expect(r.body).toEqual({ restored: 1 });
+    const a = (await F.get(`${base}/animals/${ids[1]}`)).body;
+    expect(a).toMatchObject({ status: 'active', exit_date: null, death_cause: null });
+    expect(a.health.filter((h: any) => h.id === deadExit.health_ids[0])).toHaveLength(0);
+    expect((await post(F, `${base}/animals/exit/undo`, { ids: [ids[1]] })).body.error).toBe('animal_active');
+    expect((await F.get(`${base}/register?year=${Y}`)).body.exits).toBe(1);
   });
 });

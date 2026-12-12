@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { ApiError, post, todayIso, uuid } from '../api';
+import { ApiError, del, post, todayIso, uuid } from '../api';
 import { enqueue } from '../offline';
+import { useUndo } from './Undo';
 import { useApp } from '../state';
 import { ErrorMsg, Field, Notice, numOrNull } from './ui';
 import { Icon } from './Icon';
@@ -10,14 +11,16 @@ type Props = {
   animal: { id: string; internal_id: string; name?: string | null; birth_date?: string | null } | null;
   last?: { date: string; weight_kg: number } | null;
   onSaved?: () => void;
+  onUndone?: () => void;
 };
 
 const addDaysIso = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const coarse = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 
 /** Saisie d’une pesée : validation serveur, confirmation explicite des alertes, file hors connexion. */
-export function WeighingForm({ animal, last, onSaved, submitLabel }: Props) {
+export function WeighingForm({ animal, last, onSaved, onUndone, submitLabel }: Props) {
   const { t, farm, online, num } = useApp();
+  const undo = useUndo();
   const [f, setF] = useState({ date: todayIso(), weight_kg: '', height_cm: '', length_cm: '', note: '' });
   const [warnings, setWarnings] = useState<string[] | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -33,8 +36,11 @@ export function WeighingForm({ animal, last, onSaved, submitLabel }: Props) {
     const client_uuid = uuid();
     try {
       if (!online) throw new ApiError(0, 'network');
-      await post(`/farms/${farm.id}/animals/${animal.id}/weighings`, { ...body, confirm, client_uuid });
+      const w = await post<any>(`/farms/${farm.id}/animals/${animal.id}/weighings`, { ...body, confirm, client_uuid });
       setMsg(t('weighing_saved')); setWarnings(null);
+      const fid = farm.id;
+      undo({ title: t('weighing_saved'), sub: `${animal.name ?? animal.internal_id} · ${num(body.weight_kg)} kg`,
+        undo: w?.id ? async () => { await del(`/farms/${fid}/weighings/${w.id}?reason=${encodeURIComponent(t('undo'))}`); setMsg(null); onUndone?.(); } : undefined });
       setF({ ...f, weight_kg: '', height_cm: '', length_cm: '', note: '' });
       onSaved?.();
     } catch (e) {

@@ -158,17 +158,6 @@ function TaskList({ tasks, limit }: { tasks: Task[]; limit: number }) {
   );
 }
 
-function HomeSearch() {
-  const { t } = useApp();
-  const nav = useNavigate();
-  const [q, setQ] = useState('');
-  return (
-    <form role="search" className="searchbar" onSubmit={(e) => { e.preventDefault(); nav(`/herd${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`); }}>
-      <Icon name="search" size={20} /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('v3_search')} aria-label={t('v3_search')} />
-    </form>
-  );
-}
-
 /** Nouveau compte : éleveur (dossier d'inscription) ou vétérinaire (profil vérifié par la plateforme). */
 function ProfileChoice() {
   const { t, me } = useApp();
@@ -223,7 +212,6 @@ export function Home() {
         <h1>{t('hello_name', { name: me?.user?.first_name ?? '' })}</h1>
         <p>{today.charAt(0).toUpperCase() + today.slice(1)} · {farm.name} · <Badge>{t(`mrole.${farm.role}`)}</Badge></p>
       </div>
-      <HomeSearch />
       <Invitations />
       {dash.loading && !dash.data && <Loading />}
       <ErrorMsg error={dash.error} />

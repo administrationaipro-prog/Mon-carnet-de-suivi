@@ -237,7 +237,7 @@ export function AnimalDetail() {
         </Card>
       )}
 
-      {weighOpen && <Modal title={`${t('nav_weigh')} — ${x.internal_id}`} onClose={() => setWeighOpen(false)}><WeighingForm animal={x} last={g.last} onSaved={() => { a.reload(); }} /></Modal>}
+      {weighOpen && <Modal title={`${t('nav_weigh')} — ${x.internal_id}`} onClose={() => setWeighOpen(false)}><WeighingForm animal={x} last={g.last} onSaved={() => { a.reload(); }} onUndone={() => a.reload()} /></Modal>}
       {edit && <EditWeighing w={edit} onClose={() => setEdit(null)} onDone={() => { setEdit(null); a.reload(); hist.reload(); }} />}
     </div>
   );

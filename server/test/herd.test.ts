@@ -58,7 +58,7 @@ describe('Mon cheptel : liste enrichie, ajout groupé, lot groupé, sortie', () 
     expect(r.body.error).toBe('withdrawal_active');
     expect(r.body.details.animals[0]).toMatchObject({ id: perle, animal: 'Perle' });
     r = await post(F, `${base}/animals/exit`, { ids: [perle], kind: 'sale_breeding', date: iso(0), buyer: 'GAEC Voisin', price: 300 });
-    expect(r.body).toEqual({ exited: 1 });
+    expect(r.body).toMatchObject({ exited: 1 });
     const a = (await F.get(`${base}/animals/${perle}`)).body;
     expect(a).toMatchObject({ status: 'sold', exit_kind: 'sale_breeding', exit_buyer: 'GAEC Voisin', exit_price: 300 });
     expect((await post(F, `${base}/animals/exit`, { ids: [perle], kind: 'dead', date: iso(0) })).body.error).toBe('animal_not_active');

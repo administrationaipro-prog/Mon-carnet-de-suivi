@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { getTextSize, setTextSize, type TextSize } from '../display';
 import { del, post, patch } from '../api';
 import { useApp } from '../state';
 import { Card, ErrorMsg, Field, Notice, useLoad, useSubmit, downloadUrl, Badge } from '../components/ui';
@@ -10,6 +11,7 @@ export function Account() {
   const [pw, setPw] = useState({ current: '', password: '' });
   const [delPw, setDelPw] = useState('');
   const [ok, setOk] = useState<string | null>(null);
+  const [text, setText] = useState<TextSize>(getTextSize());
   const sp = useSubmit(async () => { await patch('/auth/me', p); await refresh(); setOk(t('saved')); });
   const spw = useSubmit(async () => { await post('/auth/change-password', pw); setPw({ current: '', password: '' }); setOk(t('saved')); sessions.reload(); });
   const rs = useSubmit(async (id: string) => { await del(`/auth/sessions/${id}`); sessions.reload(); });
@@ -19,11 +21,22 @@ export function Account() {
     <div className="stack">
       <h1>{t('account_title')}</h1>
       {ok && <Notice kind="ok">{ok}</Notice>}
-      <Card title={t('theme')}>
-        <div className="segmented" role="group" aria-label={t('theme')}>
-          {(['light', 'dark', 'auto'] as const).map((v) => <button key={v} type="button" aria-pressed={theme === v} className={theme === v ? 'on' : ''} onClick={() => setTheme(v)}>{t(`theme.${v}`)}</button>)}
+      <Card title={`🎨 ${t('ac_display')}`}>
+        <div className="stack-sm">
+          <b className="small">{t('language')}</b>
+          <div className="segmented" role="group" aria-label={t('language')}>
+            {(['fr', 'en'] as const).map((v) => <button key={v} type="button" aria-pressed={lang === v} className={lang === v ? 'on' : ''} onClick={() => setLang(v)}>{v === 'fr' ? 'Français' : 'English'}</button>)}
+          </div>
+          <b className="small">{t('ac_theme')}</b>
+          <div className="segmented" role="group" aria-label={t('theme')}>
+            {(['light', 'dark', 'auto'] as const).map((v) => <button key={v} type="button" aria-pressed={theme === v} className={theme === v ? 'on' : ''} onClick={() => setTheme(v)}>{t(`theme.${v}`)}</button>)}
+          </div>
+          <p className="small muted" style={{ margin: 0 }}>{t('theme_hint')}</p>
+          <b className="small">{t('ac_text')}</b>
+          <div className="segmented" role="group" aria-label={t('ac_text')}>
+            {(['m', 'l', 'xl'] as TextSize[]).map((v) => <button key={v} type="button" aria-pressed={text === v} className={text === v ? 'on' : ''} aria-label={t(`ac_text.${v}`)} onClick={() => { setText(v); setTextSize(v); }} style={{ fontSize: v === 'm' ? '.9rem' : v === 'l' ? '1.05rem' : '1.2rem' }}>{v === 'm' ? 'A' : v === 'l' ? 'A+' : 'A++'}</button>)}
+          </div>
         </div>
-        <p className="small muted" style={{ margin: '.5rem 0 0' }}>{t('theme_hint')}</p>
       </Card>
       <div className="grid2">
         <Card title={t('profile')}>
@@ -33,7 +46,6 @@ export function Account() {
               <Field label={t('first_name')}><input value={p.first_name} onChange={(e) => setP({ ...p, first_name: e.target.value })} /></Field>
               <Field label={t('last_name')}><input value={p.last_name} onChange={(e) => setP({ ...p, last_name: e.target.value })} /></Field>
             </div>
-            <Field label={t('language')}><select value={lang} onChange={(e) => setLang(e.target.value as any)}><option value="fr">Français</option><option value="en">English</option></select></Field>
             <ErrorMsg error={sp.error} />
             <button className="btn primary" disabled={sp.busy}>{t('save')}</button>
           </form>
@@ -66,6 +78,9 @@ export function Account() {
             <ErrorMsg error={dl.error} />
           </details>
         </div>
+      </Card>
+      <Card title={`ℹ️ ${t('ac_about')}`}>
+        <p className="demo-note" style={{ margin: 0 }}>ⓘ {t('demo_warning')}</p>
       </Card>
     </div>
   );

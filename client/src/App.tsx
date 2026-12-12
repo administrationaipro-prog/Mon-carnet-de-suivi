@@ -61,7 +61,6 @@ function Routed() {
   const needFarm = (el: React.ReactElement) => (farm ? el : <Navigate to="/" replace />);
   return (
     <Layout>
-      <p className="demo-note"><Icon name="info" size={15} />{t('demo_warning')}</p>
       <Routes>
         {publicRoutes}
         <Route path="/" element={<Home />} />

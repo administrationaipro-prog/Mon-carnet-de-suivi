@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { del, patch, post, put, todayIso } from '../api';
 import { useApp } from '../state';
 import { shrink } from '../photo';
+import { useUndo } from '../components/Undo';
 import { Badge, Card, ErrorMsg, Field, Modal, Notice, downloadUrl, numOrNull, strOrNull, useLoad, useSubmit } from '../components/ui';
 
 type L = { fr: string; en: string };
@@ -36,6 +37,7 @@ export function useHealthCatalog() {
 
 export function Health() {
   const { t, farm, d } = useApp();
+  const undo = useUndo();
   const [params] = useSearchParams();
   const { cat, L } = useHealthCatalog();
   const list = useLoad<any[]>(farm ? `/farms/${farm.id}/health` : null);
@@ -80,6 +82,7 @@ export function Health() {
       followup_date: n(f.followup_date), note: n(f.note), recommendation_id: n(f.recommendation_id),
     });
     for (const p of photos) await post(`/farms/${farm!.id}/health/${ev.id}/photos`, await shrink(p));
+    undo({ title: t(`hh_saved.${f.type}`), undo: async () => { await del(`/farms/${farm!.id}/health/${ev.id}`); list.reload(); setHubKey((k) => k + 1); } });
     setF({ ...init, animal_id: '' }); setPhotos([]); if (fileRef.current) fileRef.current.value = '';
     list.reload(); recs.reload(); setHubKey((k) => k + 1); setFormOpen(false);
   });

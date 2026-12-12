@@ -196,6 +196,7 @@ herdRouter.post('/animals/exit', h(async (c) => {
   const L = TXT[c.user.lang === 'en' ? 'en' : 'fr'];
   const cause = b.kind === 'dead' ? b.death_cause ?? null : null;
   const reason = [L[b.kind], cause ? `${L.cause} : ${L[cause]}` : null, b.buyer, b.note].filter(Boolean).join(' — ').slice(0, 300);
+  const healthIds: string[] = [];
   for (const a of animals) {
     const { rows } = await c.db.query(
       `update animals set status = $2, exit_date = $3, exit_reason = $4, exit_kind = $5, exit_buyer = $6, exit_price = $7, death_cause = $8, updated_at = now()
@@ -204,12 +205,35 @@ herdRouter.post('/animals/exit', h(async (c) => {
     await recordHistory(c.db, { farmId: fid(c), table: 'animals', recordId: a.id, actor: c.user.id, action: 'update', before: a, after: rows[0], reason });
     // Cause de la mort versée à l'historique santé (simple constat, sans diagnostic)
     if (cause) {
-      await c.db.query(
+      const ev = await c.db.query(
         `insert into health_events (farm_id, animal_id, date, type, symptoms, diagnosis_status, note, author_id, resolved_at)
-         values ($1,$2,$3,'observation',$4,'none',$5,$6,$3)`,
+         values ($1,$2,$3,'observation',$4,'none',$5,$6,$3) returning id`,
         [fid(c), a.id, b.date, `${L.death} — ${L.cause} : ${L[cause]}`, b.note, c.user.id]);
+      healthIds.push(ev.rows[0].id);
     }
   }
   await audit(c.db, { actor: c.user.id, action: 'animal.exited', resource: 'animal', resourceId: animals[0].id, farmId: fid(c), details: { n: animals.length, kind: b.kind }, ip: c.ip });
-  return { exited: animals.length };
+  return { exited: animals.length, health_ids: healthIds };
+}));
+
+/** « Annuler » juste après une sortie : les animaux reviennent au cheptel, la cause de mort versée à la santé est retirée. */
+const zExitUndo = z.object({ ids: zIds, health_ids: z.array(z.string().uuid()).max(500).optional().default([]) });
+herdRouter.post('/animals/exit/undo', h(async (c) => {
+  await farmAccess(c, fid(c), 'write');
+  const b = parse(zExitUndo, c.req.body);
+  const animals = await activeAnimals(c, b.ids);
+  if (animals.some((a) => a.status === 'active')) throw conflict('animal_active', { ids: animals.filter((a) => a.status === 'active').map((a) => a.internal_id) });
+  for (const a of animals) {
+    const { rows } = await c.db.query(
+      `update animals set status = 'active', exit_date = null, exit_reason = null, exit_kind = null, exit_buyer = null, exit_price = null, death_cause = null, updated_at = now()
+        where id = $1 returning *`, [a.id]);
+    await recordHistory(c.db, { farmId: fid(c), table: 'animals', recordId: a.id, actor: c.user.id, action: 'update', before: a, after: rows[0], reason: 'undo' });
+  }
+  if (b.health_ids.length) {
+    const del = await c.db.query(
+      `delete from health_events where farm_id = $1 and id = any($2::uuid[]) and animal_id = any($3::uuid[]) and type = 'observation' returning *`, [fid(c), b.health_ids, b.ids]);
+    for (const r of del.rows) await recordHistory(c.db, { farmId: fid(c), table: 'health_events', recordId: r.id, actor: c.user.id, action: 'delete', before: r, reason: 'undo' });
+  }
+  await audit(c.db, { actor: c.user.id, action: 'animal.exit_undone', resource: 'animal', resourceId: animals[0].id, farmId: fid(c), details: { n: animals.length }, ip: c.ip });
+  return { restored: animals.length };
 }));
