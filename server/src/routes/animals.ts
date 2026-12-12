@@ -226,7 +226,7 @@ animalsRouter.get('/animals/:id', h(async (c) => {
     ...a, inbreeding, breed: breed.rows[0] ?? null, birth: birth.rows[0] ?? null, lot: lot.rows[0] ?? null,
     sire: parents.rows.find((p) => p.id === a.sire_id) ?? null, dam: parents.rows.find((p) => p.id === a.dam_id) ?? null,
     grandparents: gp.rows, offspring: offspring.rows,
-    weighings: ws.rows, growth: { ...series, standard_weights: std, schedule: weighingStatus(a.birth_date,
+    weighings: ws.rows, growth: { ...series, standard_weights: std, schedule: weighingStatus(a.status === 'active' ? a.birth_date : null, // vendu, mort, réformé : plus de pesée attendue
       // le poids de naissance vaut pesée J0 pour le calendrier (pas pour le GMQ)
       birth.rows[0]?.birth_weight_kg && a.birth_date ? [...ws.rows, { date: a.birth_date, weight_kg: birth.rows[0].birth_weight_kg }] : ws.rows,
       protocol, tol, today()) },

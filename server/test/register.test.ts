@@ -88,4 +88,12 @@ describe('Registre des entrées et sorties, inventaire', () => {
     expect(ageFr('2026-06-01', '2026-12-08')).toBe('6 mois');
     expect(ageFr(null, '2026-12-08')).toBeNull();
   });
+  it('animal sorti : plus de pesée attendue ni en retard sur sa fiche', async () => {
+    const born = new Date(Date.now() - 100 * 86400000).toISOString().slice(0, 10);
+    const id = (await post(F, `${base}/animals`, { internal_id: 'J1', sex: 'F', birth_date: born })).body.id;
+    const before = (await F.get(`${base}/animals/${id}`)).body.growth.schedule;
+    expect(before.overdue.length + (before.next ? 1 : 0)).toBeGreaterThan(0);
+    await post(F, `${base}/animals/exit`, { ids: [id], kind: 'sale_breeding', date: today, buyer: 'M. Joseph' });
+    expect((await F.get(`${base}/animals/${id}`)).body.growth.schedule).toEqual({ next: null, overdue: [] });
+  });
 });
