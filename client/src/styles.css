@@ -945,3 +945,20 @@ html[data-text="xl"] { font-size: 125%; } html[data-text="xl"] body { font-size:
 .fd-recent .ic { width: 1.4rem; text-align: center; color: var(--muted); font-weight: 800; }
 .fd-recent .tx { display: grid; flex: 1; min-width: 0; }
 .fd-recent small { color: var(--muted); }
+
+/* ---------- Fiche de cession ---------- */
+.rg-sale.open { border: 2px solid var(--mango); border-radius: 18px; padding: 2px 2px .5rem; background: var(--surface); }
+.rg-sale.open .rg-mv { border: 0; }
+.rg-acts { display: flex; gap: .4rem; flex-wrap: wrap; padding: .2rem .5rem 0; }
+.rg-acts .btn { flex: 1 1 9rem; }
+.cs-cta { display: flex; align-items: center; gap: .7rem; width: 100%; text-align: left; font: inherit; color: var(--text); background: var(--primary-softer); border: 1px solid var(--border); border-radius: var(--radius); padding: .7rem .9rem; cursor: pointer; }
+.cs-cta > span:first-child { font-size: 1.4rem; flex: none; display: block; }
+.cs-cta span { display: grid; flex: 1; min-width: 0; }
+.cs-cta small { color: var(--muted); }
+.cs-opts { display: grid; background: var(--surface-2); border-radius: var(--radius-sm); padding: .2rem .8rem; }
+.cs-opt { display: flex; align-items: center; gap: .7rem; padding: .55rem 0; border-top: 1px solid var(--border); cursor: pointer; }
+.cs-opt:first-child { border-top: 0; }
+.cs-opt input { width: 1.25rem; height: 1.25rem; flex: none; }
+.cs-opt span:not(.chip) { display: grid; flex: 1; min-width: 0; }
+.cs-opt small { color: var(--muted); }
+.cs-btns .btn { flex: 1; min-height: 48px; }

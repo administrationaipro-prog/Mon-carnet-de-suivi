@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { CessionSheet } from '../components/Cession';
 import { todayIso } from '../api';
 import { useApp } from '../state';
 import { Card, ErrorMsg, Loading, Notice, downloadUrl, useLoad } from '../components/ui';
@@ -56,7 +57,8 @@ function who(t: (k: string, v?: any) => string, m: Move) {
 }
 
 function MoveRow({ m }: { m: Move }) {
-  const { t, lang } = useApp();
+  const { t, lang, farm } = useApp();
+  const canShare = farm?.role !== 'vet';
   const [open, setOpen] = useState(false);
   const [ic, cls] = ICON[m.kind] ?? ['•', 'n'];
   const d = new Date(m.date + 'T12:00:00Z');
@@ -74,6 +76,18 @@ function MoveRow({ m }: { m: Move }) {
     <span className="rg-tx"><b>{t(`rg_k.${m.kind}`)} · {who(t, m)}</b>{miss && <span className="rg-miss">{miss}</span>}<small>{sub}</small></span>
     <span className="rg-n">{m.n > 1 ? (open ? '▾' : '▸') : ''} {m.n}</span>
   </>;
+  const [sheet, setSheet] = useState(false);
+  if (sale && canShare) return <div className={`rg-sale${open ? ' open' : ''}`}>
+    <button type="button" className="rg-mv" aria-expanded={open} onClick={() => setOpen(!open)}>{body}</button>
+    {open && <>
+      <div className="rg-acts">
+        <button type="button" className="btn primary small" onClick={() => setSheet(true)}>📄 {t('cs_btn')}</button>
+        {m.n === 1 && <Link className="btn small" to={`/herd/${m.animals[0].id}`}>{t('cs_open')}</Link>}
+      </div>
+      {m.n > 1 && <div className="rg-list">{m.animals.map((a) => <Link key={a.id} to={`/herd/${a.id}`}>{a.official_id ?? a.internal_id}{a.name ? ` · ${a.name}` : ''}</Link>)}</div>}
+    </>}
+    {sheet && <CessionSheet ids={m.animals.map((a) => a.id)} title={who(t, m)} buyer={m.party} onClose={() => setSheet(false)} />}
+  </div>;
   if (m.n === 1) return <Link className="rg-mv" to={`/herd/${m.animals[0].id}`}>{body}</Link>;
   return <div>
     <button type="button" className="rg-mv" aria-expanded={open} onClick={() => setOpen(!open)}>{body}</button>

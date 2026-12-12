@@ -897,6 +897,33 @@ try {
   await desk.setViewportSize({ width: 1366, height: 900 });
   log('Alimentation : ration réglée une fois (banane verte), « Donné » d’un toucher retire le foin du stock, annulé, ration du jour changée sans retrait, pâturage puis retour ; barre du bas : Registre et Boutique');
 
+  // ---------- Fiche de cession : vente puis fiche pour l'acheteur depuis le registre et la fiche ----------
+  await desk.setViewportSize({ width: 390, height: 860 });
+  const a107 = await desk.evaluate(async (fid) => (await (await fetch(`/api/farms/${fid}/animals?q=0107`, { credentials: 'same-origin' })).json())[0], farmId);
+  await desk.goto(`${BASE}/herd/sortie?ids=${a107.id}`);
+  await desk.getByRole('button', { name: 'Vendue pour l’élevage' }).click();
+  await desk.getByLabel('Acheteur').fill('GAEC des Mornes');
+  await desk.getByRole('button', { name: /Enregistrer la sortie/ }).click();
+  await desk.waitForURL(/\/herd(\?|$)/);
+  await desk.goto(`${BASE}/registre`);
+  await desk.locator('.rg-mv', { hasText: 'GAEC des Mornes' }).click();
+  await desk.getByRole('button', { name: /Fiche pour l’acheteur/ }).click();
+  const csd = desk.getByRole('dialog');
+  if ((await csd.getByLabel('Acheteur', { exact: true }).inputValue()) !== 'GAEC des Mornes') throw new Error('l’acheteur doit être repris de la sortie');
+  if (await csd.getByLabel(/Prix de vente/).isChecked()) throw new Error('le prix doit rester privé par défaut');
+  await csd.getByLabel(/Message pour l’acheteur/).fill('Brebis calme.');
+  await shot(desk, '17a-fiche-cession-choix');
+  const [cpdf] = await Promise.all([desk.waitForEvent('download'), csd.getByRole('button', { name: /PDF/ }).click()]);
+  if (!/^fiche-cession-.*0107\.pdf$/.test(cpdf.suggestedFilename())) throw new Error('nom de la fiche de cession : ' + cpdf.suggestedFilename());
+  const head = (await import('node:fs')).readFileSync(await cpdf.path()).subarray(0, 4).toString();
+  if (head !== '%PDF') throw new Error('la fiche de cession doit être un PDF');
+  await csd.getByRole('button', { name: 'Fermer' }).click();
+  await desk.goto(`${BASE}/herd/${a107.id}`);
+  await desk.locator('.cs-cta').waitFor();
+  await shot(desk, '17b-fiche-cession-animal');
+  await desk.setViewportSize({ width: 1366, height: 900 });
+  log('Fiche de cession : vente enregistrée, fiche pour l’acheteur ouverte depuis le registre (acheteur repris, prix privé par défaut), PDF téléchargé ; bouton sur la fiche de l’animal');
+
   // ---------- Aucune page ne doit déborder horizontalement sur un petit téléphone ----------
   await desk.setViewportSize({ width: 360, height: 740 });
   const overflowing = [];
