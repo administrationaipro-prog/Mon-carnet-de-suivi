@@ -1220,6 +1220,7 @@ const fr = {
   sc_alert_none: 'Plus de {cat} · aucune commande passée', sc_alert_empty_ordered: 'Plus de {cat} · commande {st}',
   sc_alert_low: '{cat} : {qty} {unit} · commande {st}', sc_alert_low_none: '{cat} : {qty} {unit} · à commander',
   sc_truck_today: 'Livraison aujourd’hui · {qty} {unit} {name}', sc_truck_late: 'Livraison attendue depuis le {date} · {qty} {unit} {name}',
+  tk_wx_now: 'Maintenant', tk_wx_raining: 'il pleut', sc_locate: 'Météo précise : partager ma position',
   'err.end_before_start': 'La fin précède le début.', 'err.mail_not_configured': 'Envoi des courriels non configuré.', 'err.followup_before_date': 'Le suivi précède la date de l’événement.', 'err.account_suspended': 'Compte suspendu.',
 };
 
@@ -2424,6 +2425,7 @@ const en: Record<keyof typeof fr, string> = {
   sc_alert_none: 'No {cat} left · no order placed', sc_alert_empty_ordered: 'No {cat} left · order {st}',
   sc_alert_low: '{cat}: {qty} {unit} · order {st}', sc_alert_low_none: '{cat}: {qty} {unit} · to order',
   sc_truck_today: 'Delivery today · {qty} {unit} {name}', sc_truck_late: 'Delivery expected since {date} · {qty} {unit} {name}',
+  tk_wx_now: 'Now', tk_wx_raining: 'raining', sc_locate: 'Accurate weather: share my location',
   'err.end_before_start': 'End is before start.', 'err.mail_not_configured': 'Email sending not configured.', 'err.followup_before_date': 'Follow-up is before the event date.', 'err.account_suspended': 'Account suspended.',
 };
 

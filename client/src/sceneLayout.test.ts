@@ -14,6 +14,10 @@ describe('Scène de l’accueil', () => {
   });
   it('temps : pluie (code WMO actuel), forte chaleur en journée seulement', () => {
     expect(skyOf({ now: { code: 63 }, today: { code: 1 } }, 'day')).toBe('rain');
+    expect(skyOf({ now: { code: 80, raining: false, precip: 0 } }, 'day')).toBe('clear'); // averse annoncée, rien ne tombe
+    expect(skyOf({ now: { code: 3, raining: true, precip: 0.3 } }, 'day')).toBe('rain');
+    expect(skyOf({ today: { code: 81 } }, 'day')).toBe('clear'); // jamais d'après le résumé de la journée
+    expect(skyOf({ now: { code: 51 } }, 'day')).toBe('clear'); // bruine légère sans mesure
     expect(skyOf({ now: { code: 1, temp: 34 } }, 'day')).toBe('heat');
     expect(skyOf({ now: { code: 1, temp: 34 } }, 'night')).toBe('clear');
     expect(skyOf(null, 'day')).toBe('clear');

@@ -117,6 +117,10 @@ export function HomeTicker({ zw }: { zw: ZoneWeather }) {
   const where = zone ? t('tk_wx_my_zone') : farm ? t(`tk_terr.${farm.territory_code}`) : '';
   if (w) {
     const dayTxt = (f: any) => `${wxEmoji(f.code)} ${f.tmin !== null ? num(f.tmin, 0) : '—'}–${f.tmax !== null ? num(f.tmax, 0) : '—'} °C · ${t('tk_wx_rain', { mm: num(f.rain ?? 0, 0) })}${f.prob !== null ? ` (${f.prob} %)` : ''}`;
+    if (w.now && w.now.temp !== null) {
+      const nowEmoji = w.now.raining ? '🌧️' : w.now.code !== null && w.now.code >= 51 ? (w.now.cloud !== null && w.now.cloud < 60 ? '🌤️' : '☁️') : wxEmoji(w.now.code);
+      slides.push({ key: 'wx-now', node: <span><b className="tk-group">{t('tk_wx_label', { where })}</b> {t('tk_wx_now')} {nowEmoji} {num(w.now.temp, 0)} °C{w.now.raining ? ` · ${t('tk_wx_raining')}` : ''}</span> });
+    }
     slides.push({ key: 'wx-today', node: <span><b className="tk-group">{t('tk_wx_label', { where })}</b> {t('tk_wx_today')} {dayTxt(w.today)}{w.today.sunrise && w.today.sunset ? ` · ${t('tk_wx_sun', { up: w.today.sunrise.replace(':', ' h '), down: w.today.sunset.replace(':', ' h ') })}` : ''}</span> });
     for (const [i, n] of (w.notes as any[]).entries()) {
       slides.push({ key: `wx-n${i}`, node: <span className={`tk-note ${n.kind}`}>{t(`tk_wx_note.${n.kind}`, { ...n, day: n.day ? t(`tk_wx_day.${n.day}`) : '' })}</span> });

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { pool } from '../src/db.js';
 import { setup, makeAdmin, approvedFarmer, post, put, del } from './helpers.js';
-import { summarize, fakeDaily, roundCoord, type Daily } from '../src/lib/weather.js';
+import { summarize, fakeDaily, roundCoord, currentOf, type Daily } from '../src/lib/weather.js';
 
 const day = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 const PNG = { mime: 'image/png', data_base64: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString('base64') };
@@ -26,6 +26,10 @@ describe('Météo : repères descriptifs', () => {
     expect(s.now).toEqual({ code: 63, temp: 25, is_day: true });
     expect(summarize(daily({ sunrise: undefined, sunset: undefined }), '2027-03-10')!.today).toMatchObject({ sunrise: null, sunset: null });
     expect(summarize(fakeDaily('2027-03-10'), '2027-03-10')!.now).toBeNull();
+    // il pleut seulement si de l'eau tombe vraiment (dernier quart d'heure) ; bruine annoncée à 0 mm : pas de pluie
+    expect(currentOf({ weather_code: 51, precipitation: 0 }).raining).toBe(false);
+    expect(currentOf({ weather_code: 80, precipitation: 0.4 }).raining).toBe(true);
+    expect(currentOf({ weather_code: 3 }).raining).toBe(false);
   });
   it('chaleur, rafales et temps sec', () => {
     const s = summarize(daily({
