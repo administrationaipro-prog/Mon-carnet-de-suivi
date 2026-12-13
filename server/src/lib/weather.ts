@@ -14,8 +14,17 @@ export interface Daily {
   sunrise?: (string | null)[];
   sunset?: (string | null)[];
 }
-/** Temps qu'il fait maintenant (code WMO, jour/nuit) : sert à la scène animée de l'accueil. */
-export interface Current { code: number | null; temp: number | null; is_day: boolean | null }
+/**
+ * Temps qu'il fait maintenant (scène animée, bandeau). « Il pleut » seulement si de l'eau est réellement tombée
+ * sur le dernier quart d'heure : un code « bruine » ou « averse possible » à 0 mm ne suffit pas.
+ */
+export interface Current { code: number | null; temp: number | null; is_day: boolean | null; precip?: number | null; cloud?: number | null; raining?: boolean }
+export const RAIN_MM_15MIN = 0.1;
+export function currentOf(cur: { temperature_2m?: number | null; weather_code?: number | null; is_day?: number | null; precipitation?: number | null; cloud_cover?: number | null }): Current {
+  const precip = cur.precipitation ?? null;
+  return { code: cur.weather_code ?? null, temp: cur.temperature_2m ?? null, is_day: cur.is_day === undefined || cur.is_day === null ? null : cur.is_day === 1,
+    precip, cloud: cur.cloud_cover ?? null, raining: precip !== null && precip >= RAIN_MM_15MIN };
+}
 
 export interface DayForecast { date: string; code: number | null; tmin: number | null; tmax: number | null; rain: number | null; prob: number | null; gusts: number | null; sunrise: string | null; sunset: string | null }
 export type WeatherNote =
@@ -86,7 +95,8 @@ export function fakeDaily(todayIso: string): Daily {
 }
 
 const cache = new Map<string, { at: number; data: { daily: Daily; today: string; now: Current | null } }>();
-const TTL = 60 * 60 * 1000;
+// 15 min : le temps « actuel » de la scène suit les averses (Open-Meteo actualise ses données au quart d'heure)
+const TTL = 15 * 60 * 1000;
 
 /** Prévisions pour une zone (cache d'une heure par case de 0,1°). Renvoie null si le service est injoignable. */
 export async function forecast(lat: number, lon: number): Promise<{ daily: Daily; today: string; now: Current | null } | null> {
@@ -97,18 +107,18 @@ export async function forecast(lat: number, lon: number): Promise<{ daily: Daily
   let data: { daily: Daily; today: string; now: Current | null } | null = null;
   if (process.env.WEATHER_FAKE === '1') {
     const today = new Date().toISOString().slice(0, 10);
-    data = { daily: fakeDaily(today), today, now: { code: 2, temp: 29, is_day: true } };
+    data = { daily: fakeDaily(today), today, now: currentOf({ weather_code: 2, temperature_2m: 29, is_day: 1, precipitation: 0, cloud_cover: 30 }) };
   } else {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&past_days=7&forecast_days=3`
-      + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,sunrise,sunset&current=temperature_2m,weather_code,is_day';
+      + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,sunrise,sunset&current=temperature_2m,weather_code,is_day,precipitation,cloud_cover';
     try {
       const r = await fetch(url, { signal: AbortSignal.timeout(6000) });
       if (!r.ok) return hit?.data ?? null;
-      const j = await r.json() as { daily?: Daily; current?: { time?: string; temperature_2m?: number | null; weather_code?: number | null; is_day?: number | null } };
+      const j = await r.json() as { daily?: Daily; current?: { time?: string; temperature_2m?: number | null; weather_code?: number | null; is_day?: number | null; precipitation?: number | null; cloud_cover?: number | null } };
       if (!j.daily?.time?.length) return hit?.data ?? null;
       const cur = j.current;
       data = { daily: j.daily, today: cur?.time?.slice(0, 10) ?? j.daily.time[Math.min(7, j.daily.time.length - 1)],
-        now: cur ? { code: cur.weather_code ?? null, temp: cur.temperature_2m ?? null, is_day: cur.is_day === undefined || cur.is_day === null ? null : cur.is_day === 1 } : null };
+        now: cur ? currentOf(cur) : null };
     } catch { return hit?.data ?? null; }
   }
   if (cache.size > 1000) cache.clear();

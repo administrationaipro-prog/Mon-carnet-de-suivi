@@ -44,8 +44,10 @@ export const isRainCode = (c: number | null | undefined) => c !== null && c !== 
 
 export function skyOf(w: any, phase: Phase): Sky {
   if (!w) return 'clear';
-  const code = w.now?.code ?? w.today?.code ?? null;
-  if (isRainCode(code)) return 'rain';
+  // Pluie seulement si elle tombe maintenant (mesure du dernier quart d'heure) ; jamais d'après le résumé de la journée,
+  // qui retient la plus forte averse prévue et ferait pleuvoir la scène toute la journée.
+  const now = w.now;
+  if (now && (typeof now.raining === 'boolean' ? now.raining : isRainCode(now.code) && now.code >= 61)) return 'rain';
   const temp = w.now?.temp ?? w.today?.tmax ?? null;
   if (phase === 'day' && temp !== null && temp >= 33) return 'heat';
   return 'clear';
