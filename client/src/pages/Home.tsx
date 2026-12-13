@@ -10,6 +10,7 @@ import { Registration } from './Registration';
 import { VetSpace, VetProfileForm } from './Vet';
 import { HomeTicker, useZoneWeather } from './Ticker';
 import { HerdScene } from '../components/HerdScene';
+import { LitterSheet } from '../components/LitterSheet';
 import type { SceneData } from '../components/sceneLayout';
 
 export function Invitations() {
@@ -171,6 +172,8 @@ export function Home() {
   const scene = useLoad<SceneData>(farm ? `/farms/${farm.id}/animals/scene` : null, [farm?.id]);
   const zw = useZoneWeather();
   const [all, setAll] = useState(false);
+  const [litterOpen, setLitterOpen] = useState(false);
+  const [cleaned, setCleaned] = useState(false);
   const tasks = useTasks(dash.data?.alerts ?? []);
   const role = me?.user?.platform_role;
 
@@ -209,7 +212,7 @@ export function Home() {
         <div className="home-grid">
           <div className="home-col">
             <section className="hero hero-scene" aria-label={t('home_herd')}>
-              <HerdScene data={scene.data ?? EMPTY_SCENE} w={zw.w} />
+              <HerdScene data={scene.data ?? EMPTY_SCENE} w={zw.w} onLitter={() => setLitterOpen(true)} cleaned={cleaned} />
               {!zw.zone && zw.geo && !zw.denied && <button type="button" className="sc-locate" onClick={() => zw.locate()}>📍 <span className="long">{t('sc_locate')}</span><span className="short">{t('sc_locate_short')}</span></button>}
               <div className="hero-kpis">
                 <div className="k"><small>{t('v3_herd')}</small><b className="num">{dash.data.animals.active}</b><i>{dash.data.animals.females} ♀ · {dash.data.animals.males} ♂</i></div>
@@ -221,6 +224,18 @@ export function Home() {
               <div className="hero-gap" />
               <HomeTicker zw={zw} />
             </section>
+
+            {scene.data?.litter && (
+              <button type="button" className={`litter-cta ${scene.data.litter.level}`} onClick={() => setLitterOpen(true)}>
+                <span aria-hidden>{scene.data.litter.level === 'clean' ? '✨' : '🧹'}</span>
+                <span><b>{t('lt_title')}</b> · {t(`lt_level.${scene.data.litter.level}`)}{scene.data.litter.pct !== null ? ` (${scene.data.litter.pct} %)` : ''}</span>
+                <em>{canWrite ? t('lt_open_clean') : t('lt_open')} →</em>
+              </button>
+            )}
+            {litterOpen && scene.data?.litter && (
+              <LitterSheet litter={scene.data.litter} farmId={farm.id} canWrite={canWrite} stock={stock.data ?? []} onClose={() => setLitterOpen(false)}
+                onCleaned={() => { setLitterOpen(false); scene.reload(); stock.reload(); setCleaned(true); window.setTimeout(() => setCleaned(false), 4000); }} />
+            )}
 
             {canWrite && (
               <nav className="qa-row" aria-label={t('v3_add')}>

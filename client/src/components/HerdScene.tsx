@@ -19,10 +19,22 @@ const hm = (v: string | null | undefined) => (v ? v.replace(':', ' h ') : '');
 /** Graine fixe : étoiles, touffes d'herbe et gouttes toujours au même endroit. */
 const SEQ = Array.from({ length: 40 }, (_, i) => ((i * 53) % 97) / 97);
 
-function SpriteView({ s, W }: { s: Sprite; W: number }) {
+/** Petit tas de crottes (3 à 4 billes). */
+const Dung = ({ k }: { k: number }) => (
+  <svg viewBox="0 0 20 10" className="sc-dung" style={{ ['--k' as string]: k }}>
+    <circle cx="5" cy="7" r="2.6" /><circle cx="10" cy="7.4" r="2.4" /><circle cx="7.6" cy="4.2" r="2.3" />{k % 2 ? <circle cx="14" cy="7.6" r="2.1" /> : null}
+  </svg>
+);
+
+function SpriteView({ s, W, flies }: { s: Sprite; W: number; flies?: boolean }) {
   const { t, num } = useApp();
+  const rump = s.flip ? 78 : 4; // la croupe : à gauche du dessin, à droite s'il est retourné
   return (
     <div className={`sc-sp${s.move ? ` ${s.move}` : ''}`} style={{ left: s.x, bottom: s.bottom, width: s.w, zIndex: s.z, ['--d' as string]: `-${s.delay}s` }}>
+      {!!s.dung && <div className="sc-dungs" style={{ left: `${rump - 6}%` }}>{Array.from({ length: s.dung }, (_, i) => <Dung key={i} k={i} />)}</div>}
+      {flies && !!s.dung && s.dung >= 2 && <div className="sc-flies" style={{ left: `${rump}%` }}><i /><i /></div>}
+      {s.drink && <div className="sc-trough" title={t('sc_drink')}><i /></div>}
+      {s.poop && <i className="sc-poo" style={{ left: `${s.flip ? 82 : 14}%` }} />}
       {s.badge && (
         <Link to={`/herd/${s.a.id}`} tabIndex={-1} className={`sc-bdg${s.pose === 'lie' || s.pose === 'sick' ? ' low' : ''}${s.x < 30 ? ' l' : s.x + s.w > W - 30 ? ' r' : ''}`}>
           <span aria-hidden>{{ watch: '🩺', loss: '🪫', lambing: '🤰' }[s.badge]}</span><b>{s.a.label}</b>
@@ -225,8 +237,9 @@ function BarnInside({ L, phase, sky, sv, moon, min, sun }: { L: Layout; phase: P
   );
 }
 
-export function HerdScene({ data, w }: { data: SceneData; w: any }) {
+export function HerdScene({ data, w, onLitter, cleaned }: { data: SceneData; w: any; onLitter?: () => void; cleaned?: boolean }) {
   const { t } = useApp();
+  const litter = data.litter ?? null;
   const animals = data.animals;
   const ref = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(0);
@@ -253,7 +266,7 @@ export function HerdScene({ data, w }: { data: SceneData; w: any }) {
   const phase = phaseOf(min, w?.today?.sunrise, w?.today?.sunset);
   const sky = skyOf(w, phase);
   const sv = useMemo(() => stockView(data, data.today ?? new Date().toISOString().slice(0, 10)), [data]);
-  const L = useMemo(() => (W ? layout(animals, W, phase, sky, { withBarn: sv.any, hungry: sv.hungry }) : null), [animals, W, phase, sky, sv]);
+  const L = useMemo(() => (W ? layout(animals, W, phase, sky, { withBarn: sv.any, hungry: sv.hungry, litter: data.litter }) : null), [animals, W, phase, sky, sv, data.litter]);
   const lots = [...new Set(animals.filter((a) => a.place === 'pasture' && !a.watch).map((a) => a.lot_name).filter(Boolean))];
   const boxLots = [...new Set(animals.filter((a) => a.place !== 'pasture' && !a.watch).map((a) => a.lot_name).filter(Boolean))];
   const boxLabel = boxLots.length === 1 ? boxLots[0]! : t('sc_box');
@@ -303,10 +316,10 @@ export function HerdScene({ data, w }: { data: SceneData; w: any }) {
 
   return (
     <>
-      <div ref={ref} className={`sc ${phase} ${sky} ${L?.mode ?? ''}${off ? ' off' : ''}`} aria-hidden="true" data-testid="herd-scene" data-phase={phase} data-sky={sky} data-mode={L?.mode}>
+      <div ref={ref} className={`sc ${phase} ${sky} ${L?.mode ?? ''}${litter ? ` litter-${litter.level}` : ''}${cleaned ? ' cleaned' : ''}${off ? ' off' : ''}`} aria-hidden="true" data-testid="herd-scene" data-phase={phase} data-sky={sky} data-mode={L?.mode}>
         {L && (L.mode === 'barn' ? <BarnInside L={L} phase={phase} sky={sky} sv={sv} moon={moon} min={min} sun={{ up: w?.today?.sunrise, down: w?.today?.sunset }} /> : <Pasture L={L} phase={phase} sky={sky} barnW={L.mode === 'split' ? W - L.barnX : 0} sv={sv} moon={moon} />)}
         {L?.mode === 'split' && <BarnCutaway L={L} lit={phase !== 'day' || sky === 'rain'} boxLabel={boxLabel} width={W - L.barnX} nIll={animals.filter((a) => a.watch).length} sv={sv} />}
-        {L?.sprites.map((s) => <SpriteView key={s.a.id} s={s} W={W} />)}
+        {L?.sprites.map((s) => <SpriteView key={s.a.id} s={s} W={W} flies={litter?.level === 'dirty' || litter?.level === 'very_dirty'} />)}
         {L && <Truck sv={sv} x={L.mode === 'split' ? Math.max(4, L.barnX - 124) : 8} />}
         {L && L.mode !== 'split' && <StockAlert sv={sv} className="sc-alert float" />}
         {L && sky === 'rain' && L.mode !== 'barn' && <div className="sc-rain" style={{ right: L.mode === 'split' ? W - L.barnX : 0 }}>{SEQ.slice(0, 34).map((v, i) => <i key={i} style={{ left: `${(i * 3 + v * 2) % 100}%`, animationDelay: `-${(i * 0.37) % 1}s`, animationDuration: `${0.55 + (i % 5) / 20}s` }} />)}</div>}
@@ -316,6 +329,12 @@ export function HerdScene({ data, w }: { data: SceneData; w: any }) {
           {label && <span className="sc-chip phase">{label}</span>}
           {L.mode !== 'barn' && <span className="sc-zone z1">🌿 {t('sc_pasture')}{lots.length ? ` · ${lots.join(', ')}` : ''} · {L.counts.pasture}{sv.pastureDays ? ` · ${t('sc_day_n', { n: sv.pastureDays })}` : ''}</span>}
           {L.mode === 'barn' && <span className="sc-zone z2 left">🏠 {t('sc_in_box')} · {L.counts.box}</span>}
+          {litter && L.mode !== 'pasture' && (
+            <button type="button" tabIndex={-1} className={`sc-litter ${litter.level} ${L.mode}`} onClick={onLitter}>
+              {litter.level === 'clean' ? '✨' : '🧹'} {t('sc_litter')} {litter.pct === null ? '?' : `${litter.pct} %`}
+            </button>
+          )}
+          {cleaned && <div className="sc-sparkle">{SEQ.slice(0, 10).map((v, i) => <i key={i} style={{ left: `${8 + v * 84}%`, animationDelay: `${(i % 5) * 0.18}s` }}>✨</i>)}</div>}
           {L.hidden > 0 && <span className="sc-zone more">+ {L.hidden}</span>}
         </>}
       </div>
