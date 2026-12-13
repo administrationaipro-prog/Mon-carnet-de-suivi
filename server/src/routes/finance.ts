@@ -39,7 +39,9 @@ async function loadOps(c: Ctx, from: string, to: string): Promise<{ ops: Op[]; u
   // Ventes : prix par animal saisi à la sortie (fiche de cession), regroupées par jour, acheteur et type de vente
   const sales = await c.db.query(
     `select a.exit_date as date, a.exit_buyer as party, a.exit_kind as kind, count(*)::int as n, sum(a.exit_price) as amount,
-            sum(w.kg) as kg, count(w.kg)::int as kg_n, min(a.id::text) as id
+            sum(w.kg) as kg, count(w.kg)::int as kg_n, min(a.id::text) as id,
+            (select json_agg(json_build_object('animal_id', d.animal_id, 'id', d.id, 'name', d.name) order by d.created_at)
+               from animal_documents d where d.farm_id = $1 and d.kind = 'invoice' and d.animal_id = any(array_agg(a.id))) as docs
        from animals a
        left join lateral (select weight_kg as kg from weighings w where w.animal_id = a.id and w.date <= a.exit_date order by w.date desc limit 1) w on true
       where a.farm_id = $1 and a.exit_kind in ('sale_breeding','sale_slaughter') and a.exit_price > 0 and a.exit_date between $2 and $3
@@ -64,11 +66,13 @@ async function loadOps(c: Ctx, from: string, to: string): Promise<{ ops: Op[]; u
 
   // Achats d'animaux : prix d'achat saisi à l'entrée
   const bought = await c.db.query(
-    `select coalesce(a.entry_date, a.created_at::date) as date, a.entry_from as party, count(*)::int as n, sum(a.purchase_price) as amount, min(a.id::text) as id
+    `select coalesce(a.entry_date, a.created_at::date) as date, a.entry_from as party, count(*)::int as n, sum(a.purchase_price) as amount, min(a.id::text) as id,
+            (select json_agg(json_build_object('animal_id', d.animal_id, 'id', d.id, 'name', d.name) order by d.created_at)
+               from animal_documents d where d.farm_id = $1 and d.kind = 'invoice' and d.animal_id = any(array_agg(a.id))) as docs
        from animals a where a.farm_id = $1 and a.origin = 'bought' and a.purchase_price > 0 and coalesce(a.entry_date, a.created_at::date) between $2 and $3
       group by 1, 2`, [f, from, to]);
   for (const r of bought.rows) ops.push({ id: `buy-${r.id}`, source: 'purchase', kind: 'expense', category: 'animals', date: iso(r.date), amount: Number(r.amount), vat: null,
-    label: en ? `Purchase of ${r.n} animal(s)` : `Achat de ${r.n} animal(aux)`, party: r.party, count: r.n });
+    label: en ? `Purchase of ${r.n} animal(s)` : `Achat de ${r.n} animal(aux)`, party: r.party, count: r.n, docs: r.docs ?? [] });
 
   ops.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   return { ops, unpriced_stock: unpriced };

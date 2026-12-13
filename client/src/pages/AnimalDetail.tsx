@@ -13,6 +13,7 @@ import { Gestations } from '../components/Gestations';
 import { AnimalPortrait, PortraitEditor } from '../components/AnimalPortrait';
 import { CessionSheet } from '../components/Cession';
 import { ContestCard } from './Contest';
+import { AnimalDocuments, TransferCard } from './Transfer';
 
 const SEV: Record<string, string> = { mild: '🙂', watch: '😟', urgent: '🚨' };
 /** Icône de la frise santé selon le type d'événement. */
@@ -93,6 +94,8 @@ export function AnimalDetail() {
         <span aria-hidden>📄</span><span><b>{t('cs_btn')}</b><small>{x.status === 'active' ? t('cs_cta_before') : t('cs_cta_after')}</small></span><b aria-hidden>›</b>
       </button>}
       {farm.role !== 'vet' && x.birth_date && <ContestCard key={`${x.id}-${g.count}`} animalId={x.id} canWrite={canWrite} onState={setInContest} />}
+      {canWrite && x.status === 'sold' && <TransferCard animal={x} />}
+      <AnimalDocuments animalId={x.id} canWrite={canWrite} />
       {cession && <CessionSheet ids={[x.id]} title={x.name ?? x.official_id ?? x.internal_id} buyer={x.exit_buyer} onClose={() => setCession(false)} />}
       <ErrorMsg error={remove.error} />
       <div className="seg-tabs" role="tablist" aria-label={t('identity')}>

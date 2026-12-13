@@ -25,6 +25,7 @@ import { adminRouter, refRouter } from './routes/admin.js';
 import { farmContestRouter, contestRouter, validatorRouter, adminContestRouter } from './routes/contest.js';
 import { tickerRouter, adminTickerRouter } from './routes/ticker.js';
 import { financeRouter } from './routes/finance.js';
+import { documentsRouter, transferRouter, transferPublicRouter } from './routes/transfer.js';
 import { pool } from './db.js';
 import { config } from './config.js';
 
@@ -43,7 +44,7 @@ export function createApp() {
   // Gros corps JSON (fichier encodé) réservé à l'import du compte rendu de laboratoire
   const bigJson = express.json({ limit: '30mb' }), smallJson = express.json({ limit: '1mb' });
   const photoJson = express.json({ limit: '5mb' });
-  app.use((req, res, next) => (/\/copro\/[0-9a-f-]{36}\/import$/.test(req.path) ? bigJson : /\/(health\/[0-9a-f-]{36}\/photos|animals\/[0-9a-f-]{36}\/(photo|birth-photo)|weighings\/[0-9a-f-]{36}\/photo|health\/batches\/[0-9a-f-]{36}\/product|contests\/validate\/[0-9a-f-]{36}\/(weighing|health)|admin\/ticker\/partners(\/[0-9a-f-]{36})?|finance\/entries(\/[0-9a-f-]{36})?)$/.test(req.path) ? photoJson : smallJson)(req, res, next));
+  app.use((req, res, next) => (/\/(copro\/[0-9a-f-]{36}\/import|animals\/[0-9a-f-]{36}\/documents)$/.test(req.path) ? bigJson : /\/(health\/[0-9a-f-]{36}\/photos|animals\/[0-9a-f-]{36}\/(photo|birth-photo)|weighings\/[0-9a-f-]{36}\/photo|health\/batches\/[0-9a-f-]{36}\/product|contests\/validate\/[0-9a-f-]{36}\/(weighing|health)|admin\/ticker\/partners(\/[0-9a-f-]{36})?|finance\/entries(\/[0-9a-f-]{36})?)$/.test(req.path) ? photoJson : smallJson)(req, res, next));
   app.use(cookieParser());
 
   const api = express.Router();
@@ -77,6 +78,9 @@ export function createApp() {
   api.use('/farms/:farmId', stockRouter);
   api.use('/farms/:farmId', farmContestRouter);
   api.use('/farms/:farmId', financeRouter);
+  api.use('/farms/:farmId', documentsRouter);
+  api.use('/farms/:farmId', transferRouter);
+  api.use('/transfers', transferPublicRouter);
   api.use('/contests/validate', validatorRouter);
   api.use('/contests', contestRouter);
   api.use('/admin/contests', adminContestRouter);

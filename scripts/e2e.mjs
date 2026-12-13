@@ -902,7 +902,7 @@ try {
   const a107 = await desk.evaluate(async (fid) => (await (await fetch(`/api/farms/${fid}/animals?q=0107`, { credentials: 'same-origin' })).json())[0], farmId);
   await desk.goto(`${BASE}/herd/sortie?ids=${a107.id}`);
   await desk.getByRole('button', { name: 'Vendue pour l’élevage' }).click();
-  await desk.getByLabel('Acheteur').fill('GAEC des Mornes');
+  await desk.getByRole('textbox', { name: /^Acheteur/ }).fill('GAEC des Mornes');
   await desk.getByRole('button', { name: /Enregistrer la sortie/ }).click();
   await desk.waitForURL(/\/herd(\?|$)/);
   await desk.goto(`${BASE}/registre`);
@@ -1122,10 +1122,58 @@ try {
   await desk.setViewportSize({ width: 1366, height: 900 });
   log('Mes comptes : résultat de l’année, dépense saisie (poste, fournisseur, TVA), détail par poste, exports tableur et PDF');
 
+  // ---------- Documents de l'animal et transfert à la vente vers un autre éleveur de l'application ----------
+  await desk.setViewportSize({ width: 390, height: 860 });
+  const trA = (await post(`/farms/${farmId}/animals`, { internal_id: `TR-${RUN.slice(-5)}`, name: 'Tonnerre', sex: 'M', birth_date: '2024-06-01', breed_code: 'MARTINIK' })).body;
+  await desk.goto(`${BASE}/herd/${trA.id}`);
+  const tdCard = desk.locator('.td-card'); await tdCard.waitFor();
+  await tdCard.getByRole('button', { name: 'Généalogie', exact: true }).click();
+  const PDF1 = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF');
+  await tdCard.locator('label', { hasText: 'Fichier PDF' }).locator('input').setInputFiles({ name: 'pedigree.pdf', mimeType: 'application/pdf', buffer: PDF1 });
+  await tdCard.locator('.td-item', { hasText: 'Généalogie' }).waitFor();
+  await tdCard.getByRole('button', { name: 'Facture', exact: true }).click();
+  await tdCard.locator('label', { hasText: 'Galerie' }).locator('input').setInputFiles({ name: 'facture.png', mimeType: 'image/png', buffer: PNG1 });
+  await tdCard.locator('.td-item', { hasText: 'aussi dans Mes comptes' }).waitFor();
+  await tdCard.scrollIntoViewIfNeeded();
+  await desk.screenshot({ path: `${SCREENS}/22a-documents-animal.png` });
+  // vente pour l'élevage : l'acheteur utilise l'application
+  await desk.goto(`${BASE}/herd/sortie?ids=${trA.id}`);
+  await desk.getByRole('button', { name: 'Vendu pour l’élevage' }).click();
+  await desk.getByRole('textbox', { name: /^Acheteur/ }).fill('Élevage du François');
+  await desk.getByLabel(/^Prix \(€\)/).fill('380');
+  await desk.locator('.tr-opt-head input').check();
+  await desk.locator('.tr-inc label', { hasText: 'Prix de vente' }).locator('input').check();
+  await desk.locator('.tr-opt').scrollIntoViewIfNeeded();
+  await desk.screenshot({ path: `${SCREENS}/22b-vente-transfert.png` });
+  await desk.getByRole('button', { name: 'Enregistrer la vente et créer le transfert' }).click();
+  const codeEl = desk.locator('.tr-code'); await codeEl.waitFor();
+  await desk.locator('.tr-qr').waitFor();
+  const trCode = (await codeEl.textContent()).replace('-', '');
+  await shot(desk, '22c-transfert-code');
+  await desk.getByRole('button', { name: 'Terminé' }).click();
+  await desk.waitForURL(/\/herd\?f=exited/);
+  // l'acheteur ouvre le lien du QR code, voit l'animal et accepte
+  await f2.setViewportSize({ width: 390, height: 860 });
+  await f2.goto(`${BASE}/transfert/${trCode}`);
+  await f2.locator('.tr-banner', { hasText: `Habitation Bellevue ${RUN}` }).waitFor();
+  await expectText(f2, 'prix : 380');
+  await shot(f2, '22d-transfert-acheteur');
+  await f2.getByRole('button', { name: /Accepter/ }).click();
+  await f2.waitForURL(/\/herd\/[0-9a-f-]{36}$/);
+  await f2.locator('.td-item', { hasText: 'reçu par transfert' }).first().waitFor();
+  await expectText(f2, 'Tonnerre');
+  await shot(f2, '22e-animal-recu');
+  // chez le vendeur : l'animal reste vendu, le transfert est marqué repris
+  await desk.goto(`${BASE}/herd/${trA.id}`);
+  await expectText(desk, 'Repris par l’acheteur');
+  await f2.setViewportSize({ width: 1180, height: 820 });
+  await desk.setViewportSize({ width: 1366, height: 900 });
+  log('Documents de l’animal (généalogie en PDF, facture depuis la galerie) ; vente avec transfert : code + QR, l’acheteur accepte, l’animal arrive avec ses documents ; chez le vendeur il reste vendu');
+
   // ---------- Aucune page ne doit déborder horizontalement sur un petit téléphone ----------
   await desk.setViewportSize({ width: 360, height: 740 });
   const overflowing = [];
-  for (const path of ['/', '/herd', '/herd?f=exited', `/herd/${b1.id}`, '/herd/new', '/herd/new?full=1', `/herd/sortie?ids=${b1.id}`, '/weigh', '/analytics', '/feeding', '/stock', '/boutique', '/health', '/repro', '/repro?tab=test', '/repro?tab=carrieres', '/repro/lutte', '/repro/mise-bas', '/repro/echographie', '/repro/journal', '/parcels', '/members', '/collective', '/account', '/notifications', '/installer', '/parasitisme', '/parasitisme/tournee', '/parasitisme/seuils/ovine', '/veterinaire', '/saillies', '/saillies?tab=mine', '/registre', '/concours', '/comptes']) {
+  for (const path of ['/', '/herd', '/herd?f=exited', `/herd/${b1.id}`, '/herd/new', '/herd/new?full=1', `/herd/sortie?ids=${b1.id}`, '/weigh', '/analytics', '/feeding', '/stock', '/boutique', '/health', '/repro', '/repro?tab=test', '/repro?tab=carrieres', '/repro/lutte', '/repro/mise-bas', '/repro/echographie', '/repro/journal', '/parcels', '/members', '/collective', '/account', '/notifications', '/installer', '/parasitisme', '/parasitisme/tournee', '/parasitisme/seuils/ovine', '/veterinaire', '/saillies', '/saillies?tab=mine', '/registre', '/concours', '/comptes', '/transfert', `/herd/${trA.id}`]) {
     await desk.goto(BASE + path); await desk.waitForTimeout(400);
     const extra = await desk.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (extra > 1) overflowing.push(`${path} (+${extra}px)`);

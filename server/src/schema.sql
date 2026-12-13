@@ -1311,3 +1311,88 @@ alter table finance_entries enable row level security;
 alter table finance_entries force row level security;
 drop policy if exists p_finance on finance_entries;
 create policy p_finance on finance_entries for all using (app_can_finance(farm_id)) with check (app_can_finance(farm_id));
+
+-- ---------- Documents de l'animal (fiche de cession, pedigree, facture, certificat…) ----------
+alter table animals add column if not exists origin_record jsonb;
+create table if not exists animal_documents (
+  id uuid primary key default gen_random_uuid(),
+  farm_id uuid not null references farms(id) on delete cascade,
+  animal_id uuid not null references animals(id) on delete cascade,
+  kind text not null check (kind in ('cession','pedigree','invoice','sanitary','other')),
+  name text not null,
+  mime text not null check (mime in ('image/jpeg','image/png','application/pdf')),
+  size integer not null,
+  sha256 text not null,
+  data bytea not null,
+  source text not null default 'upload' check (source in ('upload','transfer')),
+  created_by uuid references users(id),
+  created_at timestamptz not null default now()
+);
+create index if not exists animal_documents_animal on animal_documents(animal_id, created_at);
+alter table animal_documents enable row level security;
+alter table animal_documents force row level security;
+drop policy if exists p_read on animal_documents;
+drop policy if exists p_write on animal_documents;
+create policy p_read on animal_documents for select using (app_can_read(farm_id));
+create policy p_write on animal_documents for all using (app_can_write(farm_id)) with check (app_can_write(farm_id));
+
+-- ---------- Transfert d'un animal vendu vers l'exploitation de l'acheteur (code à usage unique) ----------
+create table if not exists animal_transfers (
+  id uuid primary key default gen_random_uuid(),
+  code text not null unique,
+  from_farm_id uuid not null references farms(id) on delete cascade,
+  from_farm_name text not null,
+  buyer_name text,
+  sale_date date,
+  include jsonb not null default '{}',
+  status text not null default 'pending' check (status in ('pending','accepted','refused','cancelled')),
+  expires_at timestamptz not null default now() + interval '30 days',
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  accepted_farm_id uuid references farms(id) on delete set null,
+  decided_by uuid references users(id),
+  decided_at timestamptz
+);
+create index if not exists animal_transfers_farm on animal_transfers(from_farm_id, created_at);
+create table if not exists animal_transfer_items (
+  id uuid primary key default gen_random_uuid(),
+  transfer_id uuid not null references animal_transfers(id) on delete cascade,
+  animal_id uuid references animals(id) on delete set null,
+  snapshot jsonb not null,
+  accepted_animal_id uuid references animals(id) on delete set null
+);
+create index if not exists animal_transfer_items_t on animal_transfer_items(transfer_id);
+create table if not exists animal_transfer_files (
+  id uuid primary key default gen_random_uuid(),
+  item_id uuid not null references animal_transfer_items(id) on delete cascade,
+  kind text not null check (kind in ('cession','pedigree','invoice','sanitary','other','photo')),
+  name text not null,
+  mime text not null,
+  size integer not null,
+  sha256 text not null,
+  data bytea not null
+);
+create index if not exists animal_transfer_files_item on animal_transfer_files(item_id);
+-- Le vendeur gère ses transferts ; l'acheteur n'y accède que par le serveur (app.ctx = 'transfer_service'), avec le code.
+alter table animal_transfers enable row level security;
+alter table animal_transfers force row level security;
+drop policy if exists p_seller on animal_transfers;
+drop policy if exists p_service on animal_transfers;
+create policy p_seller on animal_transfers for all using (app_can_write(from_farm_id)) with check (app_can_write(from_farm_id));
+create policy p_service on animal_transfers for all using (current_setting('app.ctx', true) = 'transfer_service') with check (current_setting('app.ctx', true) = 'transfer_service');
+alter table animal_transfer_items enable row level security;
+alter table animal_transfer_items force row level security;
+drop policy if exists p_seller on animal_transfer_items;
+drop policy if exists p_service on animal_transfer_items;
+create policy p_seller on animal_transfer_items for all
+  using (exists (select 1 from animal_transfers t where t.id = transfer_id and app_can_write(t.from_farm_id)))
+  with check (exists (select 1 from animal_transfers t where t.id = transfer_id and app_can_write(t.from_farm_id)));
+create policy p_service on animal_transfer_items for all using (current_setting('app.ctx', true) = 'transfer_service') with check (current_setting('app.ctx', true) = 'transfer_service');
+alter table animal_transfer_files enable row level security;
+alter table animal_transfer_files force row level security;
+drop policy if exists p_seller on animal_transfer_files;
+drop policy if exists p_service on animal_transfer_files;
+create policy p_seller on animal_transfer_files for all
+  using (exists (select 1 from animal_transfer_items i join animal_transfers t on t.id = i.transfer_id where i.id = item_id and app_can_write(t.from_farm_id)))
+  with check (exists (select 1 from animal_transfer_items i join animal_transfers t on t.id = i.transfer_id where i.id = item_id and app_can_write(t.from_farm_id)));
+create policy p_service on animal_transfer_files for all using (current_setting('app.ctx', true) = 'transfer_service') with check (current_setting('app.ctx', true) = 'transfer_service');
