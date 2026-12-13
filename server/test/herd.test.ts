@@ -121,3 +121,30 @@ describe('Races et croisements', () => {
     expect(lamb).toMatchObject({ breed_code: 'CROSS_OTHER', breed_mix: ['TEXEL', 'BLACKBELLY'] });
   });
 });
+
+describe('Scène de l’accueil : pré ou box, à surveiller, mise bas', () => {
+  it('lot au pâturage = au pré, les autres en box ; observation en cours et mise bas prévue', async () => {
+    const app = await setup(); const admin = await makeAdmin(app); const F = await approvedFarmer(app, admin, 'scene@farm.org'); const base = `/api/farms/${F.farmId}`;
+    const mk = async (o: any) => (await post(F, `${base}/animals`, { breed_code: 'SUFFOLK', birth_date: '2022-01-01', ...o })).body.id;
+    const brebis = (await post(F, `${base}/lots`, { name: 'Brebis' })).body.id;
+    const beliers = (await post(F, `${base}/lots`, { name: 'Béliers' })).body.id;
+    const e1 = await mk({ internal_id: 'E1', sex: 'F', lot_id: brebis, breed_code: 'SAINT_MARTIN' });
+    const e2 = await mk({ internal_id: 'E2', sex: 'F', lot_id: brebis });
+    const r1 = await mk({ internal_id: 'R1', sex: 'M', lot_id: beliers });
+    const sans = await mk({ internal_id: 'S1', sex: 'F' });
+    await post(F, `${base}/repro`, { ewe_id: e1, ram_id: r1, type: 'mating', date: iso(145) });
+    await post(F, `${base}/health`, { animal_id: e2, date: iso(1), type: 'observation', severity: 'watch', body_zone: 'legs' });
+    let s = (await F.get(`${base}/animals/scene`)).body.animals;
+    expect(s.every((a: any) => a.place === 'box')).toBe(true);
+    expect((await post(F, `${base}/feeding/plans/${brebis}/pasture`, { pasture: true })).status).toBe(200);
+    s = (await F.get(`${base}/animals/scene`)).body.animals;
+    const by = (id: string) => s.find((a: any) => a.id === id);
+    expect(by(e1)).toMatchObject({ place: 'pasture', breed_code: 'SAINT_MARTIN', lot_name: 'Brebis', watch: false, lambing_in: 5 });
+    expect(by(e2)).toMatchObject({ place: 'pasture', watch: true, lambing_due: null });
+    expect(by(r1)).toMatchObject({ place: 'box', lot_name: 'Béliers' });
+    expect(by(sans)).toMatchObject({ place: 'box', lot_id: null });
+    // un autre élevage ne voit rien
+    const G = await approvedFarmer(app, admin, 'scene2@farm.org');
+    expect([403, 404]).toContain((await G.get(`${base}/animals/scene`)).status);
+  });
+});

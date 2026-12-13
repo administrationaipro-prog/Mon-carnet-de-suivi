@@ -11,9 +11,13 @@ export interface Daily {
   precipitation_sum: (number | null)[];
   precipitation_probability_max: (number | null)[];
   wind_gusts_10m_max: (number | null)[];
+  sunrise?: (string | null)[];
+  sunset?: (string | null)[];
 }
+/** Temps qu'il fait maintenant (code WMO, jour/nuit) : sert à la scène animée de l'accueil. */
+export interface Current { code: number | null; temp: number | null; is_day: boolean | null }
 
-export interface DayForecast { date: string; code: number | null; tmin: number | null; tmax: number | null; rain: number | null; prob: number | null; gusts: number | null }
+export interface DayForecast { date: string; code: number | null; tmin: number | null; tmax: number | null; rain: number | null; prob: number | null; gusts: number | null; sunrise: string | null; sunset: string | null }
 export type WeatherNote =
   | { kind: 'rain_alert'; day: 'today' | 'tomorrow'; mm: number }
   | { kind: 'parasites'; mm: number }
@@ -21,20 +25,23 @@ export type WeatherNote =
   | { kind: 'wind'; day: 'today' | 'tomorrow'; kmh: number }
   | { kind: 'dry' };
 
-export interface WeatherSummary { today: DayForecast; tomorrow: DayForecast | null; rain_7d: number; notes: WeatherNote[] }
+export interface WeatherSummary { today: DayForecast; tomorrow: DayForecast | null; rain_7d: number; notes: WeatherNote[]; now: Current | null }
 
 // Seuils (mm, °C, km/h)
 export const THRESHOLDS = { heavyRain: 20, parasiteRain7d: 30, parasiteTmax: 24, heat: 33, gusts: 60, dryRain7d: 3 };
 
 const r1 = (v: number) => Math.round(v * 10) / 10;
+/** « 2026-12-13T06:12 » (heure locale de la zone) → « 06:12 ». */
+const hm = (v: string | null | undefined) => (v && /T\d\d:\d\d/.test(v) ? v.slice(v.indexOf('T') + 1, v.indexOf('T') + 6) : null);
 
 function day(d: Daily, i: number): DayForecast {
   return { date: d.time[i], code: d.weather_code[i] ?? null, tmin: d.temperature_2m_min[i] ?? null, tmax: d.temperature_2m_max[i] ?? null,
-    rain: d.precipitation_sum[i] ?? null, prob: d.precipitation_probability_max[i] ?? null, gusts: d.wind_gusts_10m_max[i] ?? null };
+    rain: d.precipitation_sum[i] ?? null, prob: d.precipitation_probability_max[i] ?? null, gusts: d.wind_gusts_10m_max[i] ?? null,
+    sunrise: hm(d.sunrise?.[i]), sunset: hm(d.sunset?.[i]) };
 }
 
 /** Résume la réponse quotidienne (7 jours passés + prévisions) en « aujourd'hui », « demain » et repères. */
-export function summarize(d: Daily, todayIso: string): WeatherSummary | null {
+export function summarize(d: Daily, todayIso: string, now: Current | null = null): WeatherSummary | null {
   let i = d.time.indexOf(todayIso);
   if (i < 0) i = Math.min(7, d.time.length - 1);
   if (i < 0) return null;
@@ -53,7 +60,7 @@ export function summarize(d: Daily, todayIso: string): WeatherSummary | null {
   const windy = days.find(([, f]) => (f?.gusts ?? 0) >= THRESHOLDS.gusts);
   if (windy) notes.push({ kind: 'wind', day: windy[0], kmh: Math.round(windy[1]!.gusts!) });
   if (past.length >= 5 && rain7 < THRESHOLDS.dryRain7d && (today.rain ?? 0) + (tomorrow?.rain ?? 0) < 2) notes.push({ kind: 'dry' });
-  return { today, tomorrow, rain_7d: rain7, notes };
+  return { today, tomorrow, rain_7d: rain7, notes, now };
 }
 
 /** Arrondit une position à 0,1° (≈ 10 km) : la position exacte de l'élevage n'est jamais transmise ni conservée. */
@@ -73,31 +80,35 @@ export function fakeDaily(todayIso: string): Daily {
     precipitation_sum: [6, 8, 0, 7, 12, 5, 0, 4, 26, 1],
     precipitation_probability_max: [70, 80, 10, 75, 85, 60, 5, 55, 90, 20],
     wind_gusts_10m_max: [35, 40, 30, 38, 45, 40, 30, 42, 55, 35],
+    sunrise: time.map((t) => `${t}T06:12`),
+    sunset: time.map((t) => `${t}T17:48`),
   };
 }
 
-const cache = new Map<string, { at: number; data: { daily: Daily; today: string } }>();
+const cache = new Map<string, { at: number; data: { daily: Daily; today: string; now: Current | null } }>();
 const TTL = 60 * 60 * 1000;
 
 /** Prévisions pour une zone (cache d'une heure par case de 0,1°). Renvoie null si le service est injoignable. */
-export async function forecast(lat: number, lon: number): Promise<{ daily: Daily; today: string } | null> {
+export async function forecast(lat: number, lon: number): Promise<{ daily: Daily; today: string; now: Current | null } | null> {
   const p = roundCoord(lat, lon);
   const key = `${p.lat},${p.lon}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL) return hit.data;
-  let data: { daily: Daily; today: string } | null = null;
+  let data: { daily: Daily; today: string; now: Current | null } | null = null;
   if (process.env.WEATHER_FAKE === '1') {
     const today = new Date().toISOString().slice(0, 10);
-    data = { daily: fakeDaily(today), today };
+    data = { daily: fakeDaily(today), today, now: { code: 2, temp: 29, is_day: true } };
   } else {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&past_days=7&forecast_days=3`
-      + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max&current=temperature_2m';
+      + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max,sunrise,sunset&current=temperature_2m,weather_code,is_day';
     try {
       const r = await fetch(url, { signal: AbortSignal.timeout(6000) });
       if (!r.ok) return hit?.data ?? null;
-      const j = await r.json() as { daily?: Daily; current?: { time?: string } };
+      const j = await r.json() as { daily?: Daily; current?: { time?: string; temperature_2m?: number | null; weather_code?: number | null; is_day?: number | null } };
       if (!j.daily?.time?.length) return hit?.data ?? null;
-      data = { daily: j.daily, today: j.current?.time?.slice(0, 10) ?? j.daily.time[Math.min(7, j.daily.time.length - 1)] };
+      const cur = j.current;
+      data = { daily: j.daily, today: cur?.time?.slice(0, 10) ?? j.daily.time[Math.min(7, j.daily.time.length - 1)],
+        now: cur ? { code: cur.weather_code ?? null, temp: cur.temperature_2m ?? null, is_day: cur.is_day === undefined || cur.is_day === null ? null : cur.is_day === 1 } : null };
     } catch { return hit?.data ?? null; }
   }
   if (cache.size > 1000) cache.clear();

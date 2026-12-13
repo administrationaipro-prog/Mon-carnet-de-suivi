@@ -90,6 +90,35 @@ herdRouter.get('/animals/herd', h(async (c) => {
   };
 }));
 
+// ---------- Scène animée de l'accueil : où est chaque animal (pré ou box) et ce que disent ses fiches ----------
+/**
+ * Au pré : animaux d'un lot mis au pâturage (plan d'alimentation) ou affecté à une parcelle occupée.
+ * Tous les autres sont en box. « À surveiller » = observation de santé en cours (aucun diagnostic) ;
+ * mise bas = date prévue d'après la saillie enregistrée. Purement descriptif.
+ */
+herdRouter.get('/animals/scene', h(async (c) => {
+  await farmAccess(c, fid(c), 'read');
+  const t = today();
+  const { rows } = await c.db.query(
+    `select a.id, coalesce(a.name, a.internal_id) as label, a.sex, a.species, a.breed_code, a.breed_mix, a.birth_date, a.lot_id, a.dam_id, l.name as lot_name,
+            (a.lot_id is not null and (exists (select 1 from feeding_plans f where f.farm_id = a.farm_id and f.lot_id = a.lot_id and f.pasture)
+              or exists (select 1 from parcels p where p.farm_id = a.farm_id and p.lot_id = a.lot_id and p.occupation = 'occupied'))) as pasture,
+            exists (select 1 from health_events e where e.farm_id = a.farm_id and e.animal_id = a.id and e.type = 'observation'
+              and e.resolved_at is null and e.severity in ('watch','urgent')) as watch
+       from animals a left join lots l on l.id = a.lot_id
+      where a.farm_id = $1 and a.status = 'active' order by a.birth_date nulls last, a.internal_id`, [fid(c)]);
+  const lambing = new Map<string, string>();
+  for (const al of await alerts(c, fid(c))) if (al.type === 'lambing_expected' && al.animal_id) lambing.set(al.animal_id, iso(al.due_date)!);
+  const animals = rows.map((a) => {
+    const birth = iso(a.birth_date);
+    const due = lambing.get(a.id) ?? null;
+    return { id: a.id, label: a.label, sex: a.sex, species: a.species, breed_code: a.breed_code, breed_mix: a.breed_mix, birth_date: birth, age_days: ageDays(birth, t),
+      lot_id: a.lot_id, lot_name: a.lot_name, dam_id: a.dam_id, place: a.pasture ? 'pasture' : 'box', watch: a.watch, lambing_due: due,
+      lambing_in: due ? Math.round((Date.parse(due) - Date.parse(t)) / 86400000) : null };
+  });
+  return { animals };
+}));
+
 // ---------- Ajout de plusieurs animaux à la fois (achat d'un lot, série de boucles) ----------
 const zBatch = z.object({
   species: z.enum(['ovine', 'caprine']).default('ovine'),

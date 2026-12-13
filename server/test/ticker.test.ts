@@ -20,6 +20,13 @@ describe('Météo : repères descriptifs', () => {
     expect(s.notes.map((n) => n.kind)).toEqual(['rain_alert', 'parasites']);
     expect(s.notes[0]).toEqual({ kind: 'rain_alert', day: 'tomorrow', mm: 26 });
   });
+  it('lever et coucher du soleil (heure locale) et temps actuel pour la scène de l’accueil', () => {
+    const s = summarize(fakeDaily('2027-03-10'), '2027-03-10', { code: 63, temp: 25, is_day: true })!;
+    expect(s.today).toMatchObject({ sunrise: '06:12', sunset: '17:48' });
+    expect(s.now).toEqual({ code: 63, temp: 25, is_day: true });
+    expect(summarize(daily({ sunrise: undefined, sunset: undefined }), '2027-03-10')!.today).toMatchObject({ sunrise: null, sunset: null });
+    expect(summarize(fakeDaily('2027-03-10'), '2027-03-10')!.now).toBeNull();
+  });
   it('chaleur, rafales et temps sec', () => {
     const s = summarize(daily({
       precipitation_sum: [0, 0, 0.5, 0, 0, 0, 0, 0, 0.4, 0],

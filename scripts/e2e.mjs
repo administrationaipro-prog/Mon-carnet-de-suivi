@@ -1053,6 +1053,14 @@ try {
   await tkr.getByText('Météo · ma zone').first().waitFor({ timeout: 10000 });
   await tkr.getByText('Alerte pluie demain').first().waitFor();
   await tkr.getByText(`Coopérative ${RUN.slice(-4)}`).first().waitFor();
+  // scène du troupeau à la place du fond uni : aucun lot au pré (le lot est rentré) → tous en box, un dessin par animal
+  const scene = desk.locator('[data-testid=herd-scene]');
+  await scene.locator('.sc-sp').first().waitFor();
+  const sc = await scene.evaluate((e) => ({ mode: e.dataset.mode, phase: e.dataset.phase, n: e.querySelectorAll('.sc-sp').length }));
+  const nAct = (await asUser(FARMER.email, `select count(*)::int n from animals a join memberships m on m.farm_id = a.farm_id join users u on u.id = m.user_id where u.email = $1 and a.status = 'active'`, [FARMER.email])).rows[0].n;
+  if (sc.mode !== 'barn' || sc.n !== Math.min(nAct, 16) || !['dawn', 'day', 'dusk', 'night'].includes(sc.phase)) throw new Error('scène du troupeau : ' + JSON.stringify(sc) + ' / ' + nAct);
+  await scene.getByText(/En box · \d+/).waitFor();
+  await desk.getByText(/Scène du troupeau : 0 au pré/).waitFor({ state: 'attached' });
   if (await desk.evaluate(() => getComputedStyle(document.querySelector('.tk-run')).animationName) !== 'tk-scroll') throw new Error('le bandeau ne défile pas');
   await desk.waitForTimeout(600);
   await shot(desk, '19b-accueil-bandeau');
@@ -1063,12 +1071,13 @@ try {
   await desk.emulateMedia({ reducedMotion: 'reduce' });
   await desk.goto(`${BASE}/`); await desk.locator('.hero .tk-rot').waitFor();
   if (await desk.locator('.hero .tk-run').count()) throw new Error('défilement malgré « réduire les animations »');
+  if (await desk.locator('.sc .hs .body').first().evaluate((e) => getComputedStyle(e).animationName) !== 'none') throw new Error('scène animée malgré « réduire les animations »');
   await desk.emulateMedia({ reducedMotion: null });
   await desk.setViewportSize({ width: 1366, height: 900 });
   const msgs = (await admin.evaluate(async () => (await fetch('/api/admin/ticker', { credentials: 'same-origin' })).json())).messages;
   for (const m of msgs.filter((x) => x.text.includes(RUN))) await adminDel(`/admin/ticker/messages/${m.id}`);
   await adminDel(`/admin/ticker/partners/${partner.id}`);
-  log('Bandeau d’annonces : message créé par l’administrateur (lien vers le concours), météo de la zone de l’éleveur avec alerte pluie, partenaire avec logo ; défilement, clic vers le concours, mode « animations réduites »');
+  log('Bandeau d’annonces : message créé par l’administrateur (lien vers le concours), météo de la zone de l’éleveur avec alerte pluie, partenaire avec logo ; défilement, clic vers le concours, mode « animations réduites » ; scène du troupeau (en box, un dessin par animal)');
 
   // ---------- Bouton retour (application installée) : rubriques non empilées, double appui pour quitter ----------
   await desk.setViewportSize({ width: 390, height: 860 });
