@@ -77,6 +77,7 @@ export function Layout({ children }: { children: ReactNode }) {
     ...(role === 'admin' || role === 'validator' ? [['/review', 'nav_review', 'shield'] as [string, string, IconName]] : []),
     ...(role === 'admin' ? [['/admin', 'nav_admin', 'gear'] as [string, string, IconName]] : []),
     ['/concours', 'nav_contest', 'trophy'],
+    ['/guide', 'nav_guide', 'info'],
     ['/notifications', 'nav_notifications', 'bell'], ['/account', 'nav_account', 'user'],
   ];
   // D'une rubrique principale à une autre : l'historique n'empile pas les rubriques, « retour » ramène à l'accueil
