@@ -7,6 +7,7 @@ import { gmqSeries } from '../lib/indicators.js';
 import { alerts } from './farms.js';
 import { normalizeBreed } from './animals.js';
 import { mixLabel } from '../lib/breeds.js';
+import { itemEstimate } from '../lib/stockAlerts.js';
 
 /**
  * « Mon cheptel » : liste enrichie (catégorie, lot / parcelle, pastilles « à faire »),
@@ -109,14 +110,44 @@ herdRouter.get('/animals/scene', h(async (c) => {
       where a.farm_id = $1 and a.status = 'active' order by a.birth_date nulls last, a.internal_id`, [fid(c)]);
   const lambing = new Map<string, string>();
   for (const al of await alerts(c, fid(c))) if (al.type === 'lambing_expected' && al.animal_id) lambing.set(al.animal_id, iso(al.due_date)!);
+  // Perte de poids entre les deux dernières pesées (bulle « perte d'énergie »)
+  const loss = new Map<string, { kg: number; days: number }>();
+  const ws = await c.db.query(
+    `select animal_id, weight_kg, date from (select animal_id, weight_kg, date, row_number() over (partition by animal_id order by date desc, created_at desc) rn
+       from weighings where farm_id = $1) x where rn <= 2 order by animal_id, date desc`, [fid(c)]);
+  for (let i = 0; i + 1 < ws.rows.length; i++) {
+    const [a, b] = [ws.rows[i], ws.rows[i + 1]];
+    if (a.animal_id !== b.animal_id) continue;
+    const kg = Math.round((Number(b.weight_kg) - Number(a.weight_kg)) * 10) / 10;
+    if (kg > 0) loss.set(a.animal_id, { kg, days: Math.round((Date.parse(iso(a.date)!) - Date.parse(iso(b.date)!)) / 86400000) });
+    i++;
+  }
   const animals = rows.map((a) => {
     const birth = iso(a.birth_date);
     const due = lambing.get(a.id) ?? null;
     return { id: a.id, label: a.label, sex: a.sex, species: a.species, breed_code: a.breed_code, breed_mix: a.breed_mix, birth_date: birth, age_days: ageDays(birth, t),
       lot_id: a.lot_id, lot_name: a.lot_name, dam_id: a.dam_id, place: a.pasture ? 'pasture' : 'box', watch: a.watch, lambing_due: due,
-      lambing_in: due ? Math.round((Date.parse(due) - Date.parse(t)) / 86400000) : null };
+      lambing_in: due ? Math.round((Date.parse(due) - Date.parse(t)) / 86400000) : null, loss: loss.get(a.id) ?? null };
   });
-  return { animals };
+  // Stock (quantité estimée, même calcul que la page Stocks) et commandes en cours
+  const items = (await c.db.query(`select * from stock_items where farm_id = $1 and active and category in ('hay','grain','feed','mineral','bedding') order by name`, [fid(c)])).rows;
+  const stock = [];
+  for (const it of items) {
+    const e = await itemEstimate(c.db, it, t);
+    stock.push({ id: it.id, name: it.name, category: it.category, unit: it.unit, estimated: e.estimated, status: e.status, days_left: e.days_left });
+  }
+  const orders = (await c.db.query(
+    `select o.id, o.status, o.quantity, o.delivery_date, p.name, p.category, p.unit from orders o join products p on p.id = o.product_id
+      where o.farm_id = $1 and o.status in ('requested','confirmed') order by o.delivery_date nulls last`, [fid(c)])).rows
+    .map((o) => ({ ...o, delivery_date: iso(o.delivery_date) }));
+  // Pâturage (jours sur la parcelle) et rations « Données » aujourd'hui
+  const pasture = (await c.db.query(
+    `select f.lot_id, l.name as lot_name, f.pasture_since, p.name as parcel_name from feeding_plans f join lots l on l.id = f.lot_id
+       left join parcels p on p.id = f.parcel_id where f.farm_id = $1 and f.pasture`, [fid(c)])).rows
+    .map((r) => ({ lot_id: r.lot_id, lot_name: r.lot_name, parcel_name: r.parcel_name, days: r.pasture_since ? Math.round((Date.parse(t) - Date.parse(iso(r.pasture_since)!)) / 86400000) + 1 : null }));
+  const fed = (await c.db.query(
+    `select distinct lot_id from feeding_events where farm_id = $1 and start_date = $2 and lot_id is not null and coalesce(source,'manual') <> 'pasture'`, [fid(c), t])).rows.map((r) => r.lot_id);
+  return { animals, stock, orders, pasture, fed_today: fed, today: t };
 }));
 
 // ---------- Ajout de plusieurs animaux à la fois (achat d'un lot, série de boucles) ----------

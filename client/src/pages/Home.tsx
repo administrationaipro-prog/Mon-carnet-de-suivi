@@ -10,7 +10,7 @@ import { Registration } from './Registration';
 import { VetSpace, VetProfileForm } from './Vet';
 import { HomeTicker, useZoneWeather } from './Ticker';
 import { HerdScene } from '../components/HerdScene';
-import type { SceneAnimal } from '../components/sceneLayout';
+import type { SceneData } from '../components/sceneLayout';
 
 export function Invitations() {
   const { t, me, refresh } = useApp();
@@ -161,12 +161,14 @@ function ProfileChoice() {
   );
 }
 
+const EMPTY_SCENE: SceneData = { animals: [] };
+
 export function Home() {
   const { t, me, farm, d, num, lang } = useApp();
   const dash = useLoad<any>(farm ? `/farms/${farm.id}/dashboard` : null, [farm?.id]);
   const stock = useLoad<any[]>(farm ? `/farms/${farm.id}/stock` : null, [farm?.id]);
   const animals = useLoad<any[]>(farm ? `/farms/${farm.id}/animals` : null, [farm?.id]);
-  const scene = useLoad<{ animals: SceneAnimal[] }>(farm ? `/farms/${farm.id}/animals/scene` : null, [farm?.id]);
+  const scene = useLoad<SceneData>(farm ? `/farms/${farm.id}/animals/scene` : null, [farm?.id]);
   const zw = useZoneWeather();
   const [all, setAll] = useState(false);
   const tasks = useTasks(dash.data?.alerts ?? []);
@@ -207,7 +209,7 @@ export function Home() {
         <div className="home-grid">
           <div className="home-col">
             <section className="hero hero-scene" aria-label={t('home_herd')}>
-              <HerdScene animals={scene.data?.animals ?? []} w={zw.w} />
+              <HerdScene data={scene.data ?? EMPTY_SCENE} w={zw.w} />
               <div className="hero-kpis">
                 <div className="k"><small>{t('v3_herd')}</small><b className="num">{dash.data.animals.active}</b><i>{dash.data.animals.females} ♀ · {dash.data.animals.males} ♂</i></div>
                 <div className="k"><small>{t('gmq_mean')}</small><b className="num">{g?.mean_overall ?? '—'}<em>{t('gmq_unit')}</em></b>
