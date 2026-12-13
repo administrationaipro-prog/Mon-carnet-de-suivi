@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../state';
 import { HerdSheep } from './HerdSheep';
+import { MOON_EMOJI, moonAt, moonLitPath, moonSky, type Moon } from './moon';
 import { layout, plural, phaseOf, toMin, skyOf, stockView, type Feed, type Layout, type Phase, type SceneData, type Sky, type Sprite, type StockView } from './sceneLayout';
 
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
@@ -35,22 +36,43 @@ function SpriteView({ s, W }: { s: Sprite; W: number }) {
   );
 }
 
-function SkyLayer({ phase, sky, rightGap }: { phase: Phase; sky: Sky; rightGap: number }) {
+export interface MoonView { m: Moon; pos: { x: number; h: number } | null }
+
+/** La lune dessinée selon sa phase réelle : disque sombre + partie éclairée. */
+export function MoonDisc({ m, size = 34 }: { m: Moon; size?: number }) {
+  const r = 16, lit = moonLitPath(m, r);
+  return (
+    <svg width={size} height={size} viewBox="-17 -17 34 34" className="sc-moon-svg">
+      <circle r={r} fill="#3a3550" opacity=".55" />
+      {m.illum >= 0.98 ? <circle r={r} fill="#F4EBC6" /> : lit && <path d={lit} fill="#F4EBC6" transform={m.waxing ? undefined : 'scale(-1 1)'} />}
+    </svg>
+  );
+}
+
+function SkyLayer({ phase, sky, rightGap, moon }: { phase: Phase; sky: Sky; rightGap: number; moon: MoonView }) {
+  const showMoon = moon.pos && sky !== 'rain' && phase !== 'day' && moon.m.illum >= 0.02;
+  const mx = showMoon ? `calc((100% - ${rightGap}px) * ${(0.08 + moon.pos!.x * 0.8).toFixed(3)})` : '';
   return (
     <>
       <div className={`sc-sky ${phase} ${sky}`} />
       {sky !== 'rain' && phase !== 'night' && <div className={`sc-sun ${phase}`} style={phase === 'day' ? { right: rightGap + 30 } : undefined} />}
-      {phase === 'night' && <><div className="sc-stars">{SEQ.slice(0, 24).map((v, i) => <i key={i} style={{ left: `${v * 100}%`, top: `${8 + ((i * 29) % 40)}%`, animationDelay: `-${i * 0.4}s` }} />)}</div><div className="sc-moon" style={{ right: rightGap + 24 }} /></>}
+      {phase === 'night' && <div className="sc-stars">{SEQ.slice(0, 24).map((v, i) => <i key={i} style={{ left: `${v * 100}%`, top: `${8 + ((i * 29) % 40)}%`, animationDelay: `-${i * 0.4}s` }} />)}</div>}
+      {showMoon && (
+        <div className={`sc-moon${moon.m.illum > 0.5 ? ' bright' : ''}`} data-moon={moon.m.phase}
+          data-gap={rightGap} style={{ left: mx, top: Math.round(166 - moon.pos!.h * 52) }}>
+          <MoonDisc m={moon.m} />
+        </div>
+      )}
       {sky === 'rain' ? <><div className="sc-rcloud r1" /><div className="sc-rcloud r2" /><div className="sc-rcloud r3" /></>
         : phase !== 'night' && <><div className="sc-cloud c1" /><div className="sc-cloud c2" /></>}
     </>
   );
 }
 
-function Pasture({ L, phase, sky, barnW, sv }: { L: Layout; phase: Phase; sky: Sky; barnW: number; sv: StockView }) {
+function Pasture({ L, phase, sky, barnW, sv, moon }: { L: Layout; phase: Phase; sky: Sky; barnW: number; sv: StockView; moon: MoonView }) {
   return (
     <>
-      <SkyLayer phase={phase} sky={sky} rightGap={barnW} />
+      <SkyLayer phase={phase} sky={sky} rightGap={barnW} moon={moon} />
       <svg className="sc-far" viewBox="0 0 360 120" preserveAspectRatio="none"><path d="M0 80 C40 40 70 30 100 52 C130 20 170 18 200 50 C230 34 260 26 290 46 C320 30 345 40 360 50 V120 H0Z" /></svg>
       <svg className="sc-mid" viewBox="0 0 360 120" preserveAspectRatio="none"><path d="M0 70 C60 40 110 56 160 62 C220 46 280 40 360 64 V120 H0Z" /></svg>
       {phase === 'dawn' && <div className="sc-mist" />}
@@ -143,7 +165,7 @@ function BarnCutaway({ L, lit, boxLabel, width, nIll, sv }: { L: Layout; lit: bo
   );
 }
 
-function BarnInside({ L, phase, sky, sv }: { L: Layout; phase: Phase; sky: Sky; sv: StockView }) {
+function BarnInside({ L, phase, sky, sv, moon }: { L: Layout; phase: Phase; sky: Sky; sv: StockView; moon: MoonView }) {
   const { t } = useApp();
   const lit = phase !== 'day' || sky === 'rain';
   return (
@@ -151,6 +173,7 @@ function BarnInside({ L, phase, sky, sv }: { L: Layout; phase: Phase; sky: Sky; 
       <div className="sc-wall" />
       <div className={`sc-door ${phase} ${sky}`}>
         <div className="out" />
+        {phase === 'night' && sky !== 'rain' && moon.pos && moon.m.illum >= 0.02 && <div className="sc-dmoon" style={{ left: `${Math.round(12 + moon.pos.x * 60)}%`, top: `${Math.round(48 - moon.pos.h * 34)}%` }}><MoonDisc m={moon.m} size={16} /></div>}
         {sky === 'rain' ? <div className="sc-drops">{SEQ.slice(0, 18).map((v, i) => <i key={i} style={{ left: `${v * 100}%`, animationDelay: `-${(i * 0.37) % 1}s` }} />)}</div> : phase === 'day' && <div className="ray" />}
       </div>
       <div className="sc-beam" />
@@ -196,15 +219,54 @@ export function HerdScene({ data, w }: { data: SceneData; w: any }) {
   const lots = [...new Set(animals.filter((a) => a.place === 'pasture' && !a.watch).map((a) => a.lot_name).filter(Boolean))];
   const boxLots = [...new Set(animals.filter((a) => a.place !== 'pasture' && !a.watch).map((a) => a.lot_name).filter(Boolean))];
   const boxLabel = boxLots.length === 1 ? boxLots[0]! : t('sc_box');
-  // Lever / coucher : « à 06 h 19 » s'il est à venir, « depuis 06 h 19 » s'il est passé.
+  // Lune : phase réelle du jour et position dans le ciel (lever ~50 min plus tard chaque jour).
+  const moon = useMemo<MoonView>(() => {
+    const m = moonAt(new Date());
+    const up = toMin(w?.today?.sunrise, 360), down = toMin(w?.today?.sunset, 1080);
+    return { m, pos: moonSky(m, min, (up + down) / 2) };
+  }, [min, w?.today?.sunrise, w?.today?.sunset]);
+  // Lever / coucher : « à 06 h 19 » s'il est à venir, « depuis 06 h 19 » s'il vient de passer ;
+  // l'étiquette disparaît 5 min après. En journée claire, pas d'étiquette (le soleil se voit).
   const sunAt = phase === 'dawn' ? w?.today?.sunrise : phase === 'dusk' ? w?.today?.sunset : null;
-  const sunText = sunAt ? t(`sc_sun.${phase}.${min < toMin(sunAt) ? 'next' : 'past'}`, { time: hm(sunAt) }) : t(`sc_phase.${phase}`);
-  const label = `${{ dawn: '🌅', day: sky === 'rain' ? '🌧️' : sky === 'heat' ? '🥵' : '☀️', dusk: '🌇', night: '🌙' }[phase]} ${sunText}${sky === 'rain' && phase !== 'day' ? ` · ${t('sc_rain')}` : ''}`;
+  const rain = sky === 'rain' ? ` · ${t('sc_rain')}` : '';
+  let label: string | null = null;
+  if (phase === 'dawn' || phase === 'dusk') {
+    const at = sunAt ? toMin(sunAt) : null;
+    if (at !== null && min < at + 5) label = `${phase === 'dawn' ? '🌅' : '🌇'} ${t(`sc_sun.${phase}.${min < at ? 'next' : 'past'}`, { time: hm(sunAt) })}${rain}`;
+    else if (rain) label = `🌧️ ${t('sc_rain_now')}`;
+  } else if (phase === 'day') {
+    if (sky === 'rain') label = `🌧️ ${t('sc_rain_now')}`;
+    else if (sky === 'heat') label = `🥵 ${t('sc_heat')}`;
+  } else {
+    label = `${MOON_EMOJI[moon.m.phase]} ${t(`sc_moon.${moon.m.phase}`)}${moon.pos ? '' : ` · ${t('sc_moon_down')}`}${rain}`;
+  }
+
+  // La lune ne doit pas passer derrière les étiquettes du haut : on la descend juste sous celles qu'elle chevauche.
+  useLayoutEffect(() => {
+    const root = ref.current; const mEl = root?.querySelector<HTMLElement>('.sc-moon');
+    if (!root || !mEl) return;
+    mEl.style.marginTop = '0px'; mEl.style.marginLeft = '';
+    const mr = mEl.getBoundingClientRect();
+    const chips = [root.querySelector('.sc-chip.phase'), root.parentElement?.querySelector(':scope > .sc-locate')].filter(Boolean) as Element[];
+    let dx = 0, down = 0;
+    const rr = root.getBoundingClientRect(), maxRight = rr.right - Number(mEl.dataset.gap || 0) - 6;
+    const hit = (r: DOMRect) => mr.left + dx < r.right + 4 && mr.right + dx > r.left - 4 && mr.top + down < r.bottom + 4 && mr.bottom + down > r.top - 4;
+    for (const c of chips) {
+      const r = c.getBoundingClientRect();
+      if (!hit(r)) continue;
+      // D'abord à droite de l'étiquette (le ciel reste dégagé), sinon juste en dessous.
+      if (r.right + 6 + mr.width <= maxRight) dx = r.right + 6 - mr.left;
+      else down = r.bottom + 4 - mr.top;
+    }
+    for (const c of chips) { const r = c.getBoundingClientRect(); if (hit(r)) down = Math.max(down, r.bottom + 4 - mr.top); }
+    mEl.style.marginLeft = dx ? `${Math.round(dx - 17)}px` : '';
+    if (down > 0) mEl.style.marginTop = `${Math.round(down)}px`;
+  });
 
   return (
     <>
       <div ref={ref} className={`sc ${phase} ${sky} ${L?.mode ?? ''}${off ? ' off' : ''}`} aria-hidden="true" data-testid="herd-scene" data-phase={phase} data-sky={sky} data-mode={L?.mode}>
-        {L && (L.mode === 'barn' ? <BarnInside L={L} phase={phase} sky={sky} sv={sv} /> : <Pasture L={L} phase={phase} sky={sky} barnW={L.mode === 'split' ? W - L.barnX : 0} sv={sv} />)}
+        {L && (L.mode === 'barn' ? <BarnInside L={L} phase={phase} sky={sky} sv={sv} moon={moon} /> : <Pasture L={L} phase={phase} sky={sky} barnW={L.mode === 'split' ? W - L.barnX : 0} sv={sv} moon={moon} />)}
         {L?.mode === 'split' && <BarnCutaway L={L} lit={phase !== 'day' || sky === 'rain'} boxLabel={boxLabel} width={W - L.barnX} nIll={animals.filter((a) => a.watch).length} sv={sv} />}
         {L?.sprites.map((s) => <SpriteView key={s.a.id} s={s} W={W} />)}
         {L && <Truck sv={sv} x={L.mode === 'split' ? Math.max(4, L.barnX - 124) : 8} />}
@@ -213,7 +275,7 @@ export function HerdScene({ data, w }: { data: SceneData; w: any }) {
         <div className="sc-tint" />
         <div className="sc-fade" />
         {L && <>
-          <span className="sc-chip phase">{label}</span>
+          {label && <span className="sc-chip phase">{label}</span>}
           {L.mode !== 'barn' && <span className="sc-zone z1">🌿 {t('sc_pasture')}{lots.length ? ` · ${lots.join(', ')}` : ''} · {L.counts.pasture}{sv.pastureDays ? ` · ${t('sc_day_n', { n: sv.pastureDays })}` : ''}</span>}
           {L.mode === 'barn' && <span className="sc-zone z2 left">🏠 {t('sc_in_box')} · {L.counts.box}</span>}
           {L.hidden > 0 && <span className="sc-zone more">+ {L.hidden}</span>}

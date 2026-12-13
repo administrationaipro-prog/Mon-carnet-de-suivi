@@ -1214,6 +1214,10 @@ const fr = {
   sc_watch: 'à surveiller', sc_lambing_in: 'mise bas ~ {n} j', sc_lambing_now: 'mise bas attendue', sc_infirmary: 'Infirmerie', sc_box: 'Box',
   sc_pasture: 'Au pré', sc_in_box: 'En box', sc_rain: 'pluie', sc_summary: 'Scène du troupeau : {p} au pré, {b} en box.',
   'sc_sun.dawn.next': 'Lever du soleil à {time}', 'sc_sun.dawn.past': 'Soleil levé depuis {time}', 'sc_sun.dusk.next': 'Coucher du soleil à {time}', 'sc_sun.dusk.past': 'Soleil couché depuis {time}',
+  sc_rain_now: 'Il pleut', sc_heat: 'Forte chaleur', sc_moon_down: 'pas encore levée',
+  'sc_moon.new': 'Nouvelle lune', 'sc_moon.waxing_crescent': 'Premier croissant', 'sc_moon.first_quarter': 'Premier quartier', 'sc_moon.waxing_gibbous': 'Lune gibbeuse croissante',
+  'sc_moon.full': 'Pleine lune', 'sc_moon.waning_gibbous': 'Lune gibbeuse décroissante', 'sc_moon.last_quarter': 'Dernier quartier', 'sc_moon.waning_crescent': 'Dernier croissant',
+  tk_moon_label: 'Lune', tk_moon: '{emoji} {phase} ({pct} % éclairée) · pleine lune le {full} · nouvelle lune le {new}',
   'sc_phase.dawn': 'Lever du soleil', 'sc_phase.day': 'En journée', 'sc_phase.dusk': 'Coucher du soleil', 'sc_phase.night': 'La nuit',
   tk_wx_sun: 'Lever {up} · coucher {down}',
   sc_loss: '−{kg} kg en {n} j', sc_hungry: 'Plus de foin ni de granulés', sc_loft_empty: 'grenier vide', sc_barn: 'Bergerie', sc_day_n: 'jour {n}',
@@ -1221,7 +1225,7 @@ const fr = {
   sc_alert_none: 'Plus de {cat} · aucune commande passée', sc_alert_empty_ordered: 'Plus de {cat} · commande {st}',
   sc_alert_low: '{cat} : {qty} {unit} · commande {st}', sc_alert_low_none: '{cat} : {qty} {unit} · à commander',
   sc_truck_today: 'Livraison aujourd’hui · {qty} {unit} {name}', sc_truck_late: 'Livraison attendue depuis le {date} · {qty} {unit} {name}',
-  tk_wx_now: 'Maintenant', tk_wx_raining: 'il pleut', sc_locate: 'Météo précise : partager ma position',
+  tk_wx_now: 'Maintenant', tk_wx_raining: 'il pleut', sc_locate: 'Météo précise : partager ma position', sc_locate_short: 'Météo précise',
   'err.end_before_start': 'La fin précède le début.', 'err.mail_not_configured': 'Envoi des courriels non configuré.', 'err.followup_before_date': 'Le suivi précède la date de l’événement.', 'err.account_suspended': 'Compte suspendu.',
 };
 
@@ -2420,6 +2424,10 @@ const en: Record<keyof typeof fr, string> = {
   sc_watch: 'to watch', sc_lambing_in: 'lambing ~ {n} d', sc_lambing_now: 'lambing due', sc_infirmary: 'Sick pen', sc_box: 'Pen',
   sc_pasture: 'On pasture', sc_in_box: 'In pens', sc_rain: 'rain', sc_summary: 'Herd scene: {p} on pasture, {b} in pens.',
   'sc_sun.dawn.next': 'Sunrise at {time}', 'sc_sun.dawn.past': 'Sun up since {time}', 'sc_sun.dusk.next': 'Sunset at {time}', 'sc_sun.dusk.past': 'Sun down since {time}',
+  sc_rain_now: 'Raining', sc_heat: 'Very hot', sc_moon_down: 'not risen yet',
+  'sc_moon.new': 'New moon', 'sc_moon.waxing_crescent': 'Waxing crescent', 'sc_moon.first_quarter': 'First quarter', 'sc_moon.waxing_gibbous': 'Waxing gibbous',
+  'sc_moon.full': 'Full moon', 'sc_moon.waning_gibbous': 'Waning gibbous', 'sc_moon.last_quarter': 'Last quarter', 'sc_moon.waning_crescent': 'Waning crescent',
+  tk_moon_label: 'Moon', tk_moon: '{emoji} {phase} ({pct} % lit) · full moon on {full} · new moon on {new}',
   'sc_phase.dawn': 'Sunrise', 'sc_phase.day': 'Daytime', 'sc_phase.dusk': 'Sunset', 'sc_phase.night': 'Night',
   tk_wx_sun: 'Sunrise {up} · sunset {down}',
   sc_loss: '−{kg} kg in {n} d', sc_hungry: 'No hay or pellets left', sc_loft_empty: 'loft empty', sc_barn: 'Barn', sc_day_n: 'day {n}',
@@ -2427,7 +2435,7 @@ const en: Record<keyof typeof fr, string> = {
   sc_alert_none: 'No {cat} left · no order placed', sc_alert_empty_ordered: 'No {cat} left · order {st}',
   sc_alert_low: '{cat}: {qty} {unit} · order {st}', sc_alert_low_none: '{cat}: {qty} {unit} · to order',
   sc_truck_today: 'Delivery today · {qty} {unit} {name}', sc_truck_late: 'Delivery expected since {date} · {qty} {unit} {name}',
-  tk_wx_now: 'Now', tk_wx_raining: 'raining', sc_locate: 'Accurate weather: share my location',
+  tk_wx_now: 'Now', tk_wx_raining: 'raining', sc_locate: 'Accurate weather: share my location', sc_locate_short: 'Accurate weather',
   'err.end_before_start': 'End is before start.', 'err.mail_not_configured': 'Email sending not configured.', 'err.followup_before_date': 'Follow-up is before the event date.', 'err.account_suspended': 'Account suspended.',
 };
 

@@ -1208,7 +1208,10 @@ div.fi-op-btn { cursor: default; }
 .sc-rcloud.r1 { top: 118px; } .sc-rcloud.r2 { top: 136px; background: #808a93; width: 120px; animation-delay: -30s; } .sc-rcloud.r3 { top: 108px; animation-delay: -55s; opacity: .8; }
 .sc-stars { inset: 0 0 50% 0; } .sc-stars i { position: absolute; width: 2.5px; height: 2.5px; border-radius: 50%; background: #fff; animation: sc-tw 2.4s ease-in-out infinite; }
 @keyframes sc-tw { 50% { opacity: .2; } }
-.sc-moon { top: 126px; width: 34px; height: 34px; border-radius: 50%; background: #F4EBC6; box-shadow: 0 0 30px 8px rgba(244, 235, 198, .35); }
+.sc-moon { width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; box-shadow: 0 0 22px 4px rgba(244, 235, 198, .18); }
+.sc-moon.bright { box-shadow: 0 0 30px 8px rgba(244, 235, 198, .35); }
+.sc-moon-svg { display: block; }
+.sc-dmoon { position: absolute; margin-left: -8px; filter: drop-shadow(0 0 6px rgba(244, 235, 198, .5)); }
 /* paysage */
 .sc-far { left: 0; bottom: 140px; width: 100%; height: 90px; fill: #7FA87A; }
 .sc-mid { left: 0; bottom: 106px; width: 100%; height: 90px; fill: #5E9A4E; }
@@ -1347,3 +1350,5 @@ div.fi-op-btn { cursor: default; }
   .hero.hero-scene > .sc-locate { top: 140px; left: 1.1rem; right: auto; }
   .hero.hero-scene > .sc-locate ~ .sc .sc-zone.more { top: 113px; }
 }
+@media (max-width: 600px) { .sc-locate .long { display: none; } }
+@media (min-width: 601px) { .sc-locate .short { display: none; } }

@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { del, post, put } from '../api';
 import { shrink } from '../photo';
 import { useApp } from '../state';
+import { MOON_EMOJI, moonAt } from '../components/moon';
 import { Card, ErrorMsg, Field, Modal, Notice, useLoad, useSubmit, strOrNull } from '../components/ui';
 
 // ---------- Météo ----------
@@ -106,7 +107,7 @@ export type ZoneWeather = ReturnType<typeof useZoneWeather>;
 
 /** Bandeau d'annonces en bas de la carte de l'accueil : messages, météo de la zone, partenaires. */
 export function HomeTicker({ zw }: { zw: ZoneWeather }) {
-  const { t, num, farm } = useApp();
+  const { t, num, farm, lang } = useApp();
   const tk = useLoad<{ messages: { id: string; text: string; link: string | null }[]; partners: any[]; speed: 'normal' | 'slow' }>('/ticker');
   const { w, zone, denied, geo, locate } = zw;
   const reduced = useReducedMotion();
@@ -126,6 +127,12 @@ export function HomeTicker({ zw }: { zw: ZoneWeather }) {
       slides.push({ key: `wx-n${i}`, node: <span className={`tk-note ${n.kind}`}>{t(`tk_wx_note.${n.kind}`, { ...n, day: n.day ? t(`tk_wx_day.${n.day}`) : '' })}</span> });
     }
     if (w.tomorrow) slides.push({ key: 'wx-tomorrow', node: <span>{t('tk_wx_tomorrow')} {dayTxt(w.tomorrow)} <small className="tk-src">{t('tk_wx_source')}</small></span> });
+  }
+  {
+    // Calendrier lunaire : phase du jour et prochaines pleine / nouvelle lune
+    const m = moonAt(new Date());
+    const dm = (x: Date) => x.toLocaleDateString(lang === 'en' ? 'en-GB' : 'fr-FR', { day: 'numeric', month: 'short' });
+    slides.push({ key: 'moon', node: <span><b className="tk-group">{t('tk_moon_label')}</b> {t('tk_moon', { emoji: MOON_EMOJI[m.phase], phase: t(`sc_moon.${m.phase}`), pct: Math.round(m.illum * 100), full: dm(m.nextFull), new: dm(m.nextNew) })}</span> });
   }
   if (!zone && geo && !denied) slides.push({ key: 'wx-loc', node: <button type="button" className="tk-link" onClick={() => locate()}>📍 {t('tk_wx_locate')}</button> });
 
