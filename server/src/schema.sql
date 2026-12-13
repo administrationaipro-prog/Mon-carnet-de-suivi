@@ -1064,6 +1064,10 @@ update breeds set grp = 'hair' where code in ('BLACKBELLY','MARTINIK','SAINT_MAR
 update breeds set grp = 'wool' where code = 'ILE_DE_FRANCE' and grp is null;
 update breeds set grp = 'cross' where is_cross and grp is null;
 update breeds set grp = 'other' where code = 'UNKNOWN' and grp is null;
+-- Usum (Ussum) : race ovine à poil, demandée par les éleveurs
+insert into breeds (code, label_fr, label_en, synonyms, is_cross, species, grp) values
+  ('USUM','Usum','Usum','{"Ussum"}', false, 'ovine', 'hair')
+on conflict (code) do nothing;
 
 -- ===================== Alimentation : ration habituelle par lot, « Donné » en un toucher =====================
 -- Une ration par lot : aliments (du stock ou non) et quantité par bête et par jour.

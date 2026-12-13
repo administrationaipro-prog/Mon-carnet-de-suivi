@@ -90,6 +90,7 @@ describe('Races et croisements', () => {
     expect(by.get('TEXEL')).toMatchObject({ label_fr: 'Texel', species: 'ovine', grp: 'wool' });
     expect(by.get('TYPE_SM')).toMatchObject({ label_fr: 'Type Saint-Martin (fauve uni)', species: 'ovine', grp: 'local' });
     expect(by.get('C_BOER')).toMatchObject({ label_fr: 'Boer', species: 'caprine' });
+    expect(by.get('USUM')).toMatchObject({ label_fr: 'Usum', species: 'ovine', grp: 'hair', is_cross: false });
     expect(by.get('BLACKBELLY').label_fr).toBe('Barbados Blackbelly');
     expect(by.get('UNKNOWN').species).toBe('both');
     expect(b.filter((x: any) => x.species === 'caprine')).toHaveLength(23);
