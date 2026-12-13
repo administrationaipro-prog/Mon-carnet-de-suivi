@@ -884,6 +884,18 @@ try {
   await desk.locator('.fd-cell.given').first().waitFor();
   await shot(desk, '16c-alimentation-semaine');
   await desk.getByRole('tab', { name: 'Aujourd’hui' }).click();
+  // changer de parcelle en une fois : la plus reposée est proposée, l'ancienne passe au repos
+  await desk.evaluate(async (fid) => {
+    const H = { 'Content-Type': 'application/json', 'X-Requested-With': 'carnet' };
+    const d40 = new Date(Date.now() - 40 * 864e5).toISOString().slice(0, 10);
+    for (const b of [{ name: 'Prairie E2E', area_ha: 0.5, occupation: 'rest', rest_since: d40 }, { name: 'Morne E2E', area_ha: 1, occupation: 'rest', rest_since: new Date().toISOString().slice(0, 10) }])
+      await fetch(`/api/farms/${fid}/parcels`, { method: 'POST', headers: H, credentials: 'same-origin', body: JSON.stringify(b) });
+  }, farmId);
+  await desk.reload();
+  await bp.getByRole('button', { name: /Changer de parcelle/ }).click();
+  if (!/Prairie E2E/.test(await bp.getByLabel('Aller sur').locator('option:checked').innerText())) throw new Error('la parcelle la plus reposée doit être proposée');
+  await bp.getByRole('button', { name: 'Confirmer' }).click();
+  await bp.getByText('Prairie E2E').waitFor();
   await bp.getByRole('button', { name: /Rentrer le lot/ }).click();
   await bp.getByText('au pré').waitFor({ state: 'detached' });
   // barre du bas : Registre et Boutique au pouce, plus de doublon du menu ☰

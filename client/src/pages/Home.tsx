@@ -11,6 +11,7 @@ import { VetSpace, VetProfileForm } from './Vet';
 import { HomeTicker, useZoneWeather } from './Ticker';
 import { HerdScene } from '../components/HerdScene';
 import { LitterSheet } from '../components/LitterSheet';
+import { PastureSheet } from '../components/PastureSheet';
 import type { SceneData } from '../components/sceneLayout';
 
 export function Invitations() {
@@ -173,6 +174,7 @@ export function Home() {
   const zw = useZoneWeather();
   const [all, setAll] = useState(false);
   const [litterOpen, setLitterOpen] = useState(false);
+  const [pastureOpen, setPastureOpen] = useState(false);
   const [cleaned, setCleaned] = useState(false);
   const tasks = useTasks(dash.data?.alerts ?? []);
   const role = me?.user?.platform_role;
@@ -212,7 +214,7 @@ export function Home() {
         <div className="home-grid">
           <div className="home-col">
             <section className="hero hero-scene" aria-label={t('home_herd')}>
-              <HerdScene data={scene.data ?? EMPTY_SCENE} w={zw.w} onLitter={() => setLitterOpen(true)} cleaned={cleaned} />
+              <HerdScene data={scene.data ?? EMPTY_SCENE} w={zw.w} onLitter={() => setLitterOpen(true)} onPasture={() => setPastureOpen(true)} cleaned={cleaned} />
               {!zw.zone && zw.geo && !zw.denied && <button type="button" className="sc-locate" onClick={() => zw.locate()}>📍 <span className="long">{t('sc_locate')}</span><span className="short">{t('sc_locate_short')}</span></button>}
               <div className="hero-kpis">
                 <div className="k"><small>{t('v3_herd')}</small><b className="num">{dash.data.animals.active}</b><i>{dash.data.animals.females} ♀ · {dash.data.animals.males} ♂</i></div>
@@ -231,6 +233,21 @@ export function Home() {
                 <span><b>{t('lt_title')}</b> · {t(`lt_level.${scene.data.litter.level}`)}{scene.data.litter.pct !== null ? ` (${scene.data.litter.pct} %)` : ''}</span>
                 <em>{canWrite ? t('lt_open_clean') : t('lt_open')} →</em>
               </button>
+            )}
+            {!!scene.data?.pasture?.length && (() => {
+              const p = [...scene.data.pasture].sort((a, b) => (b.pct ?? -1) - (a.pct ?? -1))[0];
+              return (
+                <button type="button" className={`litter-cta ${p.level ?? 'unknown'}`} onClick={() => setPastureOpen(true)}>
+                  <span aria-hidden>🌿</span>
+                  <span><b>{t('pz_title')}</b> · {p.parcel_name ?? p.lot_name} · {t(`pz_level.${p.level ?? 'unknown'}`)}{p.pct !== null && p.pct !== undefined ? ` (${p.pct} %)` : ''}</span>
+                  <em>{canWrite ? t('pz_open_move') : t('lt_open')} →</em>
+                </button>
+              );
+            })()}
+            {pastureOpen && !!scene.data?.pasture?.length && (
+              <PastureSheet pastures={scene.data.pasture} parcels={scene.data.parcels ?? []} farmId={farm.id} canWrite={canWrite}
+                rain7={zw.w?.rain_7d ?? null} wet={!!zw.w?.notes?.some((n: any) => n.kind === 'parasites')}
+                onClose={() => setPastureOpen(false)} onChanged={() => { setPastureOpen(false); scene.reload(); dash.reload(); }} />
             )}
             {litterOpen && scene.data?.litter && (
               <LitterSheet litter={scene.data.litter} farmId={farm.id} canWrite={canWrite} stock={stock.data ?? []} onClose={() => setLitterOpen(false)}

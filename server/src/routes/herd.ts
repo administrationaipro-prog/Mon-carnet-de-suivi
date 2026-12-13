@@ -8,7 +8,7 @@ import { alerts } from './farms.js';
 import { normalizeBreed } from './animals.js';
 import { mixLabel } from '../lib/breeds.js';
 import { itemEstimate } from '../lib/stockAlerts.js';
-import { litterOf } from '../lib/litter.js';
+import { litterOf, pastureLoad } from '../lib/litter.js';
 
 /**
  * « Mon cheptel » : liste enrichie (catégorie, lot / parcelle, pastilles « à faire »),
@@ -141,19 +141,38 @@ herdRouter.get('/animals/scene', h(async (c) => {
     `select o.id, o.status, o.quantity, o.delivery_date, p.name, p.category, p.unit from orders o join products p on p.id = o.product_id
       where o.farm_id = $1 and o.status in ('requested','confirmed') order by o.delivery_date nulls last`, [fid(c)])).rows
     .map((o) => ({ ...o, delivery_date: iso(o.delivery_date) }));
-  // Pâturage (jours sur la parcelle) et rations « Données » aujourd'hui
-  const pasture = (await c.db.query(
-    `select f.lot_id, l.name as lot_name, f.pasture_since, p.name as parcel_name from feeding_plans f join lots l on l.id = f.lot_id
-       left join parcels p on p.id = f.parcel_id where f.farm_id = $1 and f.pasture`, [fid(c)])).rows
-    .map((r) => ({ lot_id: r.lot_id, lot_name: r.lot_name, parcel_name: r.parcel_name, days: r.pasture_since ? Math.round((Date.parse(t) - Date.parse(iso(r.pasture_since)!)) / 86400000) + 1 : null }));
+  // Pâturage : par lot au pré, jours sur la parcelle et charge (déjections par animal, par hectare si la surface est connue)
+  const plans = (await c.db.query(
+    `select f.lot_id, l.name as lot_name, f.pasture_since, p.id as parcel_id, p.name as parcel_name, p.area_ha from feeding_plans f join lots l on l.id = f.lot_id
+       left join parcels p on p.id = f.parcel_id where f.farm_id = $1 and f.pasture`, [fid(c)])).rows;
+  // parcelle marquée occupée sans mise au pré enregistrée (ancienne saisie) : on la montre, sans nombre de jours
+  const occ = (await c.db.query(
+    `select p.lot_id, l.name as lot_name, p.id as parcel_id, p.name as parcel_name, p.area_ha from parcels p join lots l on l.id = p.lot_id
+      where p.farm_id = $1 and p.occupation = 'occupied' and p.lot_id is not null`, [fid(c)])).rows;
+  for (const o of occ) if (!plans.some((x) => x.lot_id === o.lot_id)) plans.push({ ...o, pasture_since: null });
+  const pasture = plans.map((r) => {
+    const since = iso(r.pasture_since);
+    const elapsed = since ? Math.max(0, Math.round((Date.parse(t) - Date.parse(since)) / 86400000)) : null;
+    const herd = animals.filter((a) => a.lot_id === r.lot_id && a.place === 'pasture');
+    return { lot_id: r.lot_id, lot_name: r.lot_name, parcel_id: r.parcel_id, parcel_name: r.parcel_name, area_ha: r.area_ha === null ? null : Number(r.area_ha),
+      since, days: elapsed === null ? null : elapsed + 1, ...pastureLoad(herd.map((a) => ({ id: a.id, label: a.label, age_days: a.age_days })), elapsed, r.area_ha === null ? null : Number(r.area_ha)) };
+  });
+  const parcels = (await c.db.query(
+    `select p.id, p.name, p.area_ha, p.occupation, p.rest_since, p.lot_id, l.name as lot_name from parcels p left join lots l on l.id = p.lot_id where p.farm_id = $1 order by p.name`, [fid(c)])).rows
+    .map((p) => ({ ...p, area_ha: p.area_ha === null ? null : Number(p.area_ha), rest_since: iso(p.rest_since),
+      rest_days: p.occupation !== 'occupied' && p.rest_since ? Math.max(0, Math.round((Date.parse(t) - Date.parse(iso(p.rest_since)!)) / 86400000)) : null }));
   const fed = (await c.db.query(
     `select distinct lot_id from feeding_events where farm_id = $1 and start_date = $2 and lot_id is not null and coalesce(source,'manual') <> 'pasture'`, [fid(c), t])).rows.map((r) => r.lot_id);
   // Litière : déjections estimées des animaux en bergerie (box et infirmerie) depuis le dernier nettoyage
   const cl = (await c.db.query(`select date, kind from barn_cleanings where farm_id = $1 and date <= $2 order by date desc, created_at desc limit 1`, [fid(c), t])).rows[0];
   const mu = (await c.db.query(`select max(date) as d from barn_cleanings where farm_id = $1 and kind = 'mucking' and date <= $2`, [fid(c), t])).rows[0]?.d;
-  const litter = litterOf(animals.filter((a) => a.place === 'box' || a.watch).map((a) => ({ id: a.id, label: a.label, age_days: a.age_days })),
+  // retour du pré : lendemain de la dernière journée au pré du lot (la litière compte à partir de là si c'est plus récent)
+  const back = new Map((await c.db.query(
+    `select lot_id, max(end_date) as d from feeding_events where farm_id = $1 and source = 'pasture' and end_date is not null and lot_id is not null group by lot_id`, [fid(c)])).rows
+    .map((r) => { const next = new Date(Date.parse(iso(r.d)!) + 86400000).toISOString().slice(0, 10); return [r.lot_id as string, next > t ? t : next]; }));
+  const litter = litterOf(animals.filter((a) => a.place === 'box' || a.watch).map((a) => ({ id: a.id, label: a.label, age_days: a.age_days, since: a.lot_id && a.place === 'box' ? back.get(a.lot_id) ?? null : null })),
     cl ? { date: iso(cl.date)!, kind: cl.kind } : null, iso(mu), t);
-  return { animals, stock, orders, pasture, fed_today: fed, litter, today: t };
+  return { animals, stock, orders, pasture, parcels, fed_today: fed, litter, today: t };
 }));
 
 // ---------- Nettoyage de la bergerie (paillage / curage) ----------

@@ -89,6 +89,9 @@ function TodayTab() {
   const [edit, setEdit] = useState<Lot | null>(null);
   const [change, setChange] = useState<Lot | null>(null);
   const [manual, setManual] = useState(false);
+  const [moveFor, setMoveFor] = useState<string | null>(null);
+  const [moveTo, setMoveTo] = useState('');
+  const parcels = useLoad<any[]>(`/farms/${farm!.id}/parcels`);
   const write = canWrite(farm!.role);
   const stock = day.data?.stock ?? [];
   const lotQty = useLotQty(stock);
@@ -100,6 +103,10 @@ function TodayTab() {
   });
   const pasture = useSubmit(async (lot: Lot, on: boolean) => { await post(`/farms/${farm!.id}/feeding/plans/${lot.id}/pasture`, { pasture: on }); day.reload(); });
   const cancel = useSubmit(async (batch: string) => { await del(`/farms/${farm!.id}/feeding/give/${batch}`); day.reload(); });
+  const move = useSubmit(async (lot: Lot) => { await post(`/farms/${farm!.id}/feeding/plans/${lot.id}/move`, { parcel_id: moveTo }); setMoveFor(null); day.reload(); parcels.reload(); });
+  // parcelles où le lot peut aller : libres ou au repos (les plus reposées d'abord)
+  const targets = (l: Lot) => (parcels.data ?? []).filter((p) => p.id !== l.pasture?.parcel_id && !(p.occupation === 'occupied' && p.lot_id && p.lot_id !== l.id))
+    .sort((a, b) => (Number(b.rest_days ?? (b.occupation === 'free' ? 9999 : -1))) - (Number(a.rest_days ?? (a.occupation === 'free' ? 9999 : -1))));
   if (!day.data) return <ErrorMsg error={day.error} />;
   const lots = day.data.lots;
   const toFeed = lots.filter((l) => !l.pasture && l.heads > 0);
@@ -112,7 +119,7 @@ function TodayTab() {
         <span className="fd-bar"><i style={{ width: `${toFeed.length ? (fed / toFeed.length) * 100 : 0}%` }} /></span>
         <span className="muted small">{d(day.data.date)}</span>
       </div>
-      <ErrorMsg error={give.error || pasture.error || cancel.error} />
+      <ErrorMsg error={give.error || pasture.error || cancel.error || move.error} />
       {!lots.length && <Notice>{t('fd_no_lots')} <Link to="/herd">{t('fd_make_lots')} →</Link></Notice>}
       {lots.map((l) => {
         const status = l.pasture ? 'pasture' : l.given ? 'given' : !l.plan?.items.length ? 'noplan' : 'todo';
@@ -140,6 +147,18 @@ function TodayTab() {
                 {status === 'noplan' && <button className="btn primary" onClick={() => setEdit(l)}>{t('fd_set_plan')}</button>}
                 {status === 'given' && l.given!.batch_id && <button className="btn ghost small" disabled={cancel.busy} onClick={() => cancel.run(l.given!.batch_id!)}>↶ {t('fd_cancel_given')}</button>}
                 {status === 'pasture' && <button className="btn" disabled={pasture.busy} onClick={() => pasture.run(l, false)}>{t('fd_back_in')}</button>}
+                {status === 'pasture' && targets(l).length > 0 && moveFor !== l.id && (
+                  <button className="btn" onClick={() => { setMoveFor(l.id); setMoveTo(targets(l)[0].id); }}>🔄 {t('pz_move')}</button>
+                )}
+                {status === 'pasture' && moveFor === l.id && (
+                  <span className="row nowrap">
+                    <select aria-label={t('pz_to')} value={moveTo} onChange={(e) => setMoveTo(e.target.value)}>
+                      {targets(l).map((p) => <option key={p.id} value={p.id}>{p.name}{p.rest_days !== null && p.rest_days !== undefined ? ` · ${t('pz_rest_days', { n: p.rest_days })}` : ''}</option>)}
+                    </select>
+                    <button className="btn primary" disabled={move.busy || !moveTo} onClick={() => move.run(l)}>{t('confirm')}</button>
+                    <button className="btn ghost small" onClick={() => setMoveFor(null)}>{t('cancel')}</button>
+                  </span>
+                )}
                 {status !== 'noplan' && <button className="btn ghost small" onClick={() => setEdit(l)}>{t('fd_plan_link')}</button>}
               </div>
             )}

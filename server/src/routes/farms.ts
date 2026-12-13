@@ -7,6 +7,7 @@ import { sendMail, notify } from '../lib/mail.js';
 import { getSetting } from '../db.js';
 import { weighingStatus, gmqSeries, addDays } from '../lib/indicators.js';
 import { itemEstimate } from '../lib/stockAlerts.js';
+import { startPasture, endPasture, refreshPlanRates } from './feeding.js';
 
 export const farmsRouter = Router();
 const fid = (c: Ctx) => c.req.params.farmId as string;
@@ -265,25 +266,58 @@ farmsRouter.get('/:farmId/parcels', h(async (c) => {
        from parcels p left join lots l on l.id = p.lot_id where p.farm_id = $1 order by p.name`, [fid(c)]);
   return rows;
 }));
+/**
+ * Parcelles et pâturage restent d'accord : marquer une parcelle « occupée » par un lot met ce lot au pré
+ * (ou le fait changer de parcelle) ; la libérer ou la mettre au repos fait rentrer le lot.
+ */
+async function syncParcel(c: Ctx, parcelId: string, prev: any | null, b: z.infer<typeof zParcel>) {
+  const t = today();
+  const wasLot = prev?.occupation === 'occupied' ? prev.lot_id as string | null : null;
+  const nowLot = b.occupation === 'occupied' ? b.lot_id ?? null : null;
+  if (wasLot && wasLot !== nowLot) {
+    const plan = (await c.db.query('select pasture, parcel_id from feeding_plans where farm_id = $1 and lot_id = $2', [fid(c), wasLot])).rows[0];
+    if (plan?.pasture && plan.parcel_id === parcelId) await endPasture(c, { id: wasLot }, t);
+  }
+  if (nowLot && nowLot !== wasLot) {
+    if (!(await c.db.query('select 1 from lots where id = $1 and farm_id = $2', [nowLot, fid(c)])).rowCount) throw bad('lot_not_found');
+    const plan = (await c.db.query('select pasture, parcel_id from feeding_plans where farm_id = $1 and lot_id = $2', [fid(c), nowLot])).rows[0];
+    if (plan?.pasture) await endPasture(c, { id: nowLot }, t);
+    await c.db.query(`update parcels set occupation = 'free', lot_id = null where id = $1`, [parcelId]);
+    await startPasture(c, { id: nowLot }, parcelId, t);
+  }
+  if (wasLot !== nowLot) await refreshPlanRates(c);
+}
+
 farmsRouter.post('/:farmId/parcels', h(async (c) => {
   await farmAccess(c, fid(c), 'write');
   const b = parse(zParcel, c.req.body);
+  const occ = b.occupation === 'occupied' && b.lot_id ? 'free' : b.occupation;
   const { rows } = await c.db.query(
-    `insert into parcels (farm_id, name, area_ha, occupation, rest_since, lot_id, notes) values ($1,$2,$3,$4,$5,$6,$7) returning *`,
-    [fid(c), b.name, b.area_ha ?? null, b.occupation, b.rest_since ?? null, b.lot_id ?? null, b.notes]);
-  return rows[0];
+    `insert into parcels (farm_id, name, area_ha, occupation, rest_since, lot_id, notes) values ($1,$2,$3,$4,$5,null,$6) returning *`,
+    [fid(c), b.name, b.area_ha ?? null, occ, occ === 'rest' ? b.rest_since ?? null : null, b.notes]);
+  await syncParcel(c, rows[0].id, null, b);
+  return (await c.db.query('select * from parcels where id = $1', [rows[0].id])).rows[0];
 }));
 farmsRouter.put('/:farmId/parcels/:id', h(async (c) => {
   await farmAccess(c, fid(c), 'write');
   const b = parse(zParcel, c.req.body);
-  const { rows } = await c.db.query(
-    `update parcels set name=$3, area_ha=$4, occupation=$5, rest_since=$6, lot_id=$7, notes=$8 where id=$1 and farm_id=$2 returning *`,
-    [c.req.params.id, fid(c), b.name, b.area_ha ?? null, b.occupation, b.rest_since ?? null, b.lot_id ?? null, b.notes]);
-  if (!rows[0]) throw notFound();
-  return rows[0];
+  if (!/^[0-9a-f-]{36}$/i.test(c.req.params.id as string)) throw notFound();
+  const prev = (await c.db.query('select * from parcels where id = $1 and farm_id = $2 for update', [c.req.params.id, fid(c)])).rows[0];
+  if (!prev) throw notFound();
+  await c.db.query(`update parcels set name = $2, area_ha = $3, notes = $4 where id = $1`, [prev.id, b.name, b.area_ha ?? null, b.notes]);
+  await syncParcel(c, prev.id, prev, b);
+  // état demandé (le repos peut être daté à la main) quand aucun lot ne l'occupe
+  if (b.occupation !== 'occupied' || !b.lot_id) {
+    await c.db.query(`update parcels set occupation = $2, rest_since = $3, lot_id = null where id = $1`,
+      [prev.id, b.occupation, b.occupation === 'rest' ? b.rest_since ?? today() : null]);
+  }
+  return (await c.db.query('select * from parcels where id = $1', [prev.id])).rows[0];
 }));
 farmsRouter.delete('/:farmId/parcels/:id', h(async (c) => {
   await farmAccess(c, fid(c), 'write');
+  if (!/^[0-9a-f-]{36}$/i.test(c.req.params.id as string)) throw notFound();
+  // un lot au pré sur cette parcelle reste au pré, sans parcelle
+  await c.db.query('update feeding_plans set parcel_id = null where farm_id = $1 and parcel_id = $2', [fid(c), c.req.params.id]);
   await c.db.query('delete from parcels where id = $1 and farm_id = $2', [c.req.params.id, fid(c)]);
 }));
 

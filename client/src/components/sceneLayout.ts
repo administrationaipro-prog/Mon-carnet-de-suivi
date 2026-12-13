@@ -16,7 +16,7 @@ export type Sprite = {
   a: SceneAnimal; area: Area; pose: Pose; x: number; bottom: number; w: number; flip: boolean; z: number;
   move?: 'stroll' | 'frolic'; delay: number; badge?: 'watch' | 'loss' | 'lambing'; hungry?: boolean;
   /** Bergerie : boit à l'abreuvoir, fait ses crottes (animation), tas de crottes laissés depuis le nettoyage. */
-  drink?: boolean; poop?: boolean; dung?: number;
+  drink?: boolean; poop?: boolean; dung?: number; flies?: boolean;
 };
 export type Layout = { mode: 'split' | 'pasture' | 'barn'; sprites: Sprite[]; hidden: number; pastureW: number; barnX: number; split: number | null; counts: { pasture: number; box: number } };
 
@@ -117,14 +117,14 @@ function rows(list: SceneAnimal[], b: Box, poseOf: (a: SceneAnimal, row: number,
  * Placement : au pré à gauche, bergerie en coupe à droite (box, infirmerie) ; sans lot au pré,
  * toute la scène est dans la bergerie. Les dimensions sont en pixels du bloc affiché.
  */
-/** Tas de crottes dessinés derrière un animal : selon ses déjections depuis le dernier nettoyage (1 tas ≈ 2 kg), 4 au plus. */
-export function dungPiles(l: Litter, kg: number | null): number {
-  if (l.level === 'unknown') return 1;
+/** Tas de crottes dessinés derrière un animal : 1 tas pour `per` kg de déjections (2 kg en bergerie, 4 kg au pré où elles s'étalent), 4 au plus. */
+export function dungPiles(level: LitterLevel, kg: number | null, per = 2): number {
+  if (level === 'unknown') return 1;
   if (kg === null) return 0;
-  return Math.max(0, Math.min(4, Math.round(kg / 2)));
+  return Math.max(0, Math.min(4, Math.round(kg / per)));
 }
 
-export function layout(all: SceneAnimal[], W: number, phase: Phase, sky: Sky, opts: { withBarn?: boolean; hungry?: boolean; litter?: Litter | null } = {}): Layout {
+export function layout(all: SceneAnimal[], W: number, phase: Phase, sky: Sky, opts: { withBarn?: boolean; hungry?: boolean; litter?: Litter | null; pastures?: Pasture[] } = {}): Layout {
   const { shown, hidden } = pick(all, maxShown(W));
   const ill = shown.filter((a) => a.watch);
   const past = shown.filter((a) => !a.watch && a.place === 'pasture');
@@ -204,16 +204,35 @@ export function layout(all: SceneAnimal[], W: number, phase: Phase, sky: Sky, op
   // Faim : plus de foin ni de granulés → bulle sur les animaux en box (pas au pré, où ils broutent)
   if (opts.hungry) for (const s of sprites) if (s.area === 'box' && !s.badge) s.hungry = true;
   // Bergerie : crottes selon la litière (par animal), une bête à l'abreuvoir, une ou deux qui font leurs crottes
+  const dirty = (l: LitterLevel | undefined) => l === 'dirty' || l === 'very_dirty';
   if (opts.litter) {
     const per = new Map(opts.litter.per_animal.map((x) => [x.id, x]));
     const inBarn = sprites.filter((s) => s.area !== 'pasture');
-    for (const s of inBarn) s.dung = dungPiles(opts.litter, per.get(s.a.id)?.kg ?? null);
+    for (const s of inBarn) { s.dung = dungPiles(opts.litter.level, per.get(s.a.id)?.kg ?? null, 2); s.flies = dirty(opts.litter.level); }
     if (!night) {
       // L'abreuvoir au premier plan, loin des étiquettes du coin gauche
       const cand = inBarn.filter((s) => s.area === 'box' && !s.badge && !isYoung(s.a) && s.pose !== 'lie')
         .sort((x, y) => Number(x.x < W * 0.22 || x.x > W * 0.62) - Number(y.x < W * 0.22 || y.x > W * 0.62) || x.bottom - y.bottom || hash(x.a.id) - hash(y.a.id));
       if (mode === 'barn' && cand[0]) { const d = cand[0]; d.drink = true; d.pose = 'eat'; d.flip = true; d.hungry = false; }
       for (const s of cand.slice(mode === 'barn' ? 1 : 0, mode === 'barn' ? 3 : 1)) s.poop = true;
+    }
+  }
+  // Au pré : crottes sur l'herbe selon la charge de la parcelle du lot, mouches si elle est forte, une bête à l'abreuvoir
+  if (opts.pastures?.length && mode !== 'barn') {
+    const byLot = new Map(opts.pastures.map((p) => [p.lot_id, p]));
+    const onGrass = sprites.filter((s) => s.area === 'pasture');
+    for (const s of onGrass) {
+      const p = s.a.lot_id ? byLot.get(s.a.lot_id) : undefined;
+      if (!p || !p.level) continue;
+      s.dung = dungPiles(p.level, p.per_animal?.find((x) => x.id === s.a.id)?.kg ?? null, 4);
+      s.flies = dirty(p.level) && sky !== 'rain';
+    }
+    if (!night && sky !== 'rain') {
+      const cand = onGrass.filter((s) => !s.badge && !s.move && !isYoung(s.a) && s.pose !== 'lie' && s.pose !== 'suckle' && s.x > pastureW * 0.3 && s.x + s.w < pastureW - 8)
+        .sort((x, y) => x.bottom - y.bottom || hash(x.a.id) - hash(y.a.id));
+      if (cand[0]) { const d = cand[0]; d.drink = true; d.pose = 'graze'; d.flip = true; }
+      const c2 = onGrass.filter((s) => !s.drink && !s.badge && !isYoung(s.a) && s.pose !== 'lie' && s.pose !== 'suckle').sort((x, y) => hash(y.a.id) - hash(x.a.id));
+      if (c2[0]) c2[0].poop = true;
     }
   }
   const split = mode === 'split' && ill.length ? barnX + barnW * (box.length ? 0.6 : 0) : mode === 'barn' && ill.length ? W * (box.length ? 0.72 : 0.3) : null;
@@ -223,14 +242,21 @@ export function layout(all: SceneAnimal[], W: number, phase: Phase, sky: Sky, op
 // ---------- Stock, commandes, alimentation ----------
 export type StockItem = { id: string; name: string; category: string; unit: string; estimated: number | null; status: 'ok' | 'order' | 'empty' | 'unknown'; days_left: number | null };
 export type Order = { id: string; status: 'requested' | 'confirmed'; quantity: number; delivery_date: string | null; name: string; category: string; unit: string };
-export type Pasture = { lot_id: string; lot_name: string; parcel_name: string | null; days: number | null };
+export type Share = { id: string; label: string; kg_day: number; share: number; kg: number | null };
+export type Pasture = {
+  lot_id: string; lot_name: string; parcel_name: string | null; days: number | null;
+  parcel_id?: string | null; area_ha?: number | null; since?: string | null;
+  heads?: number; heads_ha?: number | null; kg_day?: number; kg?: number | null; kg_ha?: number | null; basis?: 'area' | 'days';
+  pct?: number | null; level?: LitterLevel; per_animal?: Share[];
+};
+export type Parcel = { id: string; name: string; area_ha: number | null; occupation: 'free' | 'occupied' | 'rest'; rest_since: string | null; rest_days: number | null; lot_id: string | null; lot_name: string | null };
 export type LitterLevel = 'unknown' | 'clean' | 'watch' | 'dirty' | 'very_dirty';
 export type Litter = {
   box_count: number; kg_day: number; last_date: string | null; last_kind: 'bedding' | 'mucking' | null; days: number | null; kg: number | null;
   pct: number | null; level: LitterLevel; since_mucking_kg: number | null;
-  per_animal: { id: string; label: string; kg_day: number; share: number; kg: number | null }[];
+  per_animal: Share[]; returned?: string | null;
 };
-export type SceneData = { animals: SceneAnimal[]; stock?: StockItem[]; orders?: Order[]; pasture?: Pasture[]; fed_today?: string[]; litter?: Litter | null; today?: string };
+export type SceneData = { animals: SceneAnimal[]; stock?: StockItem[]; orders?: Order[]; pasture?: Pasture[]; parcels?: Parcel[]; fed_today?: string[]; litter?: Litter | null; today?: string };
 export type Feed = { qty: number; unit: string; drawn: number; status: StockItem['status'] };
 export type StockView = {
   hay: Feed | null; feed: Feed | null; grain: Feed | null; mineral: boolean;
@@ -274,7 +300,10 @@ export function stockView(d: SceneData, today: string): StockView {
   const rack = hay && hay.qty <= 0 ? 'empty' : fed ? 'full' : hay ? 'half' : null;
   const days = (d.pasture ?? []).map((p) => p.days).filter((x): x is number => x !== null);
   const pastureDays = days.length ? Math.max(...days) : null;
-  const grass = pastureDays === null || pastureDays <= 10 ? 'lush' : pastureDays <= 20 ? 'mid' : 'short';
+  // Herbe : d'après la charge de la parcelle (déjections, surface) si elle est connue, sinon les jours sur la parcelle
+  const loads = (d.pasture ?? []).map((p) => p.pct).filter((x): x is number => typeof x === 'number');
+  const load = loads.length ? Math.max(...loads) : null;
+  const grass = load !== null ? (load < 35 ? 'lush' : load < 70 ? 'mid' : 'short') : pastureDays === null || pastureDays <= 10 ? 'lush' : pastureDays <= 20 ? 'mid' : 'short';
   return { hay, feed, grain, mineral, alert, truck: due ? { ...due, late: due.delivery_date! < today } : null, hungry, rack, grass, pastureDays, any: !!(hay || feed || grain || mineral) };
 }
 

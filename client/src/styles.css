@@ -1368,8 +1368,8 @@ div.fi-op-btn { cursor: default; }
 @media (min-width: 601px) { .sc-locate .short { display: none; } }
 
 /* ---------- Litière : crottes, abreuvoir, mouches, nettoyage ---------- */
-.sc-dungs { position: absolute; bottom: -4px; width: 40%; display: flex; align-items: flex-end; gap: 2px; z-index: -1; pointer-events: none; }
-.sc-dung { flex: 0 0 24%; height: auto; fill: #6b4a2b; }
+.sc-dungs { position: absolute; bottom: -4px; width: 46px; display: flex; align-items: flex-end; gap: 2px; z-index: -1; pointer-events: none; }
+.sc-dung { flex: 0 0 9px; width: 9px; height: auto; fill: #6b4a2b; }
 .sc-dung:nth-child(2n) { fill: #5a3d22; transform: translateY(3px); }
 .sc-dung:nth-child(3) { transform: translate(-30%, -2px); }
 .sc.night .sc-dung { fill: #3a2a1a; }
@@ -1389,7 +1389,7 @@ div.fi-op-btn { cursor: default; }
 .sc.litter-dirty .sc-straw::after, .sc.litter-very_dirty .sc-straw::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 12% 70%, rgba(90, 60, 30, .35) 0 6px, transparent 7px), radial-gradient(circle at 46% 40%, rgba(90, 60, 30, .3) 0 8px, transparent 9px), radial-gradient(circle at 78% 80%, rgba(90, 60, 30, .35) 0 7px, transparent 8px), radial-gradient(circle at 30% 88%, rgba(90, 60, 30, .3) 0 5px, transparent 6px); }
 .sc.litter-very_dirty .sc-straw::after { background-size: 50% 100%; }
 .sc-litter { z-index: 411; border: none; min-height: 0; cursor: pointer; font: inherit; font-size: .64rem; font-weight: 900; border-radius: 99px; padding: .14rem .55rem; white-space: nowrap; box-shadow: 0 2px 5px rgba(0, 0, 0, .2); background: #fff; color: #3B0A35; }
-.sc-litter.barn { left: .5rem; bottom: 66px; } .sc-litter.split { right: .4rem; bottom: 42px; }
+.sc-litter.barn { left: .5rem; bottom: 66px; } .sc-litter.past { left: .5rem; bottom: 66px; } .sc-litter.split { right: .4rem; bottom: 42px; }
 .sc-litter.clean { background: #e3f4dd; color: #2f5a22; } .sc-litter.watch { background: #fff3d1; color: #7a5200; }
 .sc-litter.dirty { background: #ffe0c7; color: #8a3b00; } .sc-litter.very_dirty { background: #ffd2d2; color: #9a1a1a; animation: sc-pulse 2.4s ease-in-out infinite; }
 .sc-sparkle { left: 0; right: 0; bottom: 40px; height: 140px; z-index: 405; pointer-events: none; }
@@ -1412,3 +1412,7 @@ div.fi-op-btn { cursor: default; }
 .lt-risks.warn { background: #fff1e6; border: 1px solid #f0b27a; }
 .lt-risks ul { margin: .3rem 0 .4rem; padding-left: 1.1rem; font-size: .86rem; display: grid; gap: .2rem; }
 .lt-hist { list-style: none; margin: 0; padding: 0; display: grid; gap: .2rem; font-size: .88rem; }
+.pt-parcels { list-style: none; margin: 0; padding: 0; display: grid; gap: .25rem; font-size: .9rem; }
+.pt-parcels li { display: flex; justify-content: space-between; gap: .6rem; padding: .3rem .5rem; border-radius: 8px; background: #f5f2f5; }
+.pt-parcels li.cur { background: #e8f3e1; font-weight: 700; }
+.pt-wet { color: #8a3b00; }

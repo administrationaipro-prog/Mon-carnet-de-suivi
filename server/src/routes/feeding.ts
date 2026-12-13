@@ -148,34 +148,60 @@ feedingRouter.delete('/feeding/plans/:lotId', h(async (c) => {
 }));
 
 // ---------- Pâturage : la ration est en pause, rien n'est retiré du stock ----------
+/** Met un lot au pré (parcelle facultative). Refuse une parcelle déjà occupée par un autre lot. */
+export async function startPasture(c: Ctx, lot: { id: string }, parcelId: string | null, date: string) {
+  await c.db.query(`insert into feeding_plans (farm_id, lot_id, author_id) values ($1,$2,$3) on conflict (farm_id, lot_id) do nothing`, [fid(c), lot.id, c.user.id]);
+  const plan = (await c.db.query('select * from feeding_plans where farm_id = $1 and lot_id = $2 for update', [fid(c), lot.id])).rows[0];
+  if (plan.pasture) throw conflict('already_on_pasture');
+  let parcel: any = null;
+  if (parcelId) {
+    parcel = (await c.db.query('select p.id, p.name, p.occupation, p.lot_id, l.name as lot_name from parcels p left join lots l on l.id = p.lot_id where p.id = $1 and p.farm_id = $2 for update of p', [parcelId, fid(c)])).rows[0];
+    if (!parcel) throw bad('unknown_parcel');
+    if (parcel.occupation === 'occupied' && parcel.lot_id && parcel.lot_id !== lot.id) throw conflict('parcel_occupied', { lot: parcel.lot_name });
+    await c.db.query(`update parcels set occupation = 'occupied', lot_id = $2, rest_since = null where id = $1`, [parcel.id, lot.id]);
+  }
+  await c.db.query(`update feeding_plans set pasture = true, pasture_since = $3, parcel_id = $4, updated_at = now() where farm_id = $1 and lot_id = $2`,
+    [fid(c), lot.id, date, parcel?.id ?? null]);
+  await c.db.query(`insert into feeding_events (farm_id, lot_id, feed, quantity_kg, kind, start_date, source, note, author_id)
+                    values ($1,$2,'Pâturage',0,'consumed',$3,'pasture',$4,$5)`, [fid(c), lot.id, date, parcel?.name ?? null, c.user.id]);
+}
+/** Fin du pâturage d'un lot : la parcelle passe au repos à cette date. */
+export async function endPasture(c: Ctx, lot: { id: string }, date: string) {
+  const plan = (await c.db.query('select * from feeding_plans where farm_id = $1 and lot_id = $2 for update', [fid(c), lot.id])).rows[0];
+  if (!plan?.pasture) throw conflict('not_on_pasture');
+  const since = plan.pasture_since ? (plan.pasture_since instanceof Date ? plan.pasture_since.toISOString().slice(0, 10) : String(plan.pasture_since).slice(0, 10)) : null;
+  if (since && date < since) throw bad('date_before_pasture');
+  // le dernier jour au pré est la veille du retour (le jour même, la ration reprend)
+  const end = since && addDays(date, -1) >= since ? addDays(date, -1) : since ?? date;
+  await c.db.query(`update feeding_events set end_date = $3 where farm_id = $1 and lot_id = $2 and source = 'pasture' and end_date is null`, [fid(c), lot.id, end]);
+  if (plan.parcel_id) await c.db.query(`update parcels set occupation = 'rest', rest_since = $2, lot_id = null where id = $1 and lot_id = $3`, [plan.parcel_id, date, lot.id]);
+  await c.db.query(`update feeding_plans set pasture = false, pasture_since = null, parcel_id = null, updated_at = now() where farm_id = $1 and lot_id = $2`, [fid(c), lot.id]);
+  return plan.parcel_id as string | null;
+}
+
 feedingRouter.post('/feeding/plans/:lotId/pasture', h(async (c) => {
   await farmAccess(c, fid(c), 'write');
   const lot = await getLot(c, c.req.params.lotId as string);
   const b = parse(z.object({ pasture: z.boolean(), parcel_id: z.string().uuid().nullable().optional(), date: zDate.optional() }), c.req.body);
   const date = b.date ?? today();
   if (date > today()) throw bad('date_in_future');
-  await c.db.query(`insert into feeding_plans (farm_id, lot_id, author_id) values ($1,$2,$3) on conflict (farm_id, lot_id) do nothing`, [fid(c), lot.id, c.user.id]);
-  const plan = (await c.db.query('select * from feeding_plans where farm_id = $1 and lot_id = $2 for update', [fid(c), lot.id])).rows[0];
-  if (b.pasture) {
-    if (plan.pasture) throw conflict('already_on_pasture');
-    let parcel: any = null;
-    if (b.parcel_id) {
-      parcel = (await c.db.query('select id, name from parcels where id = $1 and farm_id = $2', [b.parcel_id, fid(c)])).rows[0];
-      if (!parcel) throw bad('unknown_parcel');
-      await c.db.query(`update parcels set occupation = 'occupied', lot_id = $2, rest_since = null where id = $1`, [parcel.id, lot.id]);
-    }
-    await c.db.query(`update feeding_plans set pasture = true, pasture_since = $3, parcel_id = $4, updated_at = now() where farm_id = $1 and lot_id = $2`,
-      [fid(c), lot.id, date, parcel?.id ?? null]);
-    await c.db.query(`insert into feeding_events (farm_id, lot_id, feed, quantity_kg, kind, start_date, source, note, author_id)
-                      values ($1,$2,'Pâturage',0,'consumed',$3,'pasture',$4,$5)`, [fid(c), lot.id, date, parcel?.name ?? null, c.user.id]);
-  } else {
-    if (!plan.pasture) throw conflict('not_on_pasture');
-    // le dernier jour au pré est la veille du retour (le jour même, la ration reprend)
-    const end = plan.pasture_since && addDays(date, -1) >= plan.pasture_since ? addDays(date, -1) : plan.pasture_since ?? date;
-    await c.db.query(`update feeding_events set end_date = $3 where farm_id = $1 and lot_id = $2 and source = 'pasture' and end_date is null`, [fid(c), lot.id, end]);
-    if (plan.parcel_id) await c.db.query(`update parcels set occupation = 'rest', rest_since = $2, lot_id = null where id = $1 and lot_id = $3`, [plan.parcel_id, date, lot.id]);
-    await c.db.query(`update feeding_plans set pasture = false, pasture_since = null, parcel_id = null, updated_at = now() where farm_id = $1 and lot_id = $2`, [fid(c), lot.id]);
-  }
+  if (b.pasture) await startPasture(c, lot, b.parcel_id ?? null, date);
+  else await endPasture(c, lot, date);
+  await refreshPlanRates(c);
+  return { ok: true };
+}));
+
+/** Changer de parcelle en une fois : l'ancienne passe au repos, la nouvelle est occupée à la même date. */
+feedingRouter.post('/feeding/plans/:lotId/move', h(async (c) => {
+  await farmAccess(c, fid(c), 'write');
+  const lot = await getLot(c, c.req.params.lotId as string);
+  const b = parse(z.object({ parcel_id: z.string().uuid(), date: zDate.optional() }), c.req.body);
+  const date = b.date ?? today();
+  if (date > today()) throw bad('date_in_future');
+  const plan = (await c.db.query('select parcel_id from feeding_plans where farm_id = $1 and lot_id = $2', [fid(c), lot.id])).rows[0];
+  if (plan?.parcel_id === b.parcel_id) throw conflict('same_parcel');
+  await endPasture(c, lot, date);
+  await startPasture(c, lot, b.parcel_id, date);
   await refreshPlanRates(c);
   return { ok: true };
 }));
