@@ -8,7 +8,9 @@ import { useApp } from '../state';
 import { Card, ErrorMsg, Loading, Notice, Stat, useLoad, useSubmit, Badge } from '../components/ui';
 import { Registration } from './Registration';
 import { VetSpace, VetProfileForm } from './Vet';
-import { HomeTicker } from './Ticker';
+import { HomeTicker, useZoneWeather } from './Ticker';
+import { HerdScene } from '../components/HerdScene';
+import type { SceneAnimal } from '../components/sceneLayout';
 
 export function Invitations() {
   const { t, me, refresh } = useApp();
@@ -54,23 +56,6 @@ export function AlertList({ alerts, limit = 30 }: { alerts: any[]; limit?: numbe
         );
       })}
     </ul>
-  );
-}
-
-function Sparkline({ points }: { points: (number | null)[] }) {
-  const vals = points.filter((v): v is number => v !== null);
-  if (vals.length < 3) return null; // pas de tendance affichée avec moins de 3 semaines mesurées
-  const min = Math.min(...vals), max = Math.max(...vals), span = max - min || 1, W = 320, H = 56;
-  const xy = points.map((v, i) => (v === null ? null : [(i / (points.length - 1)) * W, H - 6 - ((v - min) / span) * (H - 14)] as const)).filter(Boolean) as (readonly [number, number])[];
-  const line = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
-  const last = xy[xy.length - 1];
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="none" aria-hidden="true" style={{ marginTop: '.6rem', overflow: 'visible' }}>
-      <defs><linearGradient id="spark" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".35" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></linearGradient></defs>
-      <path d={`${line} L${last[0]} ${H} L${xy[0][0]} ${H}Z`} fill="url(#spark)" />
-      <path d={line} fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-      <circle cx={last[0]} cy={last[1]} r="4.5" fill="#fff" />
-    </svg>
   );
 }
 
@@ -181,6 +166,8 @@ export function Home() {
   const dash = useLoad<any>(farm ? `/farms/${farm.id}/dashboard` : null, [farm?.id]);
   const stock = useLoad<any[]>(farm ? `/farms/${farm.id}/stock` : null, [farm?.id]);
   const animals = useLoad<any[]>(farm ? `/farms/${farm.id}/animals` : null, [farm?.id]);
+  const scene = useLoad<{ animals: SceneAnimal[] }>(farm ? `/farms/${farm.id}/animals/scene` : null, [farm?.id]);
+  const zw = useZoneWeather();
   const [all, setAll] = useState(false);
   const tasks = useTasks(dash.data?.alerts ?? []);
   const role = me?.user?.platform_role;
@@ -219,7 +206,8 @@ export function Home() {
       {dash.data && (
         <div className="home-grid">
           <div className="home-col">
-            <section className="hero" aria-label={t('home_herd')}>
+            <section className="hero hero-scene" aria-label={t('home_herd')}>
+              <HerdScene animals={scene.data?.animals ?? []} w={zw.w} />
               <div className="hero-kpis">
                 <div className="k"><small>{t('v3_herd')}</small><b className="num">{dash.data.animals.active}</b><i>{dash.data.animals.females} ♀ · {dash.data.animals.males} ♂</i></div>
                 <div className="k"><small>{t('gmq_mean')}</small><b className="num">{g?.mean_overall ?? '—'}<em>{t('gmq_unit')}</em></b>
@@ -227,8 +215,8 @@ export function Home() {
                 <div className="k"><small>{t('v3_lambings')}</small><b className="num">{lambings}</b><i>{t('v3_within_10')}</i></div>
                 <div className="k wide"><small>{t('v3_weighings')}</small><b className="num">{dash.data.weighings.last_30_days}</b><i>{t('v3_30d')}</i></div>
               </div>
-              {g && <Sparkline points={g.weekly.map((w: any) => w.gmq)} />}
-              <HomeTicker />
+              <div className="hero-gap" />
+              <HomeTicker zw={zw} />
             </section>
 
             {canWrite && (

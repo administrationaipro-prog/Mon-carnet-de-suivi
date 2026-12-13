@@ -1211,6 +1211,10 @@ const fr = {
   'err.transfer_id_conflict': 'Un numéro existe déjà dans votre cheptel : choisissez un nouveau numéro de travail.', 'err.animal_not_sold': 'Seul un animal vendu peut être transféré.',
   'err.transfer_exists': 'Un transfert est déjà en cours pour cet animal.', 'err.transfer_not_pending': 'Ce transfert n’est plus en attente.', 'err.animal_transferred': 'L’acheteur a déjà repris cet animal : la sortie ne peut plus être annulée.',
   'err.too_many_documents': 'Trop de documents sur cette fiche (30 au plus).',
+  sc_watch: 'à surveiller', sc_lambing_in: 'mise bas ~ {n} j', sc_lambing_now: 'mise bas attendue', sc_infirmary: 'Infirmerie', sc_box: 'Box',
+  sc_pasture: 'Au pré', sc_in_box: 'En box', sc_rain: 'pluie', sc_summary: 'Scène du troupeau : {p} au pré, {b} en box.',
+  'sc_phase.dawn': 'Lever du soleil', 'sc_phase.day': 'En journée', 'sc_phase.dusk': 'Coucher du soleil', 'sc_phase.night': 'La nuit',
+  tk_wx_sun: 'Lever {up} · coucher {down}',
   'err.end_before_start': 'La fin précède le début.', 'err.mail_not_configured': 'Envoi des courriels non configuré.', 'err.followup_before_date': 'Le suivi précède la date de l’événement.', 'err.account_suspended': 'Compte suspendu.',
 };
 
@@ -2406,6 +2410,10 @@ const en: Record<keyof typeof fr, string> = {
   'err.transfer_id_conflict': 'An ID already exists in your herd: choose a new working ID.', 'err.animal_not_sold': 'Only a sold animal can be transferred.',
   'err.transfer_exists': 'A transfer is already in progress for this animal.', 'err.transfer_not_pending': 'This transfer is no longer pending.', 'err.animal_transferred': 'The buyer has already taken this animal: the exit can no longer be undone.',
   'err.too_many_documents': 'Too many documents on this record (30 max).',
+  sc_watch: 'to watch', sc_lambing_in: 'lambing ~ {n} d', sc_lambing_now: 'lambing due', sc_infirmary: 'Sick pen', sc_box: 'Pen',
+  sc_pasture: 'On pasture', sc_in_box: 'In pens', sc_rain: 'rain', sc_summary: 'Herd scene: {p} on pasture, {b} in pens.',
+  'sc_phase.dawn': 'Sunrise', 'sc_phase.day': 'Daytime', 'sc_phase.dusk': 'Sunset', 'sc_phase.night': 'Night',
+  tk_wx_sun: 'Sunrise {up} · sunset {down}',
   'err.end_before_start': 'End is before start.', 'err.mail_not_configured': 'Email sending not configured.', 'err.followup_before_date': 'Follow-up is before the event date.', 'err.account_suspended': 'Account suspended.',
 };
 

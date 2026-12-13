@@ -45,7 +45,7 @@ tickerRouter.get('/weather', h(async (c) => {
   const q = parse(zPos, c.req.query);
   const p = roundCoord(q.lat, q.lon);
   const f = await forecast(p.lat, p.lon);
-  const s = f && summarize(f.daily, f.today);
+  const s = f && summarize(f.daily, f.today, f.now);
   if (!s) return { available: false };
   return { available: true, ...s, source: 'Open-Meteo' };
 }));
