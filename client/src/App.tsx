@@ -8,6 +8,7 @@ import { Layout } from './components/Layout';
 import { Loading, Notice } from './components/ui';
 import { Login, Register, VerifyEmail, ForgotPassword, ResetPassword, VerifyPending, Mfa } from './pages/Auth';
 import { Home } from './pages/Home';
+import { Guide } from './pages/Guide';
 import { AnimalForm } from './pages/Herd';
 import { Herd } from './pages/HerdList';
 import { NewAnimal } from './pages/HerdAdd';
@@ -108,6 +109,7 @@ function Routed() {
         <Route path="/veterinaire" element={needFarm(<FarmVetAccess />)} />
         <Route path="/veto" element={<VetSpace />} />
         <Route path="/concours" element={<ContestPage />} />
+        <Route path="/guide" element={<Guide />} />
         <Route path="/account" element={<Account />} />
         <Route path="/notifications" element={<Notifications />} />
         {(role === 'admin' || role === 'validator') && <Route path="/review" element={<ReviewList />} />}

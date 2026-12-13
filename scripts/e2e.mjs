@@ -906,8 +906,19 @@ try {
   await desk.waitForURL(/\/registre$/);
   if (await tb.getByText('Plus', { exact: true }).count()) throw new Error('« Plus » ne doit plus doubler le menu ☰');
   await shot(desk, '16d-barre-du-bas');
+  // Guide d'utilisation : menu ☰ → Guide, maquettes avec repères, images chargées
+  await desk.locator('.menu-btn').click();
+  await desk.getByRole('link', { name: 'Guide d’utilisation' }).click();
+  await desk.waitForURL(/\/guide$/);
+  await desk.getByRole('heading', { name: 'Bien démarrer avec le Carnet de suivi' }).waitFor();
+  if (await desk.locator('.guide .chap').count() !== 13) throw new Error('le guide doit compter 13 chapitres');
+  if (!(await desk.locator('.guide .pin').count())) throw new Error('les repères numérotés doivent être posés sur les maquettes');
+  const broken = await desk.evaluate(async () => { document.querySelectorAll('.guide img').forEach((i) => { i.loading = 'eager'; }); await new Promise((r) => setTimeout(r, 2500)); return [...document.querySelectorAll('.guide img')].filter((i) => !i.naturalWidth).length; });
+  if (broken) throw new Error(`${broken} capture(s) du guide introuvable(s)`);
+  if (await desk.evaluate(() => document.documentElement.scrollWidth) > 392) throw new Error('le guide ne doit pas déborder sur téléphone');
+  await shot(desk, '16e-guide');
   await desk.setViewportSize({ width: 1366, height: 900 });
-  log('Alimentation : ration réglée une fois (banane verte), « Donné » d’un toucher retire le foin du stock, annulé, ration du jour changée sans retrait, pâturage puis retour ; barre du bas : Registre et Boutique');
+  log('Alimentation : ration réglée une fois (banane verte), « Donné » d’un toucher retire le foin du stock, annulé, ration du jour changée sans retrait, pâturage puis retour ; barre du bas : Registre et Boutique ; Guide d’utilisation depuis le menu');
 
   // ---------- Fiche de cession : vente puis fiche pour l'acheteur depuis le registre et la fiche ----------
   await desk.setViewportSize({ width: 390, height: 860 });
