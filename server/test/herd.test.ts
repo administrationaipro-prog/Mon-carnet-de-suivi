@@ -143,6 +143,29 @@ describe('Scène de l’accueil : pré ou box, à surveiller, mise bas', () => {
     expect(by(e2)).toMatchObject({ place: 'pasture', watch: true, lambing_due: null });
     expect(by(r1)).toMatchObject({ place: 'box', lot_name: 'Béliers' });
     expect(by(sans)).toMatchObject({ place: 'box', lot_id: null });
+    // stock, commande confirmée livrée aujourd'hui, pâturage, ration du jour, perte de poids
+    const d0 = iso(0);
+    const hay = (await post(F, `${base}/stock`, { name: 'Foin', category: 'hay', unit: 'botte', quantity: 8, consumption_qty: 1, consumption_days: 7, alert_units: 2 })).body;
+    await post(F, `${base}/stock`, { name: 'Granulés', category: 'feed', unit: 'sac', quantity: 0 });
+    await post(F, `${base}/stock`, { name: 'Vermifuge', category: 'health', unit: 'flacon', quantity: 1 });
+    const sup = (await post(admin, '/api/admin/shop/suppliers', { name: 'Coop scène', territory_code: 'MQ' })).body;
+    const prod = (await post(admin, '/api/admin/shop/products', { supplier_id: sup.id, name: 'Foin de pangola', category: 'hay', unit: 'botte', price_eur: 9, reserved_quantity: 50, delivery_days: 2, territory_code: 'MQ' })).body;
+    const ord = (await post(F, `${base}/orders`, { product_id: prod.id, quantity: 10 })).body;
+    expect((await post(admin, `/api/admin/shop/orders/${ord.id}/status`, { status: 'confirmed', delivery_date: d0 })).status).toBe(200);
+    await post(F, `${base}/animals/${e2}/weighings`, { date: iso(15), weight_kg: 60 });
+    await post(F, `${base}/animals/${e2}/weighings`, { date: d0, weight_kg: 57.9 });
+    await post(F, `${base}/animals/${e1}/weighings`, { date: iso(15), weight_kg: 50 });
+    await post(F, `${base}/animals/${e1}/weighings`, { date: d0, weight_kg: 52 });
+    const sc = (await F.get(`${base}/animals/scene`)).body;
+    expect(sc.stock.map((x: any) => x.name)).toEqual(['Foin', 'Granulés']); // le vermifuge n'est pas dessiné
+    expect(sc.stock[0]).toMatchObject({ id: hay.id, category: 'hay', unit: 'botte', estimated: 8, status: 'ok' });
+    expect(sc.stock[1]).toMatchObject({ category: 'feed', estimated: 0, status: 'empty' });
+    expect(sc.orders).toEqual([expect.objectContaining({ status: 'confirmed', quantity: 10, name: 'Foin de pangola', category: 'hay', unit: 'botte' })]);
+    expect(sc.pasture).toEqual([expect.objectContaining({ lot_name: 'Brebis', days: 1 })]);
+    expect(sc.fed_today).toEqual([]);
+    const sa = (id: string) => sc.animals.find((a: any) => a.id === id);
+    expect(sa(e2).loss).toEqual({ kg: 2.1, days: 15 });
+    expect(sa(e1).loss).toBeNull();
     // un autre élevage ne voit rien
     const G = await approvedFarmer(app, admin, 'scene2@farm.org');
     expect([403, 404]).toContain((await G.get(`${base}/animals/scene`)).status);

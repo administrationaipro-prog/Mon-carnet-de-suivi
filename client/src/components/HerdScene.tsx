@@ -1,13 +1,15 @@
 /**
  * Scène animée de l'accueil, à la place du fond uni : le troupeau tel qu'il est enregistré.
  * Au pré, les lots mis au pâturage ; en box, tous les autres ; à l'infirmerie, l'animal avec une observation en cours.
- * Le ciel suit l'heure (lever et coucher du soleil réels de la zone) et la météo. Purement descriptif.
+ * Le ciel suit l'heure (lever et coucher du soleil réels de la zone) et la météo. Le grenier montre le stock
+ * (bottes de foin, sacs de granulés et de grain, pierre à lécher), le camion arrive le jour d'une livraison confirmée.
+ * Purement descriptif : uniquement ce qui est saisi.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../state';
 import { HerdSheep } from './HerdSheep';
-import { layout, phaseOf, skyOf, type Layout, type Phase, type SceneAnimal, type Sky, type Sprite } from './sceneLayout';
+import { layout, plural, phaseOf, skyOf, stockView, type Feed, type Layout, type Phase, type SceneData, type Sky, type Sprite, type StockView } from './sceneLayout';
 
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 const hm = (v: string | null | undefined) => (v ? v.replace(':', ' h ') : '');
@@ -16,15 +18,16 @@ const hm = (v: string | null | undefined) => (v ? v.replace(':', ' h ') : '');
 const SEQ = Array.from({ length: 40 }, (_, i) => ((i * 53) % 97) / 97);
 
 function SpriteView({ s, W }: { s: Sprite; W: number }) {
-  const { t } = useApp();
+  const { t, num } = useApp();
   return (
     <div className={`sc-sp${s.move ? ` ${s.move}` : ''}`} style={{ left: s.x, bottom: s.bottom, width: s.w, zIndex: s.z, ['--d' as string]: `-${s.delay}s` }}>
       {s.badge && (
         <Link to={`/herd/${s.a.id}`} tabIndex={-1} className={`sc-bdg${s.pose === 'lie' || s.pose === 'sick' ? ' low' : ''}${s.x < 30 ? ' l' : s.x + s.w > W - 30 ? ' r' : ''}`}>
-          <span aria-hidden>{s.badge === 'watch' ? '🩺' : '🤰'}</span><b>{s.a.label}</b>
-          <em>{s.badge === 'watch' ? t('sc_watch') : s.a.lambing_in !== null && s.a.lambing_in > 0 ? t('sc_lambing_in', { n: s.a.lambing_in }) : t('sc_lambing_now')}</em>
+          <span aria-hidden>{{ watch: '🩺', loss: '🪫', lambing: '🤰' }[s.badge]}</span><b>{s.a.label}</b>
+          <em>{s.badge === 'watch' ? t('sc_watch') : s.badge === 'loss' ? t('sc_loss', { kg: num(s.a.loss!.kg, 1), n: s.a.loss!.days }) : s.a.lambing_in !== null && s.a.lambing_in > 0 ? t('sc_lambing_in', { n: s.a.lambing_in }) : t('sc_lambing_now')}</em>
         </Link>
       )}
+      {s.hungry && <Link to="/stock" tabIndex={-1} className="sc-bub" title={t('sc_hungry')}>😩</Link>}
       <div className={s.flip ? 'sc-fl flip' : 'sc-fl'}>
         <HerdSheep a={s.a} pose={s.pose} uid={`s${s.a.id.replace(/-/g, "")}`} pregnant={!!s.a.lambing_due} />
       </div>
@@ -44,7 +47,7 @@ function SkyLayer({ phase, sky, rightGap }: { phase: Phase; sky: Sky; rightGap: 
   );
 }
 
-function Pasture({ L, phase, sky, barnW }: { L: Layout; phase: Phase; sky: Sky; barnW: number }) {
+function Pasture({ L, phase, sky, barnW, sv }: { L: Layout; phase: Phase; sky: Sky; barnW: number; sv: StockView }) {
   return (
     <>
       <SkyLayer phase={phase} sky={sky} rightGap={barnW} />
@@ -52,13 +55,71 @@ function Pasture({ L, phase, sky, barnW }: { L: Layout; phase: Phase; sky: Sky; 
       <svg className="sc-mid" viewBox="0 0 360 120" preserveAspectRatio="none"><path d="M0 70 C60 40 110 56 160 62 C220 46 280 40 360 64 V120 H0Z" /></svg>
       {phase === 'dawn' && <div className="sc-mist" />}
       <svg className="sc-fence" viewBox="0 0 200 40" preserveAspectRatio="none"><path d="M0 16 H200 M0 28 H200" stroke="#8a6a48" strokeWidth="3" />{[6, 44, 82, 120, 158, 196].map((x) => <rect key={x} x={x} y="6" width="5" height="34" rx="1" fill="#7a5a3a" />)}</svg>
-      <div className="sc-grass">{SEQ.slice(0, 14).map((v, i) => <i key={i} style={{ left: `${2 + i * 7}%`, bottom: 40 + ((i * 7) % 30), transform: `scale(${0.7 + v * 0.5})` }} />)}</div>
+      <div className={`sc-grass ${sv.grass}`}>{SEQ.slice(0, 14).map((v, i) => <i key={i} style={{ left: `${2 + i * 7}%`, bottom: 40 + ((i * 7) % 30), transform: `scale(${0.7 + v * 0.5})` }} />)}</div>
+      {sv.mineral && <div className="sc-salt" style={{ left: Math.max(8, L.pastureW * 0.62) }} />}
       {sky !== 'clear' && phase !== 'night' && <div className="sc-tree" style={{ width: Math.min(240, L.pastureW * 0.95) }}><div className="crown" /><div className="trunk" /></div>}
     </>
   );
 }
 
-function BarnCutaway({ L, lit, boxLabel, width, nIll }: { L: Layout; lit: boolean; boxLabel: string; width: number; nIll: number }) {
+/** Bottes empilées (4 + 3 + 1), sacs de granulés (G) et de grain (M), pierre à lécher : le stock saisi. */
+function Loft({ sv, className, style }: { sv: StockView; className: string; style?: React.CSSProperties }) {
+  const { t, num } = useApp();
+  const pos: [number, number][] = [[3, 34], [26, 34], [49, 34], [72, 34], [14, 22], [37, 22], [60, 22], [37, 10]];
+  const bales = sv.hay?.drawn ?? 0;
+  const sacks = sv.feed?.drawn ?? 0, grain = sv.grain?.drawn ?? 0;
+  const tag = (f: Feed | null, icon: string, word: string) => f && (
+    <Link to="/stock" tabIndex={-1} className={`sc-stag${f.status === 'empty' || f.qty <= 0 ? ' err' : f.status === 'order' ? ' warn' : ''}`}>{icon} {num(f.qty, f.qty % 1 ? 1 : 0)} {plural(f.qty, f.unit)}{word ? ` ${word}` : ''}</Link>
+  );
+  return (
+    <div className={className} style={style}>
+      <svg viewBox="0 0 164 48" preserveAspectRatio="xMinYMax meet">
+        <defs><pattern id="sc-hayt" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 4 L4 0" stroke="#b8923a" strokeWidth=".7" /></pattern></defs>
+        <rect x="0" y="46" width="164" height="2" fill="#4a2c16" />
+        {pos.slice(0, Math.min(8, bales)).map(([x, y], i) => (
+          <g key={i} transform={`translate(${x} ${y})`}><rect width="22" height="12" rx="2" fill="#D9B44E" /><rect width="22" height="12" rx="2" fill="url(#sc-hayt)" /><path d="M6 0v12M16 0v12" stroke="#8a6a2a" strokeWidth="1" /><rect width="22" height="3" fill="#E8C866" opacity=".8" /></g>
+        ))}
+        {[...Array(sacks).keys()].map((i) => <Sack key={`g${i}`} x={100 + i * 15} y={25} fill="#E9DCC0" l="G" />)}
+        {[...Array(grain).keys()].map((i) => <Sack key={`m${i}`} x={106 + i * 15} y={sacks ? 4 : 25} fill="#C9D7A8" l="M" />)}
+        {sv.mineral && <g transform="translate(148 36)"><rect width="13" height="10" rx="2" fill="#F1D9D9" /><rect width="13" height="3" rx="1" fill="#fbeeee" /></g>}
+      </svg>
+      {sv.hay && bales === 0 && <span className="sc-empty">{t('sc_loft_empty')}</span>}
+      <div className="sc-tags">{tag(sv.hay, '🌾', '')}{tag(sv.feed, '🟫', '')}{tag(sv.grain, '🌽', '')}</div>
+    </div>
+  );
+}
+function Sack({ x, y, fill, l }: { x: number; y: number; fill: string; l: string }) {
+  return (
+    <g transform={`translate(${x} ${y})`}><path d="M2 4 Q2 0 6 1 L14 1 Q18 0 18 4 L19 20 Q10 23 1 20 Z" fill={fill} stroke="rgba(0,0,0,.25)" strokeWidth=".8" />
+      <path d="M5 1 Q10 -2 15 1" stroke="#7a6a50" strokeWidth="1.2" fill="none" /><text x="10" y="15" fontSize="7" textAnchor="middle" fontWeight="900" fill="#5a4630">{l}</text></g>
+  );
+}
+
+function StockAlert({ sv, className }: { sv: StockView; className: string }) {
+  const { t, num } = useApp();
+  const a = sv.alert; if (!a) return null;
+  const cat = t(`sc_cat.${a.cat}`);
+  const txt = a.kind === 'none' ? t('sc_alert_none', { cat }) : a.kind === 'empty_ordered' ? t('sc_alert_empty_ordered', { cat, st: t(`sc_order_st.${a.order}`) })
+    : t(a.kind === 'low' ? 'sc_alert_low' : 'sc_alert_low_none', { cat: cat.charAt(0).toUpperCase() + cat.slice(1), qty: num(a.qty, a.qty % 1 ? 1 : 0), unit: plural(a.qty, a.unit), st: a.order ? t(`sc_order_st.${a.order}`) : '' });
+  return <Link to={a.kind === 'none' || a.kind === 'low_none' ? '/boutique' : '/stock'} tabIndex={-1} className={`${className} ${a.level}`}>{a.level === 'err' ? '⚠️' : '📦'} {txt}</Link>;
+}
+
+function Truck({ sv, x }: { sv: StockView; x: number }) {
+  const { t, d } = useApp();
+  const o = sv.truck; if (!o) return null;
+  return (
+    <div className="sc-truck" style={{ left: x }}>
+      <span className="lab">🚚 {t(o.late ? 'sc_truck_late' : 'sc_truck_today', { qty: o.quantity, unit: plural(o.quantity, o.unit), name: o.name, date: d(o.delivery_date!) })}</span>
+      <svg viewBox="0 0 120 60"><rect x="4" y="20" width="62" height="24" rx="3" fill="#2f6aa8" />
+        {[0, 1, 2, 3].map((i) => <rect key={i} x={6 + i * 14} y={i % 2 ? 8 : 10} width="13" height="11" rx="1.5" fill={o.category === 'hay' ? '#D9B44E' : '#E9DCC0'} stroke="#8a6a2a" strokeWidth=".8" />)}
+        <path d="M66 44 V24 H88 L100 34 V44 Z" fill="#3a7bc0" /><path d="M70 27 H86 L95 34 H70 Z" fill="#cfe6f6" /><rect x="96" y="38" width="6" height="4" fill="#ffd36a" />
+        <g className="wheel"><circle cx="22" cy="46" r="8" fill="#222" /><circle cx="22" cy="46" r="3.5" fill="#999" /></g><g className="wheel"><circle cx="84" cy="46" r="8" fill="#222" /><circle cx="84" cy="46" r="3.5" fill="#999" /></g>
+      </svg>
+    </div>
+  );
+}
+
+function BarnCutaway({ L, lit, boxLabel, width, nIll, sv }: { L: Layout; lit: boolean; boxLabel: string; width: number; nIll: number; sv: StockView }) {
   const { t } = useApp();
   const bw = (L.split ?? 0) - L.barnX;
   return (
@@ -70,16 +131,19 @@ function BarnCutaway({ L, lit, boxLabel, width, nIll }: { L: Layout; lit: boolea
         {Array.from({ length: 11 }, (_, i) => <rect key={i} x={i * 13} y="50" width="1.4" height="150" fill="#583520" />)}
         <rect x="0" y="50" width="140" height="150" fill="url(#sc-bglow)" />
         <rect x="0" y="162" width="140" height="38" fill="#D9B95E" />
-        <rect x="6" y="104" width="60" height="16" fill="none" stroke="#4a2c16" strokeWidth="3" /><path d="M8 106 h56" stroke="#C9A64C" strokeWidth="10" opacity=".9" />
+        <rect x="6" y="128" width="60" height="16" fill="none" stroke="#4a2c16" strokeWidth="3" />
+        {sv.rack !== 'empty' && <path d={sv.rack === 'half' ? 'M8 136 h56' : 'M8 130 h56'} stroke="#C9A64C" strokeWidth={sv.rack === 'half' ? 5 : 10} opacity=".95" />}
       </svg>
       {L.split !== null && bw > 0 && <div className="sc-div" style={{ left: bw }} />}
       <div className="sc-lamp"><i /></div>
-      <div className="sc-blbl">{L.split === null || bw > 0 ? <span>🏠 {boxLabel} · {L.counts.box - nIll}</span> : null}{L.split !== null && <span>🩺 {t('sc_infirmary')} · {nIll}</span>}</div>
+      {sv.any && <Loft sv={sv} className="sc-loft" />}
+      <div className="sc-blbl">{L.split === null || bw > 0 ? <span>🏠 {L.counts.box - nIll > 0 ? `${boxLabel} · ${L.counts.box - nIll}` : t('sc_barn')}</span> : null}{L.split !== null && <span>🩺 {t('sc_infirmary')} · {nIll}</span>}</div>
+      <StockAlert sv={sv} className="sc-alert roof" />
     </div>
   );
 }
 
-function BarnInside({ L, phase, sky }: { L: Layout; phase: Phase; sky: Sky }) {
+function BarnInside({ L, phase, sky, sv }: { L: Layout; phase: Phase; sky: Sky; sv: StockView }) {
   const { t } = useApp();
   const lit = phase !== 'day' || sky === 'rain';
   return (
@@ -91,7 +155,8 @@ function BarnInside({ L, phase, sky }: { L: Layout; phase: Phase; sky: Sky }) {
       </div>
       <div className="sc-beam" />
       <div className={`sc-ilamp${lit ? ' lit' : ''}`}><i /></div>
-      <div className="sc-rack"><div className="hay" /></div>
+      {sv.any && <Loft sv={sv} className="sc-loft in" />}
+      <div className={`sc-rack ${sv.rack ?? 'full'}`}><div className="hay" /></div>
       {L.split !== null && <div className="sc-pen" style={{ left: L.split }}><span>🩺 {t('sc_infirmary')}</span></div>}
       <div className="sc-straw" />
       {phase === 'day' && sky !== 'rain' && <div className="sc-patch" />}
@@ -99,8 +164,9 @@ function BarnInside({ L, phase, sky }: { L: Layout; phase: Phase; sky: Sky }) {
   );
 }
 
-export function HerdScene({ animals, w }: { animals: SceneAnimal[]; w: any }) {
+export function HerdScene({ data, w }: { data: SceneData; w: any }) {
   const { t } = useApp();
+  const animals = data.animals;
   const ref = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(0);
   const [min, setMin] = useState(nowMin);
@@ -125,7 +191,8 @@ export function HerdScene({ animals, w }: { animals: SceneAnimal[]; w: any }) {
 
   const phase = phaseOf(min, w?.today?.sunrise, w?.today?.sunset);
   const sky = skyOf(w, phase);
-  const L = useMemo(() => (W ? layout(animals, W, phase, sky) : null), [animals, W, phase, sky]);
+  const sv = useMemo(() => stockView(data, data.today ?? new Date().toISOString().slice(0, 10)), [data]);
+  const L = useMemo(() => (W ? layout(animals, W, phase, sky, { withBarn: sv.any, hungry: sv.hungry }) : null), [animals, W, phase, sky, sv]);
   const lots = [...new Set(animals.filter((a) => a.place === 'pasture' && !a.watch).map((a) => a.lot_name).filter(Boolean))];
   const boxLots = [...new Set(animals.filter((a) => a.place !== 'pasture' && !a.watch).map((a) => a.lot_name).filter(Boolean))];
   const boxLabel = boxLots.length === 1 ? boxLots[0]! : t('sc_box');
@@ -135,15 +202,17 @@ export function HerdScene({ animals, w }: { animals: SceneAnimal[]; w: any }) {
   return (
     <>
       <div ref={ref} className={`sc ${phase} ${sky} ${L?.mode ?? ''}${off ? ' off' : ''}`} aria-hidden="true" data-testid="herd-scene" data-phase={phase} data-sky={sky} data-mode={L?.mode}>
-        {L && (L.mode === 'barn' ? <BarnInside L={L} phase={phase} sky={sky} /> : <Pasture L={L} phase={phase} sky={sky} barnW={L.mode === 'split' ? W - L.barnX : 0} />)}
-        {L?.mode === 'split' && <BarnCutaway L={L} lit={phase !== 'day' || sky === 'rain'} boxLabel={boxLabel} width={W - L.barnX} nIll={animals.filter((a) => a.watch).length} />}
+        {L && (L.mode === 'barn' ? <BarnInside L={L} phase={phase} sky={sky} sv={sv} /> : <Pasture L={L} phase={phase} sky={sky} barnW={L.mode === 'split' ? W - L.barnX : 0} sv={sv} />)}
+        {L?.mode === 'split' && <BarnCutaway L={L} lit={phase !== 'day' || sky === 'rain'} boxLabel={boxLabel} width={W - L.barnX} nIll={animals.filter((a) => a.watch).length} sv={sv} />}
         {L?.sprites.map((s) => <SpriteView key={s.a.id} s={s} W={W} />)}
+        {L && <Truck sv={sv} x={L.mode === 'split' ? Math.max(4, L.barnX - 124) : 8} />}
+        {L && L.mode !== 'split' && <StockAlert sv={sv} className="sc-alert float" />}
         {L && sky === 'rain' && L.mode !== 'barn' && <div className="sc-rain" style={{ right: L.mode === 'split' ? W - L.barnX : 0 }}>{SEQ.slice(0, 34).map((v, i) => <i key={i} style={{ left: `${(i * 3 + v * 2) % 100}%`, animationDelay: `-${(i * 0.37) % 1}s`, animationDuration: `${0.55 + (i % 5) / 20}s` }} />)}</div>}
         <div className="sc-tint" />
         <div className="sc-fade" />
         {L && <>
           <span className="sc-chip phase">{label}</span>
-          {L.mode !== 'barn' && <span className="sc-zone z1">🌿 {t('sc_pasture')}{lots.length ? ` · ${lots.join(', ')}` : ''} · {L.counts.pasture}</span>}
+          {L.mode !== 'barn' && <span className="sc-zone z1">🌿 {t('sc_pasture')}{lots.length ? ` · ${lots.join(', ')}` : ''} · {L.counts.pasture}{sv.pastureDays ? ` · ${t('sc_day_n', { n: sv.pastureDays })}` : ''}</span>}
           {L.mode === 'barn' && <span className="sc-zone z2 left">🏠 {t('sc_in_box')} · {L.counts.box}</span>}
           {L.hidden > 0 && <span className="sc-zone more">+ {L.hidden}</span>}
         </>}

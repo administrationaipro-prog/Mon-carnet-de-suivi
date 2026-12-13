@@ -7,14 +7,14 @@ import type { Pose } from './HerdSheep';
 export type SceneAnimal = {
   id: string; label: string; sex: 'M' | 'F'; species: string | null; breed_code: string | null; breed_mix: string[] | null;
   birth_date: string | null; age_days: number | null; lot_id: string | null; lot_name: string | null; dam_id: string | null;
-  place: 'pasture' | 'box'; watch: boolean; lambing_due: string | null; lambing_in: number | null;
+  place: 'pasture' | 'box'; watch: boolean; lambing_due: string | null; lambing_in: number | null; loss?: { kg: number; days: number } | null;
 };
 export type Phase = 'dawn' | 'day' | 'dusk' | 'night';
 export type Sky = 'clear' | 'rain' | 'heat';
 export type Area = 'pasture' | 'box' | 'infirmary';
 export type Sprite = {
   a: SceneAnimal; area: Area; pose: Pose; x: number; bottom: number; w: number; flip: boolean; z: number;
-  move?: 'stroll' | 'frolic'; delay: number; badge?: 'watch' | 'lambing';
+  move?: 'stroll' | 'frolic'; delay: number; badge?: 'watch' | 'loss' | 'lambing'; hungry?: boolean;
 };
 export type Layout = { mode: 'split' | 'pasture' | 'barn'; sprites: Sprite[]; hidden: number; pastureW: number; barnX: number; split: number | null; counts: { pasture: number; box: number } };
 
@@ -113,13 +113,14 @@ function rows(list: SceneAnimal[], b: Box, poseOf: (a: SceneAnimal, row: number,
  * Placement : au pré à gauche, bergerie en coupe à droite (box, infirmerie) ; sans lot au pré,
  * toute la scène est dans la bergerie. Les dimensions sont en pixels du bloc affiché.
  */
-export function layout(all: SceneAnimal[], W: number, phase: Phase, sky: Sky): Layout {
+export function layout(all: SceneAnimal[], W: number, phase: Phase, sky: Sky, opts: { withBarn?: boolean; hungry?: boolean } = {}): Layout {
   const { shown, hidden } = pick(all, maxShown(W));
   const ill = shown.filter((a) => a.watch);
   const past = shown.filter((a) => !a.watch && a.place === 'pasture');
   const box = shown.filter((a) => !a.watch && a.place !== 'pasture');
   const counts = { pasture: all.filter((a) => !a.watch && a.place === 'pasture').length, box: all.filter((a) => a.watch || a.place !== 'pasture').length };
-  const mode: Layout['mode'] = past.length === 0 ? 'barn' : box.length + ill.length === 0 ? 'pasture' : 'split';
+  // avec du stock à montrer, la bergerie reste dessinée même si tout le troupeau est au pré
+  const mode: Layout['mode'] = past.length === 0 ? 'barn' : box.length + ill.length === 0 && !opts.withBarn ? 'pasture' : 'split';
   const barnW = mode === 'split' ? Math.max(132, Math.min(W * 0.42, 300)) : 0;
   const pastureW = mode === 'barn' ? 0 : W - barnW;
   const barnX = W - barnW;
@@ -182,12 +183,70 @@ export function layout(all: SceneAnimal[], W: number, phase: Phase, sky: Sky): L
     sprites.push(...rows(ill, { x0: splitX + 4, x1: W - 2, yMin: 54, yMax: 80, maxS: 96 }, () => 'sick', 'infirmary'));
   }
 
-  // Pastilles : à surveiller d'abord, puis mises bas proches (3 au plus pour rester lisible)
+  // Pastilles : à surveiller, puis perte de poids, puis mise bas proche (3 au plus pour rester lisible)
+  const rank = (a: SceneAnimal) => (a.watch ? 0 : a.loss ? 1 : a.lambing_due ? 2 : 3);
   let n = 0;
-  for (const s of [...sprites].sort((x, y) => Number(y.a.watch) - Number(x.a.watch))) {
-    if (n >= 3) break;
-    if (s.a.watch) { s.badge = 'watch'; s.z += 60; n++; } else if (s.a.lambing_due) { s.badge = 'lambing'; s.z += 60; n++; }
+  for (const s of [...sprites].sort((x, y) => rank(x.a) - rank(y.a))) {
+    if (n >= 3 || rank(s.a) === 3) break;
+    s.badge = s.a.watch ? 'watch' : s.a.loss ? 'loss' : 'lambing'; s.z += 60; n++;
   }
+  // Faim : plus de foin ni de granulés → bulle sur les animaux en box (pas au pré, où ils broutent)
+  if (opts.hungry) for (const s of sprites) if (s.area === 'box' && !s.badge) s.hungry = true;
   const split = mode === 'split' && ill.length ? barnX + barnW * (box.length ? 0.6 : 0) : mode === 'barn' && ill.length ? W * (box.length ? 0.72 : 0.3) : null;
   return { mode, sprites, hidden, pastureW, barnX, split, counts };
 }
+
+// ---------- Stock, commandes, alimentation ----------
+export type StockItem = { id: string; name: string; category: string; unit: string; estimated: number | null; status: 'ok' | 'order' | 'empty' | 'unknown'; days_left: number | null };
+export type Order = { id: string; status: 'requested' | 'confirmed'; quantity: number; delivery_date: string | null; name: string; category: string; unit: string };
+export type Pasture = { lot_id: string; lot_name: string; parcel_name: string | null; days: number | null };
+export type SceneData = { animals: SceneAnimal[]; stock?: StockItem[]; orders?: Order[]; pasture?: Pasture[]; fed_today?: string[]; today?: string };
+export type Feed = { qty: number; unit: string; drawn: number; status: StockItem['status'] };
+export type StockView = {
+  hay: Feed | null; feed: Feed | null; grain: Feed | null; mineral: boolean;
+  alert: { level: 'err' | 'warn'; cat: 'hay' | 'feed' | 'grain'; kind: 'none' | 'empty_ordered' | 'low' | 'low_none'; qty: number; unit: string; order?: Order['status'] } | null;
+  truck: (Order & { late: boolean }) | null; hungry: boolean; rack: 'full' | 'half' | 'empty' | null; grass: 'lush' | 'mid' | 'short'; pastureDays: number | null; any: boolean;
+};
+const WORST: Record<string, number> = { empty: 0, order: 1, ok: 2, unknown: 3 };
+const countable = (unit: string) => /bott|bal|sac|bloc|seau|pierre/i.test(unit);
+
+function feedOf(items: StockItem[], max: number): Feed | null {
+  if (!items.length) return null;
+  const qty = Math.round(items.reduce((s, i) => s + (i.estimated ?? 0), 0) * 10) / 10;
+  const status = [...items].sort((a, b) => WORST[a.status] - WORST[b.status])[0].status;
+  const unit = items[0].unit;
+  const days = items.map((i) => i.days_left).filter((d): d is number => d !== null);
+  // bottes ou sacs : un dessin par unité ; en kg : un tas proportionnel aux jours restants
+  const drawn = qty <= 0 ? 0 : countable(unit) ? Math.min(max, Math.max(1, Math.floor(qty))) : Math.min(max, Math.max(1, days.length ? Math.ceil(Math.min(...days) / 7) : Math.ceil(max / 2)));
+  return { qty, unit, drawn, status };
+}
+
+/** Ce que la scène montre du stock, des livraisons et de l'alimentation (uniquement ce qui est saisi). */
+export function stockView(d: SceneData, today: string): StockView {
+  const st = d.stock ?? [], orders = d.orders ?? [];
+  const of = (c: string) => st.filter((i) => i.category === c);
+  const hay = feedOf(of('hay'), 8), feed = feedOf(of('feed'), 3), grain = feedOf(of('grain'), 3);
+  const mineral = of('mineral').some((i) => (i.estimated ?? 0) > 0);
+  let alert: StockView['alert'] = null;
+  for (const [cat, f] of [['hay', hay], ['feed', feed], ['grain', grain]] as const) {
+    if (!f || (f.status !== 'empty' && f.status !== 'order')) continue;
+    const o = orders.find((x) => x.category === cat);
+    const a = f.status === 'empty'
+      ? { level: (o ? 'warn' : 'err') as 'warn' | 'err', cat, kind: (o ? 'empty_ordered' : 'none') as 'empty_ordered' | 'none', qty: f.qty, unit: f.unit, order: o?.status }
+      : { level: 'warn' as const, cat, kind: (o ? 'low' : 'low_none') as 'low' | 'low_none', qty: f.qty, unit: f.unit, order: o?.status };
+    if (!alert || (a.level === 'err' && alert.level !== 'err')) alert = a;
+  }
+  const due = orders.filter((o) => o.status === 'confirmed' && o.delivery_date && o.delivery_date <= today).sort((a, b) => a.delivery_date!.localeCompare(b.delivery_date!))[0];
+  const eat = [...of('hay'), ...of('feed')];
+  const hungry = eat.length > 0 && eat.every((i) => (i.estimated ?? 0) <= 0);
+  const boxLots = new Set(d.animals.filter((a) => a.place !== 'pasture' && a.lot_id).map((a) => a.lot_id));
+  const fed = (d.fed_today ?? []).some((l) => boxLots.has(l));
+  const rack = hay && hay.qty <= 0 ? 'empty' : fed ? 'full' : hay ? 'half' : null;
+  const days = (d.pasture ?? []).map((p) => p.days).filter((x): x is number => x !== null);
+  const pastureDays = days.length ? Math.max(...days) : null;
+  const grass = pastureDays === null || pastureDays <= 10 ? 'lush' : pastureDays <= 20 ? 'mid' : 'short';
+  return { hay, feed, grain, mineral, alert, truck: due ? { ...due, late: due.delivery_date! < today } : null, hungry, rack, grass, pastureDays, any: !!(hay || feed || grain || mineral) };
+}
+
+/** « 2 botte » → « 2 bottes » (unités saisies au singulier). */
+export const plural = (qty: number, unit: string) => (Math.abs(qty) >= 2 && !/[sxz]$/i.test(unit) && !/^(kg|g|l)$/i.test(unit) ? `${unit}s` : unit);

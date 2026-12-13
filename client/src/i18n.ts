@@ -1215,6 +1215,11 @@ const fr = {
   sc_pasture: 'Au pré', sc_in_box: 'En box', sc_rain: 'pluie', sc_summary: 'Scène du troupeau : {p} au pré, {b} en box.',
   'sc_phase.dawn': 'Lever du soleil', 'sc_phase.day': 'En journée', 'sc_phase.dusk': 'Coucher du soleil', 'sc_phase.night': 'La nuit',
   tk_wx_sun: 'Lever {up} · coucher {down}',
+  sc_loss: '−{kg} kg en {n} j', sc_hungry: 'Plus de foin ni de granulés', sc_loft_empty: 'grenier vide', sc_barn: 'Bergerie', sc_day_n: 'jour {n}',
+  'sc_cat.hay': 'foin', 'sc_cat.feed': 'granulés', 'sc_cat.grain': 'grain', 'sc_order_st.requested': 'demandée', 'sc_order_st.confirmed': 'confirmée',
+  sc_alert_none: 'Plus de {cat} · aucune commande passée', sc_alert_empty_ordered: 'Plus de {cat} · commande {st}',
+  sc_alert_low: '{cat} : {qty} {unit} · commande {st}', sc_alert_low_none: '{cat} : {qty} {unit} · à commander',
+  sc_truck_today: 'Livraison aujourd’hui · {qty} {unit} {name}', sc_truck_late: 'Livraison attendue depuis le {date} · {qty} {unit} {name}',
   'err.end_before_start': 'La fin précède le début.', 'err.mail_not_configured': 'Envoi des courriels non configuré.', 'err.followup_before_date': 'Le suivi précède la date de l’événement.', 'err.account_suspended': 'Compte suspendu.',
 };
 
@@ -2414,6 +2419,11 @@ const en: Record<keyof typeof fr, string> = {
   sc_pasture: 'On pasture', sc_in_box: 'In pens', sc_rain: 'rain', sc_summary: 'Herd scene: {p} on pasture, {b} in pens.',
   'sc_phase.dawn': 'Sunrise', 'sc_phase.day': 'Daytime', 'sc_phase.dusk': 'Sunset', 'sc_phase.night': 'Night',
   tk_wx_sun: 'Sunrise {up} · sunset {down}',
+  sc_loss: '−{kg} kg in {n} d', sc_hungry: 'No hay or pellets left', sc_loft_empty: 'loft empty', sc_barn: 'Barn', sc_day_n: 'day {n}',
+  'sc_cat.hay': 'hay', 'sc_cat.feed': 'pellets', 'sc_cat.grain': 'grain', 'sc_order_st.requested': 'requested', 'sc_order_st.confirmed': 'confirmed',
+  sc_alert_none: 'No {cat} left · no order placed', sc_alert_empty_ordered: 'No {cat} left · order {st}',
+  sc_alert_low: '{cat}: {qty} {unit} · order {st}', sc_alert_low_none: '{cat}: {qty} {unit} · to order',
+  sc_truck_today: 'Delivery today · {qty} {unit} {name}', sc_truck_late: 'Delivery expected since {date} · {qty} {unit} {name}',
   'err.end_before_start': 'End is before start.', 'err.mail_not_configured': 'Email sending not configured.', 'err.followup_before_date': 'Follow-up is before the event date.', 'err.account_suspended': 'Account suspended.',
 };
 

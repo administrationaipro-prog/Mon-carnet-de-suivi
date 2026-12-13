@@ -1061,6 +1061,9 @@ try {
   if (sc.mode !== 'barn' || sc.n !== Math.min(nAct, 16) || !['dawn', 'day', 'dusk', 'night'].includes(sc.phase)) throw new Error('scène du troupeau : ' + JSON.stringify(sc) + ' / ' + nAct);
   await scene.getByText(/En box · \d+/).waitFor();
   await desk.getByText(/Scène du troupeau : 0 au pré/).waitFor({ state: 'attached' });
+  // stock saisi dans la rubrique Stocks : quantité affichée dans le grenier de la bergerie
+  const hayItems = (await asUser(FARMER.email, `select count(*)::int n from stock_items s join memberships m on m.farm_id = s.farm_id join users u on u.id = m.user_id where u.email = $1 and s.active and s.category = 'hay'`, [FARMER.email])).rows[0].n;
+  if (hayItems) await scene.locator('.sc-stag', { hasText: '🌾' }).waitFor();
   if (await desk.evaluate(() => getComputedStyle(document.querySelector('.tk-run')).animationName) !== 'tk-scroll') throw new Error('le bandeau ne défile pas');
   await desk.waitForTimeout(600);
   await shot(desk, '19b-accueil-bandeau');
@@ -1077,7 +1080,7 @@ try {
   const msgs = (await admin.evaluate(async () => (await fetch('/api/admin/ticker', { credentials: 'same-origin' })).json())).messages;
   for (const m of msgs.filter((x) => x.text.includes(RUN))) await adminDel(`/admin/ticker/messages/${m.id}`);
   await adminDel(`/admin/ticker/partners/${partner.id}`);
-  log('Bandeau d’annonces : message créé par l’administrateur (lien vers le concours), météo de la zone de l’éleveur avec alerte pluie, partenaire avec logo ; défilement, clic vers le concours, mode « animations réduites » ; scène du troupeau (en box, un dessin par animal)');
+  log('Bandeau d’annonces : message créé par l’administrateur (lien vers le concours), météo de la zone de l’éleveur avec alerte pluie, partenaire avec logo ; défilement, clic vers le concours, mode « animations réduites » ; scène du troupeau (en box, un dessin par animal, foin du grenier)');
 
   // ---------- Bouton retour (application installée) : rubriques non empilées, double appui pour quitter ----------
   await desk.setViewportSize({ width: 390, height: 860 });

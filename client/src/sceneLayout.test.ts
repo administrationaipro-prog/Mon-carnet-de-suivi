@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { layout, phaseOf, skyOf, pick, MAX_SHOWN, type SceneAnimal } from './components/sceneLayout';
+import { layout, phaseOf, skyOf, pick, stockView, MAX_SHOWN, type SceneAnimal, type StockItem, type Order } from './components/sceneLayout';
 
 const mk = (id: string, o: Partial<SceneAnimal> = {}): SceneAnimal => ({ id, label: id, sex: 'F', species: 'ovine', breed_code: 'SUFFOLK', breed_mix: null, birth_date: null, age_days: 900,
   lot_id: 'l1', lot_name: 'Brebis', dam_id: null, place: 'pasture', watch: false, lambing_due: null, lambing_in: null, ...o });
@@ -49,5 +49,36 @@ describe('Scène de l’accueil', () => {
     const L = layout(big, 800, 'day', 'clear');
     expect(L.sprites).toHaveLength(MAX_SHOWN);
     expect(L.counts.pasture + L.counts.box).toBe(60);
+  });
+
+  it('stock : une botte dessinée par botte (8 au plus), étiquettes, alerte sans commande, camion le jour de la livraison', () => {
+    const item = (o: Partial<StockItem>): StockItem => ({ id: 'x', name: 'Foin', category: 'hay', unit: 'botte', estimated: 5, status: 'ok', days_left: 30, ...o });
+    const order = (o: Partial<Order>): Order => ({ id: 'o', status: 'confirmed', quantity: 10, delivery_date: '2027-01-10', name: 'Foin de pangola', category: 'hay', unit: 'botte', ...o });
+    const herd = [mk('r', { place: 'box', lot_id: 'b' })];
+    let v = stockView({ animals: herd, stock: [item({ estimated: 12 }), item({ id: 's', category: 'feed', unit: 'sac', estimated: 2 }), item({ id: 'm', category: 'mineral', unit: 'bloc', estimated: 1 })] }, '2027-01-10');
+    expect(v.hay).toMatchObject({ qty: 12, drawn: 8, status: 'ok' });
+    expect(v.feed).toMatchObject({ qty: 2, drawn: 2 });
+    expect(v).toMatchObject({ mineral: true, alert: null, truck: null, hungry: false, rack: 'half', any: true });
+    // plus que 2 bottes, commande confirmée livrée aujourd'hui → camion, alerte orange
+    v = stockView({ animals: herd, stock: [item({ estimated: 2, status: 'order' })], orders: [order({})] }, '2027-01-10');
+    expect(v.truck).toMatchObject({ quantity: 10, late: false });
+    expect(v.alert).toMatchObject({ level: 'warn', cat: 'hay', kind: 'low', order: 'confirmed' });
+    expect(stockView({ animals: herd, stock: [item({ estimated: 2, status: 'order' })], orders: [order({ delivery_date: '2027-01-12' })] }, '2027-01-10').truck).toBeNull();
+    // foin et granulés épuisés, aucune commande → alerte rouge, râtelier vide, faim en box
+    v = stockView({ animals: herd, stock: [item({ estimated: 0, status: 'empty' }), item({ id: 's', category: 'feed', unit: 'sac', estimated: 0, status: 'empty' })] }, '2027-01-10');
+    expect(v).toMatchObject({ hungry: true, rack: 'empty', alert: { level: 'err', kind: 'none' } });
+    const L = layout([...herd, mk('p')], 360, 'day', 'clear', { withBarn: true, hungry: true });
+    expect(L.sprites.find((s) => s.a.id === 'r')!.hungry).toBe(true);
+    expect(L.sprites.find((s) => s.a.id === 'p')!.hungry).toBeFalsy();
+    // ration « Donnée » aujourd'hui : râtelier plein ; herbe rase après 21 jours au pré ; rien de saisi : rien de dessiné
+    expect(stockView({ animals: herd, stock: [item({})], fed_today: ['b'] }, '2027-01-10').rack).toBe('full');
+    expect(stockView({ animals: herd, pasture: [{ lot_id: 'l1', lot_name: 'Brebis', parcel_name: null, days: 21 }] }, '2027-01-10')).toMatchObject({ grass: 'short', pastureDays: 21 });
+    expect(stockView({ animals: herd }, '2027-01-10')).toMatchObject({ any: false, hungry: false, rack: null, alert: null });
+    // tout le troupeau au pré mais du stock : la bergerie reste dessinée
+    expect(layout([mk('a')], 360, 'day', 'clear', { withBarn: true }).mode).toBe('split');
+  });
+  it('perte de poids : pastille « perte d’énergie » avant la mise bas', () => {
+    const L = layout([mk('a', { loss: { kg: 2.1, days: 15 }, lambing_due: '2027-01-01' })], 360, 'day', 'clear');
+    expect(L.sprites[0].badge).toBe('loss');
   });
 });
