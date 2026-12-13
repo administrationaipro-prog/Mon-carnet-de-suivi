@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../state';
 import { HerdSheep } from './HerdSheep';
+import { seasonOf, sunPos, type Season } from './season';
 import { MOON_EMOJI, moonAt, moonLitPath, moonSky, type Moon } from './moon';
 import { layout, plural, phaseOf, toMin, skyOf, stockView, type Feed, type Layout, type Phase, type SceneData, type Sky, type Sprite, type StockView } from './sceneLayout';
 
@@ -165,17 +166,54 @@ function BarnCutaway({ L, lit, boxLabel, width, nIll, sv }: { L: Layout; lit: bo
   );
 }
 
-function BarnInside({ L, phase, sky, sv, moon }: { L: Layout; phase: Phase; sky: Sky; sv: StockView; moon: MoonView }) {
+/** Arbre (flamboyant) selon la saison : vert, sec et clairsemé, en fleurs rouges, ou dense. */
+function SeasonTree({ season }: { season: Season }) {
+  const crown = { careme_start: '#3f7d35', careme: '#8f8a48', bloom: '#d8382a', hivernage: '#2f6d2a' }[season];
+  const under = { careme_start: '#2f6629', careme: '#6f6a38', bloom: '#3b7a31', hivernage: '#25591f' }[season];
+  return (
+    <svg className="sc-ltree" viewBox="0 0 60 50">
+      <path d="M28 50 L29 30 Q24 24 16 22 M29.5 30 Q34 23 44 21 M29 34 Q30 26 30 18" stroke="#5a3c22" strokeWidth="2.6" fill="none" strokeLinecap="round" />
+      <path d="M28 50 L28.5 32 L31 32 L31.5 50Z" fill="#5a3c22" />
+      {season === 'careme'
+        ? <>{[[14, 20, 6], [24, 15, 5], [36, 16, 6], [46, 20, 5], [30, 22, 4]].map(([x, y, r], i) => <ellipse key={i} cx={x} cy={y} rx={r! * 1.3} ry={r! * 0.7} fill={crown} opacity=".85" />)}</>
+        : <>
+          <ellipse cx="30" cy="20" rx="27" ry="9" fill={under} />
+          <ellipse cx="30" cy="16" rx="24" ry="8" fill={crown} />
+          {season === 'bloom' && [8, 15, 22, 30, 38, 45, 52].map((x, i) => <circle key={i} cx={x} cy={14 + (i % 3) * 3} r="1.6" fill="#ff7a3a" />)}
+        </>}
+    </svg>
+  );
+}
+
+/** Fenêtre de la bergerie : paysage avec l'arbre et le soleil à sa vraie hauteur pour la saison et l'heure. */
+function DoorView({ phase, sky, moon, min, sun }: { phase: Phase; sky: Sky; moon: MoonView; min: number; sun: { up?: string | null; down?: string | null } }) {
+  const { t } = useApp();
+  const now = new Date();
+  const season = seasonOf(now);
+  const sp = sunPos(now, min, sun.up, sun.down);
+  return (
+    <div className={`sc-door ${phase} ${sky} ${season}`} data-season={season}>
+      <div className="out" />
+      {sp && sky !== 'rain' && <div className={`sc-dsun ${phase}`} style={{ left: `${Math.round(8 + sp.x * 84)}%`, top: `${Math.round(54 - (sp.el / 90) * 48)}%` }} />}
+      {phase === 'night' && sky !== 'rain' && moon.pos && moon.m.illum >= 0.02 && <div className="sc-dmoon" style={{ left: `${Math.round(12 + moon.pos.x * 76)}%`, top: `${Math.round(48 - moon.pos.h * 34)}%` }}><MoonDisc m={moon.m} size={16} /></div>}
+      <svg className="sc-land" viewBox="0 0 100 60" preserveAspectRatio="none">
+        <path className="hill" d="M0 22 C15 10 28 9 40 17 C55 6 72 8 84 16 C92 12 97 13 100 15 V60 H0Z" />
+        <path className="ground" d="M0 30 C30 26 70 27 100 29 V60 H0Z" />
+      </svg>
+      <SeasonTree season={season} />
+      {sky === 'rain' ? <div className="sc-drops">{SEQ.slice(0, 18).map((v, i) => <i key={i} style={{ left: `${v * 100}%`, animationDelay: `-${(i * 0.37) % 1}s` }} />)}</div> : phase === 'day' && <div className="ray" />}
+      <span className="sc-season">{t(`sc_season.${season}`)}</span>
+    </div>
+  );
+}
+
+function BarnInside({ L, phase, sky, sv, moon, min, sun }: { L: Layout; phase: Phase; sky: Sky; sv: StockView; moon: MoonView; min: number; sun: { up?: string | null; down?: string | null } }) {
   const { t } = useApp();
   const lit = phase !== 'day' || sky === 'rain';
   return (
     <>
       <div className="sc-wall" />
-      <div className={`sc-door ${phase} ${sky}`}>
-        <div className="out" />
-        {phase === 'night' && sky !== 'rain' && moon.pos && moon.m.illum >= 0.02 && <div className="sc-dmoon" style={{ left: `${Math.round(12 + moon.pos.x * 60)}%`, top: `${Math.round(48 - moon.pos.h * 34)}%` }}><MoonDisc m={moon.m} size={16} /></div>}
-        {sky === 'rain' ? <div className="sc-drops">{SEQ.slice(0, 18).map((v, i) => <i key={i} style={{ left: `${v * 100}%`, animationDelay: `-${(i * 0.37) % 1}s` }} />)}</div> : phase === 'day' && <div className="ray" />}
-      </div>
+      <DoorView phase={phase} sky={sky} moon={moon} min={min} sun={sun} />
       <div className="sc-beam" />
       <div className={`sc-ilamp${lit ? ' lit' : ''}`}><i /></div>
       {sv.any && <Loft sv={sv} className="sc-loft in" />}
@@ -266,7 +304,7 @@ export function HerdScene({ data, w }: { data: SceneData; w: any }) {
   return (
     <>
       <div ref={ref} className={`sc ${phase} ${sky} ${L?.mode ?? ''}${off ? ' off' : ''}`} aria-hidden="true" data-testid="herd-scene" data-phase={phase} data-sky={sky} data-mode={L?.mode}>
-        {L && (L.mode === 'barn' ? <BarnInside L={L} phase={phase} sky={sky} sv={sv} moon={moon} /> : <Pasture L={L} phase={phase} sky={sky} barnW={L.mode === 'split' ? W - L.barnX : 0} sv={sv} moon={moon} />)}
+        {L && (L.mode === 'barn' ? <BarnInside L={L} phase={phase} sky={sky} sv={sv} moon={moon} min={min} sun={{ up: w?.today?.sunrise, down: w?.today?.sunset }} /> : <Pasture L={L} phase={phase} sky={sky} barnW={L.mode === 'split' ? W - L.barnX : 0} sv={sv} moon={moon} />)}
         {L?.mode === 'split' && <BarnCutaway L={L} lit={phase !== 'day' || sky === 'rain'} boxLabel={boxLabel} width={W - L.barnX} nIll={animals.filter((a) => a.watch).length} sv={sv} />}
         {L?.sprites.map((s) => <SpriteView key={s.a.id} s={s} W={W} />)}
         {L && <Truck sv={sv} x={L.mode === 'split' ? Math.max(4, L.barnX - 124) : 8} />}
