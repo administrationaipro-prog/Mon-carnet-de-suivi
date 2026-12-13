@@ -29,7 +29,7 @@ function periodOf(p: Period, start: number, custom: { from: string; to: string }
   return custom;
 }
 
-type Op = { id: string; source: 'manual' | 'sale' | 'stock' | 'purchase'; kind: 'expense' | 'income'; category: string; date: string; amount: number; vat: number | null; label: string; party: string | null; has_receipt?: boolean };
+type Op = { id: string; source: 'manual' | 'sale' | 'stock' | 'purchase'; kind: 'expense' | 'income'; category: string; date: string; amount: number; vat: number | null; label: string; party: string | null; has_receipt?: boolean; docs?: { animal_id: string; id: string; name: string }[] };
 
 function useMoney() {
   const { num } = useApp();
@@ -50,6 +50,7 @@ function OpRow({ o, onEdit }: { o: Op; onEdit: (id: string) => void }) {
   return (
     <li className="fi-op">
       {o.source === 'manual' ? <button type="button" className="fi-op-btn" onClick={() => onEdit(o.id)}>{inner}</button> : <div className="fi-op-btn">{inner}</div>}
+      {(o.docs ?? []).map((x) => <a key={x.id} className="fi-receipt" href={`/api/farms/${farm!.id}/animals/${x.animal_id}/documents/${x.id}`} target="_blank" rel="noopener noreferrer" aria-label={`${t('fi_receipt_open')} — ${x.name}`}>📎</a>)}
       {o.has_receipt && <a className="fi-receipt" href={`/api/farms/${farm!.id}/finance/entries/${o.id}/receipt`} target="_blank" rel="noopener noreferrer" aria-label={t('fi_receipt_open')}>📎</a>}
     </li>
   );

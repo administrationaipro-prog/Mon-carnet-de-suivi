@@ -9,6 +9,8 @@ export const INCOME_CATS = ['sales', 'aid', 'products', 'other'] as const;
 
 export type Op = {
   id: string;
+  /** Factures jointes aux fiches des animaux achetés */
+  docs?: { animal_id: string; id: string; name: string }[];
   source: 'manual' | 'sale' | 'stock' | 'purchase';
   kind: 'expense' | 'income';
   category: string;

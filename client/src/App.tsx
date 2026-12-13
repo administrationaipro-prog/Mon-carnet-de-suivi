@@ -1,3 +1,4 @@
+import { TransferReceive } from './pages/Transfer';
 import type React from 'react';
 import { BackToExit } from './components/BackToExit';
 import { FinancePage } from './pages/Finance';
@@ -79,6 +80,8 @@ function Routed() {
         <Route path="/feeding" element={needFarm(<Feeding />)} />
         <Route path="/stock" element={needFarm(<Stock />)} />
         <Route path="/comptes" element={needFarm(<FinancePage />)} />
+        <Route path="/transfert" element={needFarm(<TransferReceive />)} />
+        <Route path="/transfert/:code" element={needFarm(<TransferReceive />)} />
         <Route path="/registre" element={needFarm(<FlockRegister />)} />
         <Route path="/boutique" element={needFarm(<Shop />)} />
         <Route path="/health" element={needFarm(<Health />)} />

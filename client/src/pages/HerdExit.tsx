@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError, post, todayIso } from '../api';
 import { useApp } from '../state';
-import { Card, ErrorMsg, Field, Loading, Notice, numOrNull, strOrNull, useLoad, useSubmit } from '../components/ui';
+import { Card, ErrorMsg, Field, Loading, Modal, Notice, numOrNull, strOrNull, useLoad, useSubmit } from '../components/ui';
 import { AnimalPortrait } from '../components/AnimalPortrait';
 import { useUndo } from '../components/Undo';
+import { DEFAULT_INCLUDE, IncludeOptions, TransferShare, type Include, type Transfer } from './Transfer';
 
 type Kind = 'sale_breeding' | 'sale_slaughter' | 'dead' | 'culled';
 const KINDS: [Kind, string][] = [['sale_breeding', '🤝'], ['sale_slaughter', '🥩'], ['dead', '🕊️'], ['culled', '🏷️']];
@@ -25,6 +26,12 @@ export function HerdExit() {
   const [price, setPrice] = useState('');
   const [cause, setCause] = useState<(typeof CAUSES)[number] | ''>('');
   const [note, setNote] = useState('');
+  const [onApp, setOnApp] = useState(false);
+  const [inc, setInc] = useState<Include>(DEFAULT_INCLUDE);
+  const [done, setDone] = useState<Transfer | null>(null);
+  const [trErr, setTrErr] = useState<unknown>(null);
+  const afterRef = useRef<() => void>(() => {});
+  const finish = () => { afterRef.current(); nav('/herd?f=exited'); };
   const undo = useUndo();
   const day = when === 'today' ? todayIso() : when === 'yesterday' ? yesterday() : date;
   const s = useSubmit(async () => {
@@ -34,8 +41,17 @@ export function HerdExit() {
       death_cause: kind === 'dead' ? cause || null : null, note: strOrNull(note),
     });
     const names = animals.map((a: any) => a.name ?? a.internal_id);
-    undo({ title: t('ch_exit_done', { n: ids.length }), sub: names.slice(0, 3).join(', ') + (names.length > 3 ? '…' : ''),
+    const showUndo = () => undo({ title: t('ch_exit_done', { n: ids.length }), sub: names.slice(0, 3).join(', ') + (names.length > 3 ? '…' : ''),
       undo: async () => { await post(`/farms/${fid}/animals/exit/undo`, { ids, health_ids: r.health_ids ?? [] }); nav('/herd'); } });
+    afterRef.current = showUndo;
+    // L'acheteur utilise l'application : on prépare le transfert (code à lui remettre)
+    if (kind === 'sale_breeding' || kind === 'sale_slaughter') {
+      if (onApp) {
+        try { setDone(await post<Transfer>(`/farms/${fid}/transfers`, { animal_ids: ids, include: inc })); return; }
+        catch (e) { setTrErr(e); showUndo(); return; }
+      }
+    }
+    showUndo();
     nav('/herd?f=exited');
   });
   if (!farm) return null;
@@ -84,11 +100,22 @@ export function HerdExit() {
           </div>
           <p className="small muted" style={{ margin: '.3rem 0 0' }}>{t('ch_cause_hint')}</p>
         </div>}
+        {kind.startsWith('sale') && <div className={`tr-opt${onApp ? ' on' : ''}`}>
+          <label className="tr-opt-head"><input type="checkbox" checked={onApp} onChange={(e) => setOnApp(e.target.checked)} />
+            <span><b>📲 {t('tr_opt_title')}</b><small className="muted">{t('tr_opt_sub')}</small></span></label>
+          {onApp && <IncludeOptions value={inc} onChange={setInc} />}
+        </div>}
         <Field label={t('notes')}><input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} /></Field>
       </Card>}
       <ErrorMsg error={serverW.length ? null : s.error} />
       {serverW.length > 0 && <Notice kind="error">{serverW.map((w: any) => <div key={w.id}>⛔ {t('ch_withdrawal_block', { name: w.animal, date: d(w.until) })}</div>)}</Notice>}
-      <button className="btn primary block" disabled={!kind || blocked || s.busy || (when === 'other' && !date)} onClick={() => s.run()}>🚪 {t('ch_exit_save')}</button>
+      {trErr != null && <><ErrorMsg error={trErr} /><Link className="btn" to={`/herd/${ids[0]}`}>{t('tr_retry_on_sheet')}</Link></>}
+      {done && <Modal title={`📲 ${t('tr_ready')}`} onClose={finish}>
+        <TransferShare tr={done} />
+        <p className="small muted">{t('tr_ready_hint')}</p>
+        <button type="button" className="btn primary block" onClick={finish}>{t('tr_done')}</button>
+      </Modal>}
+      <button className="btn primary block" disabled={!kind || blocked || s.busy || !!done || trErr != null || (when === 'other' && !date)} onClick={() => s.run()}>🚪 {kind.startsWith('sale') && onApp ? t('tr_exit_save') : t('ch_exit_save')}</button>
     </div>
   );
 }

@@ -224,6 +224,14 @@ herdRouter.post('/animals/exit/undo', h(async (c) => {
   const b = parse(zExitUndo, c.req.body);
   const animals = await activeAnimals(c, b.ids);
   if (animals.some((a) => a.status === 'active')) throw conflict('animal_active', { ids: animals.filter((a) => a.status === 'active').map((a) => a.internal_id) });
+  // Un animal déjà repris par l'acheteur ne revient pas ; un transfert en attente est annulé
+  const tr = await c.db.query(
+    `select a.internal_id, t.status from animal_transfer_items i join animal_transfers t on t.id = i.transfer_id join animals a on a.id = i.animal_id
+      where i.animal_id = any($1::uuid[]) and t.status in ('pending','accepted')`, [b.ids]);
+  if (tr.rows.some((r) => r.status === 'accepted')) throw conflict('animal_transferred', { ids: tr.rows.filter((r) => r.status === 'accepted').map((r) => r.internal_id) });
+  if (tr.rowCount) await c.db.query(
+    `update animal_transfers set status = 'cancelled', decided_at = now(), decided_by = $2
+      where status = 'pending' and id in (select transfer_id from animal_transfer_items where animal_id = any($1::uuid[]))`, [b.ids, c.user.id]);
   for (const a of animals) {
     const { rows } = await c.db.query(
       `update animals set status = 'active', exit_date = null, exit_reason = null, exit_kind = null, exit_buyer = null, exit_price = null, death_cause = null, updated_at = now()
