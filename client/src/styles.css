@@ -1342,3 +1342,8 @@ div.fi-op-btn { cursor: default; }
 .hero.hero-scene > .sc-locate { position: absolute; right: 1rem; top: 112px; z-index: 5; border: none; min-height: 0; cursor: pointer; font: inherit; font-size: .66rem; font-weight: 800; color: #1e4f78; background: rgba(222, 235, 247, .95); border-radius: 99px; padding: .22rem .6rem; box-shadow: 0 2px 6px rgba(0, 0, 0, .2); }
 @media (min-width: 900px) { .hero.hero-scene > .sc-locate { top: 118px; } }
 .hero.hero-scene > .sc-locate ~ .sc .sc-zone.more { top: 140px; }
+/* Téléphone : le bouton « Météo précise » passe sous l'étiquette du moment pour ne pas la masquer. */
+@media (max-width: 600px) {
+  .hero.hero-scene > .sc-locate { top: 140px; left: 1.1rem; right: auto; }
+  .hero.hero-scene > .sc-locate ~ .sc .sc-zone.more { top: 113px; }
+}

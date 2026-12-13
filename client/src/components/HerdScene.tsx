@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp } from '../state';
 import { HerdSheep } from './HerdSheep';
-import { layout, plural, phaseOf, skyOf, stockView, type Feed, type Layout, type Phase, type SceneData, type Sky, type Sprite, type StockView } from './sceneLayout';
+import { layout, plural, phaseOf, toMin, skyOf, stockView, type Feed, type Layout, type Phase, type SceneData, type Sky, type Sprite, type StockView } from './sceneLayout';
 
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 const hm = (v: string | null | undefined) => (v ? v.replace(':', ' h ') : '');
@@ -196,8 +196,10 @@ export function HerdScene({ data, w }: { data: SceneData; w: any }) {
   const lots = [...new Set(animals.filter((a) => a.place === 'pasture' && !a.watch).map((a) => a.lot_name).filter(Boolean))];
   const boxLots = [...new Set(animals.filter((a) => a.place !== 'pasture' && !a.watch).map((a) => a.lot_name).filter(Boolean))];
   const boxLabel = boxLots.length === 1 ? boxLots[0]! : t('sc_box');
-  const sun = phase === 'dawn' && w?.today?.sunrise ? ` · ${hm(w.today.sunrise)}` : phase === 'dusk' && w?.today?.sunset ? ` · ${hm(w.today.sunset)}` : '';
-  const label = `${{ dawn: '🌅', day: sky === 'rain' ? '🌧️' : sky === 'heat' ? '🥵' : '☀️', dusk: '🌇', night: '🌙' }[phase]} ${t(`sc_phase.${phase}`)}${sun}${sky === 'rain' && phase !== 'day' ? ` · ${t('sc_rain')}` : ''}`;
+  // Lever / coucher : « à 06 h 19 » s'il est à venir, « depuis 06 h 19 » s'il est passé.
+  const sunAt = phase === 'dawn' ? w?.today?.sunrise : phase === 'dusk' ? w?.today?.sunset : null;
+  const sunText = sunAt ? t(`sc_sun.${phase}.${min < toMin(sunAt) ? 'next' : 'past'}`, { time: hm(sunAt) }) : t(`sc_phase.${phase}`);
+  const label = `${{ dawn: '🌅', day: sky === 'rain' ? '🌧️' : sky === 'heat' ? '🥵' : '☀️', dusk: '🌇', night: '🌙' }[phase]} ${sunText}${sky === 'rain' && phase !== 'day' ? ` · ${t('sc_rain')}` : ''}`;
 
   return (
     <>

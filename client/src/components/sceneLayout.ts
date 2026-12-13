@@ -25,7 +25,7 @@ export function hash(s: string) {
   return h >>> 0;
 }
 
-const toMin = (hm: string | null | undefined, def: number) => {
+export const toMin = (hm: string | null | undefined, def = 0) => {
   const m = hm && /^(\d\d):(\d\d)$/.exec(hm);
   return m ? Number(m[1]) * 60 + Number(m[2]) : def;
 };
@@ -251,4 +251,4 @@ export function stockView(d: SceneData, today: string): StockView {
 }
 
 /** « 2 botte » → « 2 bottes » (unités saisies au singulier). */
-export const plural = (qty: number, unit: string) => (Math.abs(qty) >= 2 && !/[sxz]$/i.test(unit) && !/^(kg|g|l)$/i.test(unit) ? `${unit}s` : unit);
+export const plural = (qty: number, unit: string) => (Math.abs(qty) >= 2 && /^\p{L}+$/u.test(unit) && !/[sxz]$/i.test(unit) && !/^(kg|g|l)$/i.test(unit) ? `${unit}s` : unit);

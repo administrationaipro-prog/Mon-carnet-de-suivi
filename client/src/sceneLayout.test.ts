@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { layout, phaseOf, skyOf, pick, stockView, MAX_SHOWN, type SceneAnimal, type StockItem, type Order } from './components/sceneLayout';
+import { layout, phaseOf, skyOf, pick, stockView, MAX_SHOWN, type SceneAnimal, type StockItem, type Order, plural, toMin } from './components/sceneLayout';
 
 const mk = (id: string, o: Partial<SceneAnimal> = {}): SceneAnimal => ({ id, label: id, sex: 'F', species: 'ovine', breed_code: 'SUFFOLK', breed_mix: null, birth_date: null, age_days: 900,
   lot_id: 'l1', lot_name: 'Brebis', dam_id: null, place: 'pasture', watch: false, lambing_due: null, lambing_in: null, ...o });
@@ -84,5 +84,14 @@ describe('Scène de l’accueil', () => {
   it('perte de poids : pastille « perte d’énergie » avant la mise bas', () => {
     const L = layout([mk('a', { loss: { kg: 2.1, days: 15 }, lambing_due: '2027-01-01' })], 360, 'day', 'clear');
     expect(L.sprites[0].badge).toBe('loss');
+  });
+});
+
+describe('plural', () => {
+  it('ne colle pas de « s » à une unité qui n’est pas un mot', () => {
+    expect(plural(3, 'botte')).toBe('bottes');
+    expect(plural(2.9, '23')).toBe('23');
+    expect(plural(5, 'kg')).toBe('kg');
+    expect(toMin('06:19')).toBe(379);
   });
 });
