@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { pool } from '../src/db.js';
-import { setup, makeAdmin, approvedFarmer, post, patch, put } from './helpers.js';
+import { setup, makeAdmin, approvedFarmer, post, patch, put, del } from './helpers.js';
 
 const iso = (n: number) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
 
@@ -166,6 +166,21 @@ describe('Scène de l’accueil : pré ou box, à surveiller, mise bas', () => {
     const sa = (id: string) => sc.animals.find((a: any) => a.id === id);
     expect(sa(e2).loss).toEqual({ kg: 2.1, days: 15 });
     expect(sa(e1).loss).toBeNull();
+    // litière : pas encore de nettoyage → niveau inconnu ; animaux en bergerie = béliers, sans lot, et l'infirmerie
+    expect(sc.litter).toMatchObject({ box_count: 3, days: null, pct: null, level: 'unknown' });
+    expect(sc.litter.per_animal.reduce((x: number, a: any) => x + a.share, 0)).toBeCloseTo(100, 0);
+    expect((await post(F, `${base}/barn/cleanings`, { date: iso(-1), kind: 'bedding' })).status).toBe(400);
+    const cln = await post(F, `${base}/barn/cleanings`, { date: iso(3), kind: 'bedding', straw_item_id: hay.id, straw_qty: 2 });
+    expect(cln.status).toBe(200);
+    await post(F, `${base}/barn/cleanings`, { date: iso(10), kind: 'mucking' });
+    const lt = (await F.get(`${base}/animals/scene`)).body.litter;
+    expect(lt).toMatchObject({ days: 3, pct: 43, level: 'watch', last_kind: 'bedding' });
+    expect(lt.kg).toBeCloseTo(lt.kg_day * 3, 1);
+    expect(lt.since_mucking_kg).toBeCloseTo(lt.kg_day * 10, 1);
+    const hist = (await F.get(`${base}/barn/cleanings`)).body;
+    expect(hist[0]).toMatchObject({ kind: 'bedding', straw_qty: 2, straw_name: 'Foin' });
+    expect([200, 204]).toContain((await del(F, `${base}/barn/cleanings/${cln.body.id}`)).status);
+    expect((await F.get(`${base}/animals/scene`)).body.litter).toMatchObject({ days: 10, last_kind: 'mucking', pct: 100, level: 'very_dirty' });
     // un autre élevage ne voit rien
     const G = await approvedFarmer(app, admin, 'scene2@farm.org');
     expect([403, 404]).toContain((await G.get(`${base}/animals/scene`)).status);

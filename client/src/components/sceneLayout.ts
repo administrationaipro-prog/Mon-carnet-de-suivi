@@ -15,6 +15,8 @@ export type Area = 'pasture' | 'box' | 'infirmary';
 export type Sprite = {
   a: SceneAnimal; area: Area; pose: Pose; x: number; bottom: number; w: number; flip: boolean; z: number;
   move?: 'stroll' | 'frolic'; delay: number; badge?: 'watch' | 'loss' | 'lambing'; hungry?: boolean;
+  /** Bergerie : boit à l'abreuvoir, fait ses crottes (animation), tas de crottes laissés depuis le nettoyage. */
+  drink?: boolean; poop?: boolean; dung?: number;
 };
 export type Layout = { mode: 'split' | 'pasture' | 'barn'; sprites: Sprite[]; hidden: number; pastureW: number; barnX: number; split: number | null; counts: { pasture: number; box: number } };
 
@@ -25,7 +27,7 @@ export function hash(s: string) {
   return h >>> 0;
 }
 
-const toMin = (hm: string | null | undefined, def: number) => {
+export const toMin = (hm: string | null | undefined, def = 0) => {
   const m = hm && /^(\d\d):(\d\d)$/.exec(hm);
   return m ? Number(m[1]) * 60 + Number(m[2]) : def;
 };
@@ -115,7 +117,14 @@ function rows(list: SceneAnimal[], b: Box, poseOf: (a: SceneAnimal, row: number,
  * Placement : au pré à gauche, bergerie en coupe à droite (box, infirmerie) ; sans lot au pré,
  * toute la scène est dans la bergerie. Les dimensions sont en pixels du bloc affiché.
  */
-export function layout(all: SceneAnimal[], W: number, phase: Phase, sky: Sky, opts: { withBarn?: boolean; hungry?: boolean } = {}): Layout {
+/** Tas de crottes dessinés derrière un animal : selon ses déjections depuis le dernier nettoyage (1 tas ≈ 2 kg), 4 au plus. */
+export function dungPiles(l: Litter, kg: number | null): number {
+  if (l.level === 'unknown') return 1;
+  if (kg === null) return 0;
+  return Math.max(0, Math.min(4, Math.round(kg / 2)));
+}
+
+export function layout(all: SceneAnimal[], W: number, phase: Phase, sky: Sky, opts: { withBarn?: boolean; hungry?: boolean; litter?: Litter | null } = {}): Layout {
   const { shown, hidden } = pick(all, maxShown(W));
   const ill = shown.filter((a) => a.watch);
   const past = shown.filter((a) => !a.watch && a.place === 'pasture');
@@ -194,6 +203,19 @@ export function layout(all: SceneAnimal[], W: number, phase: Phase, sky: Sky, op
   }
   // Faim : plus de foin ni de granulés → bulle sur les animaux en box (pas au pré, où ils broutent)
   if (opts.hungry) for (const s of sprites) if (s.area === 'box' && !s.badge) s.hungry = true;
+  // Bergerie : crottes selon la litière (par animal), une bête à l'abreuvoir, une ou deux qui font leurs crottes
+  if (opts.litter) {
+    const per = new Map(opts.litter.per_animal.map((x) => [x.id, x]));
+    const inBarn = sprites.filter((s) => s.area !== 'pasture');
+    for (const s of inBarn) s.dung = dungPiles(opts.litter, per.get(s.a.id)?.kg ?? null);
+    if (!night) {
+      // L'abreuvoir au premier plan, loin des étiquettes du coin gauche
+      const cand = inBarn.filter((s) => s.area === 'box' && !s.badge && !isYoung(s.a) && s.pose !== 'lie')
+        .sort((x, y) => Number(x.x < W * 0.22 || x.x > W * 0.62) - Number(y.x < W * 0.22 || y.x > W * 0.62) || x.bottom - y.bottom || hash(x.a.id) - hash(y.a.id));
+      if (mode === 'barn' && cand[0]) { const d = cand[0]; d.drink = true; d.pose = 'eat'; d.flip = true; d.hungry = false; }
+      for (const s of cand.slice(mode === 'barn' ? 1 : 0, mode === 'barn' ? 3 : 1)) s.poop = true;
+    }
+  }
   const split = mode === 'split' && ill.length ? barnX + barnW * (box.length ? 0.6 : 0) : mode === 'barn' && ill.length ? W * (box.length ? 0.72 : 0.3) : null;
   return { mode, sprites, hidden, pastureW, barnX, split, counts };
 }
@@ -202,7 +224,13 @@ export function layout(all: SceneAnimal[], W: number, phase: Phase, sky: Sky, op
 export type StockItem = { id: string; name: string; category: string; unit: string; estimated: number | null; status: 'ok' | 'order' | 'empty' | 'unknown'; days_left: number | null };
 export type Order = { id: string; status: 'requested' | 'confirmed'; quantity: number; delivery_date: string | null; name: string; category: string; unit: string };
 export type Pasture = { lot_id: string; lot_name: string; parcel_name: string | null; days: number | null };
-export type SceneData = { animals: SceneAnimal[]; stock?: StockItem[]; orders?: Order[]; pasture?: Pasture[]; fed_today?: string[]; today?: string };
+export type LitterLevel = 'unknown' | 'clean' | 'watch' | 'dirty' | 'very_dirty';
+export type Litter = {
+  box_count: number; kg_day: number; last_date: string | null; last_kind: 'bedding' | 'mucking' | null; days: number | null; kg: number | null;
+  pct: number | null; level: LitterLevel; since_mucking_kg: number | null;
+  per_animal: { id: string; label: string; kg_day: number; share: number; kg: number | null }[];
+};
+export type SceneData = { animals: SceneAnimal[]; stock?: StockItem[]; orders?: Order[]; pasture?: Pasture[]; fed_today?: string[]; litter?: Litter | null; today?: string };
 export type Feed = { qty: number; unit: string; drawn: number; status: StockItem['status'] };
 export type StockView = {
   hay: Feed | null; feed: Feed | null; grain: Feed | null; mineral: boolean;
@@ -251,4 +279,4 @@ export function stockView(d: SceneData, today: string): StockView {
 }
 
 /** « 2 botte » → « 2 bottes » (unités saisies au singulier). */
-export const plural = (qty: number, unit: string) => (Math.abs(qty) >= 2 && !/[sxz]$/i.test(unit) && !/^(kg|g|l)$/i.test(unit) ? `${unit}s` : unit);
+export const plural = (qty: number, unit: string) => (Math.abs(qty) >= 2 && /^\p{L}+$/u.test(unit) && !/[sxz]$/i.test(unit) && !/^(kg|g|l)$/i.test(unit) ? `${unit}s` : unit);

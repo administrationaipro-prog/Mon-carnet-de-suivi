@@ -1,13 +1,14 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { h, parse, farmAccess, zDate, zOptText, today, type Ctx } from '../http.js';
-import { bad, conflict } from '../lib/errors.js';
+import { bad, conflict, notFound } from '../lib/errors.js';
 import { audit, recordHistory } from '../lib/audit.js';
 import { gmqSeries } from '../lib/indicators.js';
 import { alerts } from './farms.js';
 import { normalizeBreed } from './animals.js';
 import { mixLabel } from '../lib/breeds.js';
 import { itemEstimate } from '../lib/stockAlerts.js';
+import { litterOf } from '../lib/litter.js';
 
 /**
  * « Mon cheptel » : liste enrichie (catégorie, lot / parcelle, pastilles « à faire »),
@@ -147,7 +148,55 @@ herdRouter.get('/animals/scene', h(async (c) => {
     .map((r) => ({ lot_id: r.lot_id, lot_name: r.lot_name, parcel_name: r.parcel_name, days: r.pasture_since ? Math.round((Date.parse(t) - Date.parse(iso(r.pasture_since)!)) / 86400000) + 1 : null }));
   const fed = (await c.db.query(
     `select distinct lot_id from feeding_events where farm_id = $1 and start_date = $2 and lot_id is not null and coalesce(source,'manual') <> 'pasture'`, [fid(c), t])).rows.map((r) => r.lot_id);
-  return { animals, stock, orders, pasture, fed_today: fed, today: t };
+  // Litière : déjections estimées des animaux en bergerie (box et infirmerie) depuis le dernier nettoyage
+  const cl = (await c.db.query(`select date, kind from barn_cleanings where farm_id = $1 and date <= $2 order by date desc, created_at desc limit 1`, [fid(c), t])).rows[0];
+  const mu = (await c.db.query(`select max(date) as d from barn_cleanings where farm_id = $1 and kind = 'mucking' and date <= $2`, [fid(c), t])).rows[0]?.d;
+  const litter = litterOf(animals.filter((a) => a.place === 'box' || a.watch).map((a) => ({ id: a.id, label: a.label, age_days: a.age_days })),
+    cl ? { date: iso(cl.date)!, kind: cl.kind } : null, iso(mu), t);
+  return { animals, stock, orders, pasture, fed_today: fed, litter, today: t };
+}));
+
+// ---------- Nettoyage de la bergerie (paillage / curage) ----------
+const zCleaning = z.object({
+  date: zDate,
+  kind: z.enum(['bedding', 'mucking']),
+  note: zOptText(300),
+  // Paille utilisée : sortie de stock facultative
+  straw_item_id: z.string().uuid().nullable().optional(),
+  straw_qty: z.number().positive().max(10000).nullable().optional(),
+});
+herdRouter.get('/barn/cleanings', h(async (c) => {
+  await farmAccess(c, fid(c), 'read');
+  const { rows } = await c.db.query(
+    `select b.id, b.date, b.kind, b.note, b.stock_movement_id, m.quantity as straw_qty, i.name as straw_name, i.unit as straw_unit
+       from barn_cleanings b left join stock_movements m on m.id = b.stock_movement_id left join stock_items i on i.id = m.item_id
+      where b.farm_id = $1 order by b.date desc, b.created_at desc limit 20`, [fid(c)]);
+  return rows.map((r) => ({ ...r, date: iso(r.date), straw_qty: r.straw_qty === null ? null : Number(r.straw_qty) }));
+}));
+herdRouter.post('/barn/cleanings', h(async (c) => {
+  await farmAccess(c, fid(c), 'write');
+  const b = parse(zCleaning, c.req.body);
+  if (b.date > today()) throw bad('date_in_future');
+  let movement: string | null = null;
+  if (b.straw_item_id && b.straw_qty) {
+    const it = (await c.db.query(`select id from stock_items where id = $1 and farm_id = $2 and active`, [b.straw_item_id, fid(c)])).rows[0];
+    if (!it) throw bad('stock_item_not_found');
+    movement = (await c.db.query(`insert into stock_movements (farm_id, item_id, type, quantity, date, note, author_id) values ($1,$2,'out',$3,$4,$5,$6) returning id`,
+      [fid(c), it.id, b.straw_qty, b.date, b.kind === 'mucking' ? 'Curage de la bergerie' : 'Paillage de la bergerie', c.user.id])).rows[0].id;
+  }
+  const { rows } = await c.db.query(
+    `insert into barn_cleanings (farm_id, date, kind, note, stock_movement_id, author_id) values ($1,$2,$3,$4,$5,$6) returning id, date, kind, note, stock_movement_id`,
+    [fid(c), b.date, b.kind, b.note, movement, c.user.id]);
+  return { ...rows[0], date: iso(rows[0].date) };
+}));
+herdRouter.delete('/barn/cleanings/:id', h(async (c) => {
+  await farmAccess(c, fid(c), 'write');
+  if (!/^[0-9a-f-]{36}$/i.test(c.req.params.id as string)) throw notFound();
+  const cur = (await c.db.query('select * from barn_cleanings where id = $1 and farm_id = $2', [c.req.params.id, fid(c)])).rows[0];
+  if (!cur) throw notFound();
+  await recordHistory(c.db, { farmId: fid(c), table: 'barn_cleanings', recordId: cur.id, actor: c.user.id, action: 'delete', before: cur });
+  if (cur.stock_movement_id) await c.db.query('delete from stock_movements where id = $1 and farm_id = $2', [cur.stock_movement_id, fid(c)]);
+  await c.db.query('delete from barn_cleanings where id = $1', [cur.id]);
 }));
 
 // ---------- Ajout de plusieurs animaux à la fois (achat d'un lot, série de boucles) ----------

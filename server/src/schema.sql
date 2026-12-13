@@ -430,6 +430,19 @@ create table if not exists stock_movements (
 );
 create index if not exists stock_movements_item on stock_movements(item_id, date);
 
+-- Nettoyage de la bergerie : paillage (paille fraîche par-dessus) ou curage (fumier retiré)
+create table if not exists barn_cleanings (
+  id uuid primary key default gen_random_uuid(),
+  farm_id uuid not null references farms(id) on delete cascade,
+  date date not null,
+  kind text not null check (kind in ('bedding','mucking')),
+  note text,
+  stock_movement_id uuid,
+  author_id uuid references users(id),
+  created_at timestamptz not null default now()
+);
+create index if not exists barn_cleanings_farm on barn_cleanings(farm_id, date desc);
+
 create table if not exists orders (
   id uuid primary key default gen_random_uuid(),
   farm_id uuid not null references farms(id) on delete cascade,
@@ -722,7 +735,7 @@ $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['lots','parcels','animals','births','weighings','feeding_events','health_events','repro_events','record_history','stock_items','stock_movements']
+  foreach t in array array['lots','parcels','animals','births','weighings','feeding_events','health_events','repro_events','record_history','stock_items','stock_movements','barn_cleanings']
   loop
     execute format('alter table %I enable row level security', t);
     execute format('alter table %I force row level security', t);

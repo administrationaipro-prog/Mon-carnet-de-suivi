@@ -1064,6 +1064,15 @@ try {
   // stock saisi dans la rubrique Stocks : quantité affichée dans le grenier de la bergerie
   const hayItems = (await asUser(FARMER.email, `select count(*)::int n from stock_items s join memberships m on m.farm_id = s.farm_id join users u on u.id = m.user_id where u.email = $1 and s.active and s.category = 'hay'`, [FARMER.email])).rows[0].n;
   if (hayItems) await scene.locator('.sc-stag', { hasText: '🌾' }).waitFor();
+  // litière : fiche ouverte depuis l'accueil, paillage enregistré → litière propre, étincelles dans la scène
+  await desk.locator('.litter-cta').click();
+  await desk.locator('.litter-sheet').getByText('Risques d’une litière sale').waitFor();
+  await desk.locator('.litter-sheet').getByText('Part de chaque animal').waitFor();
+  await desk.getByRole('button', { name: /J’ai paillé/ }).click();
+  await desk.locator('.litter-sheet').waitFor({ state: 'detached' });
+  await desk.locator('.litter-cta', { hasText: 'Propre (0 %)' }).waitFor();
+  await scene.locator('.sc-litter.clean').waitFor();
+  if (!(await scene.evaluate((e) => e.classList.contains('cleaned')))) throw new Error('pas d’étincelles après le nettoyage');
   if (await desk.evaluate(() => getComputedStyle(document.querySelector('.tk-run')).animationName) !== 'tk-scroll') throw new Error('le bandeau ne défile pas');
   await desk.waitForTimeout(600);
   await shot(desk, '19b-accueil-bandeau');
