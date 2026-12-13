@@ -98,7 +98,7 @@ export function HerdSheep({ a, pose = 'stand', uid, pregnant, className, title }
         {goat && L.marks && <path d="M 240 58 L 266 78" stroke={L.marks} strokeWidth={3} strokeLinecap="round" opacity={0.85} />}
         {goat && <path d="M 258 92 C 260 100 256 106 252 108 C 252 102 252 96 254 92 Z" fill={shade(face, -0.3)} />}
         {/* laine sur le crâne (races très laineuses) */}
-        {L.woolly === 2 && !goat && <path d="M 224 70 C 222 58 232 50 244 54 C 240 58 236 62 232 68 Z" fill={c} filter={`url(#${ids.w})`} />}
+        {L.woolly === 2 && !goat && !L.head && <path d="M 224 70 C 222 58 232 50 244 54 C 240 58 236 62 232 68 Z" fill={c} filter={`url(#${ids.w})`} />}
         {/* œil, paupière (animal abattu : œil mi-clos), naseau, bouche */}
         <ellipse cx={246} cy={67.5} rx={3.6} ry={sick ? 1.2 : 2.7} fill="#1a0f0c" />
         {!sick && <circle cx={247.2} cy={66.6} r={0.9} fill="#fff" opacity={0.9} />}
