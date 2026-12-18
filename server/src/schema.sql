@@ -1413,3 +1413,65 @@ create policy p_seller on animal_transfer_files for all
   using (exists (select 1 from animal_transfer_items i join animal_transfers t on t.id = i.transfer_id where i.id = item_id and app_can_write(t.from_farm_id)))
   with check (exists (select 1 from animal_transfer_items i join animal_transfers t on t.id = i.transfer_id where i.id = item_id and app_can_write(t.from_farm_id)));
 create policy p_service on animal_transfer_files for all using (current_setting('app.ctx', true) = 'transfer_service') with check (current_setting('app.ctx', true) = 'transfer_service');
+
+-- ---------- Catalogue des aliments (référentiel commun, sans données d'exploitation) ----------
+-- Aide à la saisie des achats faits hors boutique : nom usuel, catégorie de stock et conditionnements courants (poids indicatif).
+create table if not exists feed_catalog (
+  code text primary key,
+  category text not null check (category in ('hay','grain','feed','mineral','bedding','health','other')),
+  name_fr text not null,
+  name_en text not null,
+  units jsonb not null default '[]', -- [{ "unit": "petite botte", "kg": 20 }, …] ; le premier est proposé par défaut
+  region text,                        -- null = toute la France ; 'dom' = surtout outre-mer
+  sort integer not null default 100
+);
+insert into feed_catalog (code, category, name_fr, name_en, units, region, sort) values
+  ('HAY_NAT1',   'hay', 'Foin de prairie naturelle (1re coupe)', 'Natural meadow hay (1st cut)', '[{"unit":"petite botte","kg":20},{"unit":"balle ronde","kg":250},{"unit":"kg","kg":1}]', null, 10),
+  ('HAY_REGAIN', 'hay', 'Foin de regain (2e coupe)', 'Aftermath hay (2nd cut)', '[{"unit":"petite botte","kg":18},{"unit":"balle ronde","kg":230},{"unit":"kg","kg":1}]', null, 11),
+  ('HAY_PT',     'hay', 'Foin de prairie temporaire (ray-grass, dactyle, fétuque)', 'Temporary grassland hay (ryegrass, cocksfoot, fescue)', '[{"unit":"petite botte","kg":20},{"unit":"balle ronde","kg":250},{"unit":"kg","kg":1}]', null, 12),
+  ('HAY_LUZ',    'hay', 'Foin de luzerne', 'Alfalfa hay', '[{"unit":"petite botte","kg":22},{"unit":"balle ronde","kg":300},{"unit":"kg","kg":1}]', null, 13),
+  ('HAY_CRAU',   'hay', 'Foin de Crau (AOP)', 'Crau hay (PDO)', '[{"unit":"petite botte","kg":25},{"unit":"kg","kg":1}]', null, 14),
+  ('HAY_FLEOLE', 'hay', 'Foin de fléole', 'Timothy hay', '[{"unit":"petite botte","kg":20},{"unit":"kg","kg":1}]', null, 15),
+  ('HAY_SAINF',  'hay', 'Foin de sainfoin', 'Sainfoin hay', '[{"unit":"petite botte","kg":20},{"unit":"balle ronde","kg":250},{"unit":"kg","kg":1}]', null, 16),
+  ('HAY_TREFLE', 'hay', 'Foin de trèfle / prairie multi-espèces', 'Clover / multi-species hay', '[{"unit":"petite botte","kg":20},{"unit":"balle ronde","kg":250},{"unit":"kg","kg":1}]', null, 17),
+  ('HAY_PANGOLA','hay', 'Foin de pangola', 'Pangola grass hay', '[{"unit":"petite botte","kg":15},{"unit":"balle ronde","kg":220},{"unit":"kg","kg":1}]', 'dom', 18),
+  ('HAY_BRACH',  'hay', 'Foin de brachiaria / herbe de Guinée', 'Brachiaria / Guinea grass hay', '[{"unit":"petite botte","kg":15},{"unit":"balle ronde","kg":220},{"unit":"kg","kg":1}]', 'dom', 19),
+  ('HAY_ENRUB',  'hay', 'Enrubannage (balle ronde)', 'Haylage (wrapped bale)', '[{"unit":"balle ronde","kg":500},{"unit":"kg","kg":1}]', null, 20),
+  ('HAY_LUZDES', 'hay', 'Luzerne déshydratée (balles)', 'Dehydrated alfalfa (bales)', '[{"unit":"balle","kg":30},{"unit":"kg","kg":1}]', null, 21),
+  ('HAY_PAILLE', 'hay', 'Paille alimentaire (céréales)', 'Feeding straw', '[{"unit":"petite botte","kg":12},{"unit":"balle ronde","kg":200},{"unit":"kg","kg":1}]', null, 22),
+  ('FEED_BREBIS','feed', 'Granulés brebis (entretien)', 'Ewe pellets (maintenance)', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1},{"unit":"big bag","kg":500}]', null, 30),
+  ('FEED_BREB_L','feed', 'Granulés brebis allaitantes / laitières', 'Lactating ewe pellets', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1},{"unit":"big bag","kg":500}]', null, 31),
+  ('FEED_AGN_D', 'feed', 'Granulés agneaux démarrage', 'Lamb starter pellets', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1}]', null, 32),
+  ('FEED_AGN_C', 'feed', 'Granulés agneaux croissance / engraissement', 'Lamb grower / finisher pellets', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1},{"unit":"big bag","kg":500}]', null, 33),
+  ('FEED_CHEV',  'feed', 'Granulés chèvres', 'Goat pellets', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1},{"unit":"big bag","kg":500}]', null, 34),
+  ('FEED_CHEV_L','feed', 'Granulés chèvres laitières', 'Dairy goat pellets', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1},{"unit":"big bag","kg":500}]', null, 35),
+  ('FEED_CHVX',  'feed', 'Granulés chevreaux', 'Kid pellets', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1}]', null, 36),
+  ('FEED_MIXTE', 'feed', 'Granulés ovins-caprins (mixte)', 'Sheep & goat pellets (mixed)', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1}]', null, 37),
+  ('FEED_FLOC',  'feed', 'Aliment floconné / mash', 'Flaked feed / muesli', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1}]', null, 38),
+  ('FEED_LACT',  'feed', 'Lait en poudre (agneaux / chevreaux)', 'Milk replacer (lambs / kids)', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1}]', null, 39),
+  ('FEED_BOUCH', 'feed', 'Bouchons de luzerne', 'Alfalfa pellets', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1},{"unit":"big bag","kg":600}]', null, 40),
+  ('FEED_PULPE', 'feed', 'Pulpe de betterave déshydratée', 'Dried beet pulp', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1},{"unit":"big bag","kg":600}]', null, 41),
+  ('GR_ORGE',    'grain', 'Orge', 'Barley', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1},{"unit":"big bag","kg":800}]', null, 50),
+  ('GR_AVOINE',  'grain', 'Avoine', 'Oats', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1},{"unit":"big bag","kg":600}]', null, 51),
+  ('GR_MAIS',    'grain', 'Maïs grain', 'Grain maize', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1},{"unit":"big bag","kg":900}]', null, 52),
+  ('GR_TRITI',   'grain', 'Triticale', 'Triticale', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1},{"unit":"big bag","kg":800}]', null, 53),
+  ('GR_BLE',     'grain', 'Blé', 'Wheat', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1},{"unit":"big bag","kg":800}]', null, 54),
+  ('GR_MELANGE', 'grain', 'Mélange fermier (céréales + protéagineux)', 'Farm mix (cereals + pulses)', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1},{"unit":"big bag","kg":800}]', null, 55),
+  ('GR_FEVER',   'grain', 'Féverole', 'Faba bean', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1},{"unit":"big bag","kg":800}]', null, 56),
+  ('GR_POIS',    'grain', 'Pois protéagineux', 'Field peas', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1},{"unit":"big bag","kg":800}]', null, 57),
+  ('GR_T_SOJA',  'grain', 'Tourteau de soja', 'Soybean meal', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1}]', null, 58),
+  ('GR_T_COLZA', 'grain', 'Tourteau de colza', 'Rapeseed meal', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1},{"unit":"big bag","kg":700}]', null, 59),
+  ('GR_T_TOURN', 'grain', 'Tourteau de tournesol', 'Sunflower meal', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1}]', null, 60),
+  ('GR_SON',     'grain', 'Son de blé', 'Wheat bran', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1}]', null, 61),
+  ('MIN_SEL',    'mineral', 'Pierre à lécher (sel)', 'Salt lick', '[{"unit":"pierre","kg":10},{"unit":"pièce","kg":5}]', null, 70),
+  ('MIN_BLOC',   'mineral', 'Bloc à lécher ovins / caprins', 'Sheep / goat lick block', '[{"unit":"bloc","kg":20},{"unit":"pièce","kg":10}]', null, 71),
+  ('MIN_SEAU',   'mineral', 'Seau à lécher', 'Lick bucket', '[{"unit":"seau","kg":22}]', null, 72),
+  ('MIN_POUDRE', 'mineral', 'Minéral en poudre / semoulette', 'Mineral powder', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1}]', null, 73),
+  ('MIN_GRAN',   'mineral', 'Minéral en granulés', 'Mineral pellets', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1}]', null, 74),
+  ('BED_PAILLE', 'bedding', 'Paille de blé (litière)', 'Wheat straw (bedding)', '[{"unit":"petite botte","kg":12},{"unit":"balle ronde","kg":200},{"unit":"balle carrée","kg":350}]', null, 80),
+  ('BED_COPEAU', 'bedding', 'Copeaux de bois', 'Wood shavings', '[{"unit":"balle","kg":20},{"unit":"sac","kg":15}]', null, 81),
+  ('BED_MISC',   'bedding', 'Miscanthus', 'Miscanthus', '[{"unit":"sac","kg":20},{"unit":"balle","kg":250}]', null, 82),
+  ('BED_LIN',    'bedding', 'Paillettes de lin / chanvre', 'Flax / hemp bedding', '[{"unit":"balle","kg":20}]', null, 83),
+  ('BED_BAGASSE','bedding', 'Bagasse de canne', 'Sugarcane bagasse', '[{"unit":"balle","kg":20},{"unit":"sac","kg":15}]', 'dom', 84)
+on conflict (code) do update set category = excluded.category, name_fr = excluded.name_fr, name_en = excluded.name_en, units = excluded.units, region = excluded.region, sort = excluded.sort;
+alter table stock_items add column if not exists catalog_code text references feed_catalog(code) on delete set null;

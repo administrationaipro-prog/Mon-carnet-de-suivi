@@ -310,7 +310,7 @@ try {
   if (prod.status !== 200) throw new Error('produit non créé : ' + JSON.stringify(prod));
   const ago14 = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
   await desk.goto(`${BASE}/stock`);
-  await desk.getByRole('button', { name: 'Ajouter un article' }).click();
+  await desk.getByRole('button', { name: 'Ajouter un article déjà en réserve' }).click();
   await desk.getByLabel(/^Article/).fill('Foin');
   await desk.getByLabel(/^Unité/).fill('botte');
   await desk.getByLabel(/^Quantité en stock/).fill('3');
@@ -318,13 +318,14 @@ try {
   await desk.getByLabel(/^Quantité consommée/).fill('1');
   await desk.getByLabel(/^Tous les/).fill('7');
   await desk.getByRole('button', { name: 'Enregistrer' }).click();
-  await expectText(desk, 'Il faut passer commande');
+  await desk.locator('.st-row', { hasText: 'Foin' }).getByText('À commander', { exact: true }).waitFor();
   await expectText(desk, '≈ 7 jours restants');
+  if (await desk.locator('.al-tabs .al-badge').innerText() !== '1') throw new Error('l’onglet Stock doit signaler 1 article à commander');
   const alertN = await db.query(`select count(*)::int n from notifications n join users u on u.id = n.user_id where u.email = $1 and n.kind = 'stock_low'`, [FARMER.email]);
   if (alertN.rows[0].n !== 1) throw new Error('alerte de stock attendue : ' + alertN.rows[0].n);
   await shot(desk, '08c-stocks');
   // commande depuis la carte de stock → boutique
-  await desk.getByRole('link', { name: 'Commander' }).first().click();
+  await desk.getByRole('link', { name: 'Commander', exact: true }).first().click();
   const card = desk.locator('.card', { hasText: `Foin pangola ${RUN}` });
   await card.waitFor();
   await card.getByLabel('Quantité').fill('4');
@@ -341,12 +342,40 @@ try {
   await li.getByText('Livrée').waitFor();
   // le stock de l'éleveur est crédité
   await desk.goto(`${BASE}/stock`);
-  const credited = desk.locator('.card', { hasText: `Foin pangola ${RUN}` });
+  const credited = desk.locator('.st-row', { hasText: `Foin pangola ${RUN}` });
   await credited.waitFor();
   if (!(await credited.innerText()).includes('4')) throw new Error('stock non crédité après livraison');
-  await desk.goto(`${BASE}/boutique`);
+  // « J'ai acheté » hors boutique : catalogue des aliments, conditionnement, prix, fournisseur
+  await desk.getByRole('button', { name: 'J’ai acheté' }).first().click();
+  const buy = desk.locator('.modal');
+  await buy.getByRole('searchbox').fill('luzerne');
+  await buy.getByRole('button', { name: /^Foin de luzerne/ }).click();
+  await buy.getByRole('button', { name: 'balle ronde · 300 kg' }).click();
+  await buy.getByRole('button', { name: '+1' }).click();
+  await buy.getByLabel(/^Prix payé par balle ronde/).fill('45');
+  await buy.getByLabel(/^Acheté chez/).fill('Ferme voisine');
+  await buy.getByText('≈ 600 kg').waitFor();
+  await buy.locator('.buy-total', { hasText: '90 €' }).waitFor();
+  await shot(desk, '08e-jai-achete');
+  await buy.getByRole('button', { name: 'Ajouter au stock · 2 × balle ronde' }).click();
+  await expectText(desk, 'Achat enregistré');
+  await desk.locator('.st-row', { hasText: 'Foin de luzerne' }).getByText('2 balle ronde').waitFor();
+  const bought = await desk.evaluate(async (fid) => {
+    const it = (await (await fetch(`/api/farms/${fid}/stock`, { credentials: 'same-origin' })).json()).find((i) => i.catalog_code === 'HAY_LUZ');
+    return (await (await fetch(`/api/farms/${fid}/stock/${it.id}/movements`, { credentials: 'same-origin' })).json())[0];
+  }, farmId);
+  if (bought.type !== 'in' || bought.note !== 'Achat · Ferme voisine' || Number(bought.unit_price) !== 45) throw new Error('achat hors boutique mal enregistré : ' + JSON.stringify(bought));
+  // second achat du même aliment : retrouvé dans « Mes articles », ajouté au même stock
+  await desk.getByRole('button', { name: 'J’ai acheté' }).first().click();
+  await buy.getByRole('searchbox').fill('luzer');
+  await buy.getByRole('button', { name: /Foin de luzerne.*En stock/ }).click();
+  await buy.getByRole('button', { name: 'Ajouter au stock · 1 × balle ronde' }).click();
+  await desk.locator('.st-row', { hasText: 'Foin de luzerne' }).getByText('3 balle ronde').waitFor();
+  // onglets de la rubrique : Rations | Stock | Boutique
+  await desk.locator('.al-tabs').getByRole('link', { name: 'Boutique' }).click();
+  await desk.waitForURL(/\/boutique$/);
   await expectText(desk, 'Livrée');
-  log('Stocks : alerte à 1 botte restante ; boutique : commande, confirmation, livraison et stock crédité');
+  log('Stocks : alerte à 1 botte restante ; boutique : commande, confirmation, livraison et stock crédité ; « J’ai acheté » hors boutique depuis le catalogue des aliments');
 
   // suppression de fournisseurs depuis l'administration
   await adminPost('/admin/shop/suppliers', { name: `Doublon ${RUN}` });
@@ -898,10 +927,12 @@ try {
   await bp.getByText('Prairie E2E').waitFor();
   await bp.getByRole('button', { name: /Rentrer le lot/ }).click();
   await bp.getByText('au pré').waitFor({ state: 'detached' });
-  // barre du bas : Registre et Boutique au pouce, plus de doublon du menu ☰
+  // barre du bas : Registre et Alimentation (Rations · Stock · Boutique) au pouce, plus de doublon du menu ☰
   const tb = desk.locator('.tabbar');
-  await tb.getByRole('link', { name: 'Boutique' }).click();
-  await desk.waitForURL(/\/boutique$/);
+  await desk.goto(`${BASE}/boutique`);
+  if (!(await tb.getByRole('link', { name: 'Alimentation' }).getAttribute('class'))?.includes('active')) throw new Error('Alimentation doit rester active sur la Boutique');
+  await tb.getByRole('link', { name: 'Alimentation' }).click();
+  await desk.waitForURL(/\/feeding$/);
   await tb.getByRole('link', { name: 'Registre' }).click();
   await desk.waitForURL(/\/registre$/);
   if (await tb.getByText('Plus', { exact: true }).count()) throw new Error('« Plus » ne doit plus doubler le menu ☰');
@@ -918,7 +949,7 @@ try {
   if (await desk.evaluate(() => document.documentElement.scrollWidth) > 392) throw new Error('le guide ne doit pas déborder sur téléphone');
   await shot(desk, '16e-guide');
   await desk.setViewportSize({ width: 1366, height: 900 });
-  log('Alimentation : ration réglée une fois (banane verte), « Donné » d’un toucher retire le foin du stock, annulé, ration du jour changée sans retrait, pâturage puis retour ; barre du bas : Registre et Boutique ; Guide d’utilisation depuis le menu');
+  log('Alimentation : ration réglée une fois (banane verte), « Donné » d’un toucher retire le foin du stock, annulé, ration du jour changée sans retrait, pâturage puis retour ; barre du bas : Registre et Alimentation ; Guide d’utilisation depuis le menu');
 
   // ---------- Fiche de cession : vente puis fiche pour l'acheteur depuis le registre et la fiche ----------
   await desk.setViewportSize({ width: 390, height: 860 });
@@ -1123,7 +1154,7 @@ try {
   await desk.getByRole('link').filter({ visible: true }).filter({ hasText: /Bélier 1/ }).first().click(); await desk.waitForURL(/\/herd\/[0-9a-f-]{36}$/);
   await desk.goBack(); await desk.waitForURL(/\/herd$/);
   await navTo('Registre'); await desk.waitForURL(/\/registre$/);
-  await navTo('Boutique'); await desk.waitForURL(/\/boutique$/);
+  await navTo('Alimentation'); await desk.waitForURL(/\/feeding$/);
   await desk.goBack(); await desk.waitForURL((u) => new URL(u).pathname === '/');
   await desk.locator('.hero').waitFor();
   await desk.waitForFunction(() => history.state?.exitGuard === true);

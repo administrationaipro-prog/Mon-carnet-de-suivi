@@ -49,7 +49,7 @@ export function SyncBar() {
 
 const farmNav: [string, string, IconName][] = [
   ['/', 'nav_home', 'home'], ['/herd', 'nav_herd', 'list'], ['/registre', 'nav_register', 'book'], ['/weigh', 'nav_weigh', 'scale'], ['/analytics', 'nav_analytics', 'chart'],
-  ['/feeding', 'nav_feeding', 'wheat'], ['/stock', 'nav_stock', 'box'], ['/comptes', 'nav_finance', 'euro'], ['/boutique', 'nav_shop', 'cart'], ['/health', 'nav_health', 'health'], ['/parasitisme', 'nav_parasite', 'shield'], ['/repro', 'nav_repro', 'repro'], ['/parcels', 'nav_parcels', 'grid'],
+  ['/feeding', 'nav_feeding', 'wheat'], ['/comptes', 'nav_finance', 'euro'], ['/health', 'nav_health', 'health'], ['/parasitisme', 'nav_parasite', 'shield'], ['/repro', 'nav_repro', 'repro'], ['/parcels', 'nav_parcels', 'grid'],
   ['/members', 'nav_members', 'users'], ['/veterinaire', 'nav_vet_access', 'health'], ['/collective', 'nav_collective', 'globe'],
 ];
 /** Pages visibles d'un vétérinaire en consultation, selon les portées accordées par l'éleveur. */
@@ -83,8 +83,10 @@ export function Layout({ children }: { children: ReactNode }) {
   // D'une rubrique principale à une autre : l'historique n'empile pas les rubriques, « retour » ramène à l'accueil
   const top = new Set(links.map((x) => x[0]));
   const replaceNav = pathname !== '/' && top.has(pathname);
+  // Alimentation = Rations (/feeding) + Stock (/stock) + Boutique (/boutique)
+  const alimActive = (to: string) => to === '/feeding' && (pathname === '/stock' || pathname === '/boutique');
   const tab = (to: string, k: string, icon: IconName) => (
-    <NavLink key={to} to={to} end={to === '/'} replace={replaceNav} className={({ isActive }) => (isActive ? 'active' : '')}><span className="tab-ic"><Icon name={icon} /></span><small>{t(k)}</small></NavLink>
+    <NavLink key={to} to={to} end={to === '/'} replace={replaceNav} className={({ isActive }) => (isActive || alimActive(to) ? 'active' : '')}><span className="tab-ic"><Icon name={icon} /></span><small>{t(k)}</small></NavLink>
   );
   return (
     <UndoProvider><div className="app">
@@ -108,7 +110,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <div className="body">
         <nav className={`sidebar ${menu ? 'open' : ''}`} onClick={() => setMenu(false)} aria-label="Navigation">
           {links.map(([to, k, icon]) => (
-            <NavLink key={to} to={to} end={to === '/'} replace={replaceNav} className={({ isActive }) => (isActive ? 'active' : '')}><Icon name={icon} />{t(k)}</NavLink>
+            <NavLink key={to} to={to} end={to === '/'} replace={replaceNav} className={({ isActive }) => (isActive || alimActive(to) ? 'active' : '')}><Icon name={icon} />{t(k)}</NavLink>
           ))}
           <div className="nav-install"><InstallButton block small /></div>
           <button className="btn ghost nav-logout" onClick={logout}><Icon name="logout" />{t('logout')}</button>
@@ -128,7 +130,7 @@ export function Layout({ children }: { children: ReactNode }) {
             {tab('/herd', 'nav_herd', 'list')}
             {canWrite && <button className="fab" aria-label={t('v3_add')} aria-haspopup="dialog" aria-expanded={sheet} onClick={() => { setMenu(false); setSheet(true); }}><Icon name="plus" size={28} stroke={2.6} /></button>}
             {tab('/registre', 'nav_register', 'book')}
-            {tab('/boutique', 'nav_shop', 'cart')}
+            {tab('/feeding', 'nav_feeding', 'wheat')}
           </>
         ) : (
           <>

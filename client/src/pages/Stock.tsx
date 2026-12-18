@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { del, post, put, todayIso } from '../api';
 import { useApp } from '../state';
 import { Card, ErrorMsg, Field, Loading, Modal, Notice, numOrNull, strOrNull, useLoad, useSubmit } from '../components/ui';
 import { Icon } from '../components/Icon';
+import { AlimTabs } from '../components/AlimTabs';
 
 export const PRODUCT_CATEGORIES = ['hay', 'grain', 'feed', 'mineral', 'bedding', 'health', 'other'] as const;
 const STATUS_CHIP: Record<string, string> = { ok: 'ok', order: 'warn', empty: 'err', unknown: '' };
@@ -108,58 +109,215 @@ function History({ item }: { item: any }) {
   );
 }
 
+export const CAT_EMOJI: Record<string, string> = { hay: '🌾', grain: '🌽', feed: '🫘', mineral: '🧂', bedding: '🛖', health: '💊', other: '📦' };
+const BUY_CATS = ['hay', 'feed', 'grain', 'mineral', 'bedding'] as const;
+const UNIT_EN: Record<string, string> = { 'petite botte': 'small bale', 'balle ronde': 'round bale', 'balle carrée': 'square bale', balle: 'bale', sac: 'bag', 'big bag': 'big bag', kg: 'kg', pierre: 'block', 'pièce': 'piece', bloc: 'block', seau: 'bucket' };
+const fold = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const SUPPLIERS_KEY = 'carnet.suppliers';
+function lastSuppliers(): string[] { try { const v = JSON.parse(localStorage.getItem(SUPPLIERS_KEY) ?? '[]'); return Array.isArray(v) ? v.slice(0, 6) : []; } catch { return []; } }
+function rememberSupplier(name: string) { if (!name) return; try { localStorage.setItem(SUPPLIERS_KEY, JSON.stringify([name, ...lastSuppliers().filter((x) => x !== name)].slice(0, 6))); } catch { /* */ } }
+
+type Feed = { code: string; category: string; name_fr: string; name_en: string; units: { unit: string; kg: number }[]; region: string | null };
+type Pick = { kind: 'item'; item: any } | { kind: 'feed'; feed: Feed } | { kind: 'free'; name: string };
+
+/** Fiche « J'ai acheté » : achat fait hors boutique (coopérative, voisin, négoce…), choisi dans mes articles ou le catalogue des aliments. */
+function PurchaseSheet({ items, initial, onDone }: { items: any[]; initial?: any; onDone: () => void }) {
+  const { t, farm, lang, num } = useApp();
+  const feeds = useLoad<Feed[]>('/ref/feeds');
+  const [pick, setPick] = useState<Pick | null>(initial ? { kind: 'item', item: initial } : null);
+  const [q, setQ] = useState('');
+  const [cat, setCat] = useState<string>(items.length ? 'mine' : 'hay');
+  const [unitIx, setUnitIx] = useState(0);
+  const [f, setF] = useState({ qty: '1', price: initial?.unit_price != null ? String(initial.unit_price) : '', supplier: '', date: todayIso(), category: 'hay', unit: '', kg: '' });
+  const feedName = (x: Feed) => (lang === 'en' ? x.name_en : x.name_fr);
+  const unitLabel = (u: string) => (lang === 'en' ? UNIT_EN[u] ?? u : u);
+  const dom = /^(9[78]|MQ|GP|GF|RE|YT)/i.test(farm?.territory_code ?? '') ;
+  const all = (feeds.data ?? []).slice().sort((a, b) => (dom ? Number(b.region === 'dom') - Number(a.region === 'dom') : Number(a.region === 'dom') - Number(b.region === 'dom')));
+  const ownByCode = new Map(items.filter((i) => i.catalog_code).map((i) => [i.catalog_code, i]));
+  const choose = (p: Pick) => {
+    if (p.kind === 'feed' && ownByCode.has(p.feed.code)) p = { kind: 'item', item: ownByCode.get(p.feed.code) };
+    setPick(p); setUnitIx(0);
+    setF((x) => ({ ...x, price: p.kind === 'item' && p.item.unit_price != null ? String(p.item.unit_price) : '', category: p.kind === 'feed' ? p.feed.category : x.category }));
+  };
+  const s = useSubmit(async () => {
+    const qty = numOrNull(f.qty) ?? 0;
+    const price = numOrNull(f.price);
+    const supplier = f.supplier.trim();
+    if (pick!.kind === 'item') {
+      await post(`/farms/${farm!.id}/stock/${pick!.item.id}/movements`, { type: 'in', quantity: qty, date: f.date, unit_price: price, note: supplier ? `Achat · ${supplier}` : 'Achat' });
+    } else {
+      const u = pick!.kind === 'feed' ? pick!.feed.units[unitIx] : null;
+      await post(`/farms/${farm!.id}/stock`, {
+        name: pick!.kind === 'feed' ? feedName(pick!.feed) : pick!.name, category: pick!.kind === 'feed' ? pick!.feed.category : f.category,
+        unit: u ? unitLabel(u.unit) : f.unit.trim(), unit_kg: u ? u.kg : numOrNull(f.kg), unit_price: price, catalog_code: pick!.kind === 'feed' ? pick!.feed.code : null,
+        quantity: qty, date: f.date, alert_units: 1, lead_days: 7, purchase: { supplier: supplier || null },
+      });
+    }
+    rememberSupplier(supplier);
+    onDone();
+  });
+
+  if (!pick) {
+    const nq = fold(q.trim());
+    const mine = items.filter((i) => !nq || fold(i.name).includes(nq));
+    const cat2 = all.filter((x) => !ownByCode.has(x.code) && (nq ? fold(`${x.name_fr} ${x.name_en}`).includes(nq) : x.category === cat));
+    const showMine = nq ? mine : cat === 'mine' ? mine : [];
+    return (
+      <div className="stack">
+        <input className="buy-search" type="search" autoFocus placeholder={t('al_buy_search')} aria-label={t('al_buy_search')} value={q} onChange={(e) => setQ(e.target.value)} />
+        {!nq && (
+          <div className="segmented buy-chips" role="group" aria-label={t('category')}>
+            {items.length > 0 && <button type="button" className={cat === 'mine' ? 'on' : ''} onClick={() => setCat('mine')}>{t('al_mine')}</button>}
+            {BUY_CATS.map((c) => <button key={c} type="button" className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>{CAT_EMOJI[c]} {t(`al_cat.${c}`)}</button>)}
+          </div>
+        )}
+        <ErrorMsg error={feeds.error} />
+        <ul className="buy-list">
+          {showMine.map((i) => (
+            <li key={i.id}><button type="button" onClick={() => choose({ kind: 'item', item: i })}><span className="st-ic" aria-hidden>{CAT_EMOJI[i.category]}</span><span style={{ flex: 1, minWidth: 0 }}><b>{i.name}</b><small>{t('al_in_stock', { qty: i.estimate?.estimated == null ? '—' : num(i.estimate.estimated, 1), unit: i.unit })}</small></span><Icon name="chev" size={18} /></button></li>
+          ))}
+          {(nq || cat !== 'mine') && cat2.map((x) => (
+            <li key={x.code}><button type="button" onClick={() => choose({ kind: 'feed', feed: x })}><span className="st-ic" aria-hidden>{CAT_EMOJI[x.category]}</span><span style={{ flex: 1, minWidth: 0 }}><b>{feedName(x)}</b><small>{x.units.filter((u) => u.unit !== 'kg').map((u) => `${unitLabel(u.unit)} ≈ ${num(u.kg, 0)} kg`).join(' · ') || 'kg'}{x.region === 'dom' ? ` · ${t('al_dom')}` : ''}</small></span><Icon name="plus" size={18} /></button></li>
+          ))}
+          {nq && <li><button type="button" onClick={() => choose({ kind: 'free', name: q.trim() })}><span className="st-ic" aria-hidden>✏️</span><span style={{ flex: 1 }}><b>{t('al_other', { name: q.trim() })}</b><small>{t('al_other_hint')}</small></span></button></li>}
+          {!nq && cat === 'mine' && !mine.length && <li className="muted small">{t('stock_empty_list')}</li>}
+        </ul>
+        <p className="small muted" style={{ margin: 0 }}>{t('al_catalog_note')}</p>
+      </div>
+    );
+  }
+
+  const isItem = pick.kind === 'item';
+  const units = pick.kind === 'feed' ? pick.feed.units : [];
+  const unitName = isItem ? pick.item.unit : pick.kind === 'feed' ? unitLabel(units[unitIx]?.unit ?? 'kg') : f.unit || '…';
+  const qty = numOrNull(f.qty) ?? 0;
+  const price = numOrNull(f.price);
+  const step = (d: number) => setF({ ...f, qty: String(Math.max(0, Math.round((qty + d) * 10) / 10)) });
+  const kgPer = isItem ? Number(pick.item.unit_kg) || null : pick.kind === 'feed' ? units[unitIx]?.kg : numOrNull(f.kg);
+  return (
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); s.run(); }}>
+      <div className="buy-pick">
+        <span className="st-ic" aria-hidden style={{ fontSize: '1.4rem' }}>{CAT_EMOJI[isItem ? pick.item.category : pick.kind === 'feed' ? pick.feed.category : f.category]}</span>
+        <b>{isItem ? pick.item.name : pick.kind === 'feed' ? feedName(pick.feed) : pick.name}{!isItem && <small className="muted" style={{ display: 'block', fontWeight: 500 }}>{t('al_new_item')}</small>}</b>
+        {!initial && <button type="button" className="btn small ghost" onClick={() => setPick(null)}>{t('al_change')}</button>}
+      </div>
+      {pick.kind === 'feed' && units.length > 1 && (
+        <div className="field"><span className="field-label">{t('al_packaging')}</span>
+          <div className="segmented" role="group">{units.map((u, i) => <button key={u.unit} type="button" className={unitIx === i ? 'on' : ''} onClick={() => setUnitIx(i)}>{unitLabel(u.unit)}{u.unit !== 'kg' ? ` · ${num(u.kg, 0)} kg` : ''}</button>)}</div>
+        </div>
+      )}
+      {pick.kind === 'free' && (
+        <div className="grid2">
+          <Field label={t('category')}><select value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}>{PRODUCT_CATEGORIES.map((c) => <option key={c} value={c}>{t(`pcat.${c}`)}</option>)}</select></Field>
+          <Field label={t('stock_unit')} required><input required maxLength={30} value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} list="stock-units" /></Field>
+          <Field label={t('al_unit_kg')}><input type="number" min={0} step="0.1" inputMode="decimal" value={f.kg} onChange={(e) => setF({ ...f, kg: e.target.value })} /></Field>
+          <datalist id="stock-units">{['botte', 'sac', 'kg', 'balle ronde', 'bloc', 'seau'].map((x) => <option key={x} value={x} />)}</datalist>
+        </div>
+      )}
+      <div className="field"><span className="field-label">{t('al_how_many', { unit: unitName })}<span className="req" aria-hidden> *</span></span>
+        <div className="stepper">
+          <button type="button" aria-label="−1" onClick={() => step(-1)}>−</button>
+          <input required type="number" min={0.1} step="any" inputMode="decimal" aria-label={t('shop_qty')} value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value })} />
+          <button type="button" aria-label="+1" onClick={() => step(1)}>+</button>
+        </div>
+        {kgPer && kgPer !== 1 && qty > 0 ? <span className="small muted">≈ {num(qty * kgPer, 0)} kg</span> : null}
+      </div>
+      <div className="grid2">
+        <Field label={t('stock_unit_price', { unit: unitName })} hint={t('stock_unit_price_hint')}><input type="number" min={0} step="0.01" inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
+        <Field label={`${t('al_bought_at')} (${t('optional')})`}><input maxLength={100} value={f.supplier} onChange={(e) => setF({ ...f, supplier: e.target.value })} list="buy-suppliers" placeholder={t('al_bought_at_ph')} /></Field>
+        <Field label={t('date')}><input type="date" max={todayIso()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
+      </div>
+      <datalist id="buy-suppliers">{lastSuppliers().map((x) => <option key={x} value={x} />)}</datalist>
+      {price !== null && qty > 0 && <div className="buy-total"><span>{t('al_total')}</span><b className="num">{num(qty * price, 2)} €</b></div>}
+      <ErrorMsg error={s.error} />
+      <button className="btn primary block" disabled={s.busy || qty <= 0}><Icon name="check" size={18} />{t('al_buy_save', { qty: num(qty, 1), unit: unitName })}</button>
+    </form>
+  );
+}
+
 export function Stock() {
   const { t, farm, d, num } = useApp();
+  const [params] = useSearchParams();
   const list = useLoad<any[]>(farm ? `/farms/${farm.id}/stock` : null);
   const products = useLoad<any[]>(farm ? `/shop/products?farm=${farm.id}` : null);
   const [adding, setAdding] = useState(false);
+  const [buy, setBuy] = useState<{ item?: any } | null>(null);
+  const [openId, setOpenId] = useState<string | null | undefined>(params.get('item') ?? undefined);
   const [edit, setEdit] = useState<any | null>(null);
   const [mv, setMv] = useState<{ item: any; type: 'count' | 'in' | 'out' } | null>(null);
   const [hist, setHist] = useState<any | null>(null);
+  const [done, setDone] = useState(false);
   const archive = useSubmit(async (id: string) => { await del(`/farms/${farm!.id}/stock/${id}`); list.reload(); });
   if (!farm) return null;
   const canWrite = farm.role !== 'referent' && farm.role !== 'vet';
   const prods = products.data ?? [];
+  const items = list.data ?? [];
+  const alerts = items.filter((i) => i.estimate.status === 'order' || i.estimate.status === 'empty');
+  // ouvert par défaut : l'article demandé (lien d'alerte) sinon le premier à commander
+  const open = openId === undefined ? alerts[0]?.id ?? null : openId;
+  const summary = (it: any) => {
+    const e = it.estimate;
+    const qty = e.estimated === null ? '—' : `${num(e.estimated, 1)} ${it.unit}`;
+    return e.days_left !== null ? `${qty} · ${t('stock_days_left', { n: num(e.days_left, 0) })}` : qty;
+  };
   return (
     <div className="stack">
-      <div className="row between"><h1><Icon name="box" size={26} />{t('stock_title')}</h1>{canWrite && !adding && <button className="btn primary" onClick={() => setAdding(true)}><Icon name="plus" size={18} />{t('stock_add')}</button>}</div>
-      <p className="muted" style={{ margin: 0 }}>{t('stock_intro')}</p>
-      {adding && <Card title={t('stock_add')}><ItemForm products={prods} onDone={() => { setAdding(false); list.reload(); }} onCancel={() => setAdding(false)} /></Card>}
+      <AlimTabs alerts={list.data ? alerts.length : undefined} />
+      {canWrite && <button className="btn primary buy-cta" onClick={() => { setDone(false); setBuy({}); }}><Icon name="plus" size={20} />{t('al_buy')}</button>}
+      {done && <Notice kind="ok">{t('al_buy_done')}</Notice>}
+      <div className="row between wrap" style={{ gap: '.4rem' }}>
+        <span className="small muted">{t('al_n_items', { n: items.length })}</span>
+        {canWrite && !adding && <button className="btn small ghost" onClick={() => setAdding(true)}><Icon name="box" size={16} />{t('al_add_existing')}</button>}
+      </div>
+      {adding && <Card title={t('al_add_existing')}><ItemForm products={prods} onDone={() => { setAdding(false); list.reload(); }} onCancel={() => setAdding(false)} /></Card>}
       <ErrorMsg error={list.error || archive.error} />
-      {list.loading && !list.data ? <Loading /> : !list.data?.length ? (!adding && <Notice>{t('stock_empty_list')}</Notice>) : (
-        <div className="grid2">
-          {list.data.map((it) => {
+      {list.loading && !list.data ? <Loading /> : !items.length ? (!adding && <Notice>{t('al_empty')}</Notice>) : (
+        <div className="st-list">
+          {items.map((it) => {
             const e = it.estimate;
             const horizon = Math.max(30, it.lead_days * 3);
+            const isOpen = open === it.id;
+            const rate = it.consumption_qty ? t('stock_consumption_line', { qty: num(it.consumption_qty, 2), unit: it.unit, days: num(it.consumption_days, 0) })
+              : it.plan_rate_per_day ? t('al_rate_plan', { qty: num(Number(it.plan_rate_per_day), 2), unit: it.unit }) : null;
             return (
-              <Card key={it.id} className={e.status === 'order' || e.status === 'empty' ? 'highlight-warn' : ''}>
-                <div className="row between" style={{ alignItems: 'flex-start' }}>
-                  <div><h2>{it.name}</h2><div className="small muted">{t(`pcat.${it.category}`)}{it.product ? ` · ${it.product.supplier}` : ''}</div></div>
-                  <span className={`chip ${STATUS_CHIP[e.status]}`}>{t(`stst.${e.status}`)}</span>
-                </div>
-                <div className="row" style={{ alignItems: 'baseline', gap: '.4rem', marginTop: '.6rem' }}>
-                  <span className="stat-value num" style={{ fontSize: '2.4rem' }}>{e.estimated === null ? '—' : num(e.estimated, 1)}</span><span className="muted" style={{ fontWeight: 700 }}>{it.unit}</span>
-                </div>
-                {e.days_left !== null ? (
-                  <>
-                    <div className="meter" style={{ background: 'var(--primary-softer)' }}><span style={{ width: `${Math.min(100, (e.days_left / horizon) * 100)}%`, background: e.status === 'ok' ? 'var(--primary-bright)' : e.status === 'order' ? 'var(--mango)' : 'var(--danger)' }} /></div>
-                    <p className="small" style={{ margin: '.5rem 0 0' }}><b>{t('stock_days_left', { n: num(e.days_left, 0) })}</b> · {t('stock_rupture', { date: d(e.rupture_date) })}</p>
-                    {e.status !== 'empty' && <p className="small muted" style={{ margin: 0 }}>{t('stock_order_by', { date: d(e.order_by) })} · {t('stock_consumption_line', { qty: num(it.consumption_qty, 2), unit: it.unit, days: num(it.consumption_days, 0) })}</p>}
-                  </>
-                ) : <p className="small muted" style={{ margin: '.4rem 0 0' }}>{t('stock_no_rate')}</p>}
-                {canWrite && (
-                  <div className="row" style={{ marginTop: '.8rem' }}>
-                    {(['count', 'in', 'out'] as const).map((ty) => <button key={ty} className="btn small" onClick={() => setMv({ item: it, type: ty })}>{t(`mvt.${ty}`)}</button>)}
-                    <Link className={`btn small ${e.status === 'ok' ? '' : 'primary'}`} to={it.product_id ? `/boutique?product=${it.product_id}` : `/boutique?category=${it.category}`}><Icon name="cart" size={16} />{t('stock_order_btn')}</Link>
-                    <button className="icon-btn small" aria-label={t('edit')} onClick={() => setEdit(it)}><Icon name="edit" size={16} /></button>
-                    <button className="icon-btn small" aria-label={t('stock_history')} onClick={() => setHist(it)}><Icon name="list" size={16} /></button>
+              <div key={it.id} className={`st-row ${STATUS_CHIP[e.status]}`} data-testid="stock-row">
+                <button type="button" className="st-sum" aria-expanded={isOpen} onClick={() => setOpenId(isOpen ? null : it.id)}>
+                  <span className="st-ic" aria-hidden>{CAT_EMOJI[it.category] ?? '📦'}</span>
+                  <span className="st-main"><b>{it.name}</b><small>{summary(it)}</small></span>
+                  <span className={`chip ${STATUS_CHIP[e.status]}`}>{t(`al_st.${e.status}`)}</span>
+                </button>
+                {isOpen && (
+                  <div className="st-body">
+                    {e.days_left !== null ? (
+                      <>
+                        <div className="meter" style={{ background: 'var(--primary-softer)' }}><span style={{ width: `${Math.min(100, (e.days_left / horizon) * 100)}%`, background: e.status === 'ok' ? 'var(--primary-bright)' : e.status === 'order' ? 'var(--mango)' : 'var(--danger)' }} /></div>
+                        <p className="small" style={{ margin: 0 }}>{t('stock_rupture', { date: d(e.rupture_date) })}{e.status !== 'empty' ? ` · ${t('stock_order_by', { date: d(e.order_by) }).toLowerCase()}` : ''}</p>
+                      </>
+                    ) : <p className="small muted" style={{ margin: 0 }}>{t('stock_no_rate')}</p>}
+                    <div className="row between" style={{ gap: '.4rem', flexWrap: 'nowrap', alignItems: 'center' }}>
+                      <p className="small muted" style={{ margin: 0, minWidth: 0 }}>{[t(`pcat.${it.category}`), it.product?.supplier, rate, it.unit_price != null ? `${num(Number(it.unit_price), 2)} € / ${it.unit}` : null].filter(Boolean).join(' · ')}</p>
+                      <span className="row" style={{ gap: '.3rem', flexWrap: 'nowrap' }}>
+                        {canWrite && <button className="icon-btn small" aria-label={t('edit')} onClick={() => setEdit(it)}><Icon name="edit" size={16} /></button>}
+                        <button className="icon-btn small" aria-label={t('stock_history')} onClick={() => setHist(it)}><Icon name="list" size={16} /></button>
+                      </span>
+                    </div>
+                    {canWrite && (
+                      <div className="st-actions">
+                        <button className="btn small primary" onClick={() => { setDone(false); setBuy({ item: it }); }}><Icon name="plus" size={16} />{t('al_buy')}</button>
+                        <button className="btn small" onClick={() => setMv({ item: it, type: 'count' })}>{t('al_count')}</button>
+                        <button className="btn small" onClick={() => setMv({ item: it, type: 'out' })}>{t('al_out')}</button>
+                        <Link className="btn small" to={it.product_id ? `/boutique?product=${it.product_id}` : `/boutique?category=${it.category}`}><Icon name="cart" size={16} />{t('stock_order_btn')}</Link>
+                      </div>
+                    )}
                   </div>
                 )}
-              </Card>
+              </div>
             );
           })}
         </div>
       )}
+      <p className="small muted" style={{ margin: 0 }}>{t('stock_intro')}</p>
+      {buy && <Modal title={buy.item ? `${t('al_buy')} — ${buy.item.name}` : t('al_buy')} onClose={() => setBuy(null)}><PurchaseSheet items={items} initial={buy.item} onDone={() => { setBuy(null); setDone(true); list.reload(); }} /></Modal>}
       {mv && <Modal title={`${t(`mvt.${mv.type}`)} — ${mv.item.name}`} onClose={() => setMv(null)}><MovementForm item={mv.item} type={mv.type} onDone={() => { setMv(null); list.reload(); }} /></Modal>}
       {edit && (
         <Modal title={`${t('edit')} — ${edit.name}`} onClose={() => setEdit(null)}>

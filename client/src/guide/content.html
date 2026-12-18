@@ -34,7 +34,7 @@
         <h3>Accueil</h3>
         <p class="where">Ouvert automatiquement après la connexion · onglet <code>Accueil</code></p>
         <ol class="legend">
-          <li><i class="n">1</i><span><b>Menu ☰</b> : toutes les rubriques (Santé, Reproduction, Alimentation, Stocks, Membres…).</span></li>
+          <li><i class="n">1</i><span><b>Menu ☰</b> : toutes les rubriques (Santé, Reproduction, Alimentation, Mes comptes, Membres…).</span></li>
           <li><i class="n">2</i><span><b>Recherche</b> : tapez une fin de boucle ou un nom pour ouvrir directement la fiche d'un animal.</span></li>
           <li><i class="n">3</i><span><b>Notifications</b> : rappels, résultats de concours, messages de l'exploitation.</span></li>
           <li><i class="n">4</i><span><b>Chiffres clés</b> : effectif (femelles / mâles), croissance moyenne (GMQ), mises bas dans les 10 jours.</span></li>
@@ -220,16 +220,17 @@
   <section class="chap" id="alim" data-title="Alimentation">
     <header><div class="num">8</div><div><h2>Alimentation, pâturage et parcelles</h2><p class="lead">Notez les rations, suivez quel lot est sur quelle parcelle et combien de temps les parcelles se reposent.</p></div></header>
     <div class="screen">
-      <div class="phone" data-img="/guide-img/feeding.jpg" data-pins='[[40,16],[45,35.5],[40,45.5],[40,52],[35,80]]'></div>
+      <div class="phone" data-img="/guide-img/feeding.jpg" data-pins='[[50,16.9],[31,24.8],[77,43.6],[40,54.2],[34,60.6],[27,88.3]]'></div>
       <div>
-        <h3>Alimentation</h3>
-        <p class="where">Menu ☰ → <code>Alimentation</code></p>
+        <h3>Alimentation : onglet Rations</h3>
+        <p class="where">Barre du bas → <code>Alimentation</code> (ou Menu ☰)</p>
         <ol class="legend">
-          <li><i class="n">1</i><span><b>Aujourd'hui / Semaine</b> : lots nourris aujourd'hui, ou le planning de la semaine.</span></li>
-          <li><i class="n">2</i><span><b>Le lot au pré</b> : nom de la parcelle et nombre de jours passés dessus.</span></li>
-          <li><i class="n">3</i><span><b>Rentrer le lot</b> : fin du pâturage, le lot revient en bergerie.</span></li>
-          <li><i class="n">4</i><span><b>Changer de parcelle</b> : l'application propose celle qui s'est reposée le plus longtemps.</span></li>
-          <li><i class="n">5</i><span><b>Régler la ration</b> habituelle d'un lot (foin, grain, granulés…) : elle sera déduite du stock.</span></li>
+          <li><i class="n">1</i><span><b>Rations · Stock · Boutique</b> : les trois onglets de la rubrique. Un chiffre orange sur « Stock » indique les articles à commander.</span></li>
+          <li><i class="n">2</i><span><b>Aujourd'hui / Semaine</b> : lots nourris aujourd'hui, ou le planning de la semaine.</span></li>
+          <li><i class="n">3</i><span><b>Le lot au pré</b> : nom de la parcelle et nombre de jours passés dessus.</span></li>
+          <li><i class="n">4</i><span><b>Rentrer le lot</b> : fin du pâturage, le lot revient en bergerie.</span></li>
+          <li><i class="n">5</i><span><b>Changer de parcelle</b> : l'application propose celle qui s'est reposée le plus longtemps.</span></li>
+          <li><i class="n">6</i><span><b>Régler la ration</b> habituelle d'un lot (foin, grain, granulés…) : elle sera déduite du stock.</span></li>
         </ol>
       </div>
     </div>
@@ -262,31 +263,62 @@
 
   <!-- 9 -->
   <section class="chap" id="stock" data-title="Stock">
-    <header><div class="num">9</div><div><h2>Stocks et boutique</h2><p class="lead">Indiquez ce que vous avez en réserve : l'application calcule les jours restants à partir des rations et vous prévient avant la rupture.</p></div></header>
+    <header><div class="num">9</div><div><h2>Stock et boutique</h2><p class="lead">Dans la rubrique Alimentation, l'onglet Stock indique ce que vous avez en réserve : l'application calcule les jours restants à partir des rations et vous prévient avant la rupture. Notez chaque achat, même fait hors de l'application.</p></div></header>
     <div class="screen">
-      <div class="phone" data-img="/guide-img/stock.jpg" data-pins='[[75,11.8],[50,41],[50,59],[28,64]]'></div>
+      <div class="phone" data-img="/guide-img/stock.jpg" data-pins='[[50,16.9],[50,25.1],[50,43.6],[50,49.1],[87,58.4],[71,64.1],[71,70.1]]'></div>
       <div>
-        <h3>Stocks</h3>
-        <p class="where">Menu ☰ → <code>Stocks</code></p>
+        <h3>Onglet Stock</h3>
+        <p class="where">Alimentation → <code>Stock</code></p>
         <ol class="legend">
-          <li><i class="n">1</i><span><b>Ajouter un article</b> : foin, grain, granulés, paille, pierre à lécher…</span></li>
-          <li><i class="n">2</i><span><b>État du stock</b> : quantité, jours restants, date de rupture estimée, date limite pour commander.</span></li>
-          <li><i class="n">3</i><span><b>Inventaire, Entrée, Sortie</b> : corriger la quantité, noter une livraison ou un prélèvement.</span></li>
-          <li><i class="n">4</i><span><b>Commander</b> auprès d'un fournisseur de la boutique.</span></li>
+          <li><i class="n">1</i><span><b>Stock</b> : le chiffre orange compte les articles à commander.</span></li>
+          <li><i class="n">2</i><span><b>J'ai acheté</b> : un achat chez la coopérative, un voisin, un négociant… s'ajoute au stock en quelques touches.</span></li>
+          <li><i class="n">3</i><span><b>Un article par ligne</b> : quantité, jours restants et état (Suffisant, À commander, Épuisé). Touchez la ligne pour l'ouvrir.</span></li>
+          <li><i class="n">4</i><span><b>Rupture estimée</b> et date limite pour commander, selon le délai de livraison.</span></li>
+          <li><i class="n">5</i><span><b>Modifier</b> l'article ou voir son <b>historique</b> (achats, inventaires, retraits).</span></li>
+          <li><i class="n">6</i><span><b>Recompter</b> : la quantité comptée remplace l'estimation. <b>Retirer</b> : perte, botte abîmée…</span></li>
+          <li><i class="n">7</i><span><b>Commander</b> auprès d'un fournisseur de la boutique.</span></li>
         </ol>
       </div>
     </div>
     <div class="screen">
-      <div class="phone" data-img="/guide-img/shop.jpg" data-pins='[[35,54],[27,67.5],[67,67.5],[50,82]]'></div>
+      <div class="phone" data-img="/guide-img/buy-list.jpg" data-pins='[[50,17.9],[50,29.7],[50,43.5]]'></div>
       <div>
-        <h3>Boutique</h3>
-        <p class="where">Onglet <code>Boutique</code> en bas de l'écran</p>
+        <h3>« J'ai acheté » : choisir l'aliment</h3>
+        <p class="where">Stock → <code>J'ai acheté</code></p>
         <ol class="legend">
-          <li><i class="n">1</i><span><b>Quantité réservée</b> aux éleveurs de l'application, prix indicatif et délai de livraison.</span></li>
-          <li><i class="n">2</i><span><b>Quantité</b> souhaitée.</span></li>
-          <li><i class="n">3</i><span><b>Commander</b> : c'est une réservation. Il n'y a pas de paiement en ligne : vous réglez directement le fournisseur.</span></li>
-          <li><i class="n">4</i><span><b>Mes commandes</b> : suivi (confirmée, livrée). À la livraison, le stock se met à jour.</span></li>
+          <li><i class="n">1</i><span><b>Rechercher</b> : tapez « luzerne », « orge », « chèvre »… Si l'aliment n'existe pas, créez-le à votre nom.</span></li>
+          <li><i class="n">2</i><span><b>Catégories</b> : Mes articles, Foins, Granulés, Céréales &amp; tourteaux, Minéraux, Litière.</span></li>
+          <li><i class="n">3</i><span><b>Catalogue des aliments</b> courants en France (foins de prairie, regain, luzerne, Crau, pangola ; granulés brebis, agneaux, chèvres ; orge, maïs, tourteaux…) avec leurs conditionnements habituels.</span></li>
         </ol>
+      </div>
+    </div>
+    <div class="screen">
+      <div class="phone" data-img="/guide-img/buy-form.jpg" data-pins='[[50,31.4],[50,43.7],[50,57.4],[50,70.3],[50,88.1],[50,95.8]]'></div>
+      <div>
+        <h3>« J'ai acheté » : quantité et prix</h3>
+        <p class="where">Après le choix de l'aliment</p>
+        <ol class="legend">
+          <li><i class="n">1</i><span><b>Conditionnement</b> : petite botte, balle ronde, sac, big bag, kg… avec un poids indicatif.</span></li>
+          <li><i class="n">2</i><span><b>Combien ?</b> avec les boutons − et +. L'équivalent en kg s'affiche.</span></li>
+          <li><i class="n">3</i><span><b>Prix payé</b> par unité (facultatif) : il est repris dans « Mes comptes ».</span></li>
+          <li><i class="n">4</i><span><b>Acheté chez</b> (facultatif) : les derniers fournisseurs sont proposés.</span></li>
+          <li><i class="n">5</i><span><b>Total payé</b>, calculé pour vous.</span></li>
+          <li><i class="n">6</i><span><b>Ajouter au stock</b> : la ligne de l'article se met à jour.</span></li>
+        </ol>
+      </div>
+    </div>
+    <div class="screen">
+      <div class="phone" data-img="/guide-img/shop.jpg" data-pins='[[80,16.9],[35,62],[27,75.2],[67,75.2]]'></div>
+      <div>
+        <h3>Onglet Boutique</h3>
+        <p class="where">Alimentation → <code>Boutique</code></p>
+        <ol class="legend">
+          <li><i class="n">1</i><span><b>Boutique</b> : produits négociés par la plateforme auprès de fournisseurs partenaires.</span></li>
+          <li><i class="n">2</i><span><b>Quantité réservée</b> aux éleveurs de l'application, prix indicatif et délai de livraison.</span></li>
+          <li><i class="n">3</i><span><b>Quantité</b> souhaitée.</span></li>
+          <li><i class="n">4</i><span><b>Commander</b> : c'est une réservation. Il n'y a pas de paiement en ligne : vous réglez directement le fournisseur.</span></li>
+        </ol>
+        <p><b>Mes commandes</b>, plus bas sur la page : suivi (confirmée, livrée). À la livraison, le stock se met à jour.</p>
       </div>
     </div>
   </section>
