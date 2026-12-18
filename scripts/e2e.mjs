@@ -892,12 +892,16 @@ try {
   if (!(await fdlg.locator('.fd-tile', { hasText: 'Bananes vertes' }).locator('svg').count())) throw new Error('la banane verte doit être dessinée (pas l’émoji jaune)');
   if (await fdlg.getByLabel('Poids d’1 botte :').count()) await fdlg.getByLabel('Poids d’1 botte :').fill('20');
   await fdlg.locator('.fd-row', { hasText: 'Foin' }).locator('output').click();
-  await fdlg.getByRole('textbox', { name: 'Foin par bête et par jour' }).fill('3');
+  // saisie en grammes ou en kilos : 500 g proposés en grammes, 750 g tapés puis OK
+  await fdlg.getByRole('textbox', { name: 'Foin par bête et par jour' }).fill('750');
+  if (await fdlg.getByRole('group', { name: 'Unité de poids' }).getByRole('button', { name: 'g', exact: true }).getAttribute('aria-pressed') !== 'true') throw new Error('500 g doit se saisir en grammes');
+  await fdlg.getByRole('group', { name: 'Unité de poids' }).getByRole('button', { name: 'OK' }).click();
+  await fdlg.locator('.fd-row', { hasText: 'Foin' }).locator('output', { hasText: /^750 g$/ }).waitFor();
   // estimation de l'éleveur : 1 botte de 20 kg dure 5 jours pour 2 bêtes → 2 kg par bête et par jour
   const foinRow = fdlg.locator('.fd-row', { hasText: 'Foin' });
-  await foinRow.getByRole('button', { name: /combien de jours dure/ }).click();
+  await foinRow.getByRole('button', { name: /combien de jours dure 1 botte/ }).click();
   const calc = foinRow.getByRole('group', { name: 'Je sais combien de temps ça dure' });
-  if (await calc.getByLabel('Poids d’une unité (kg)').inputValue() !== '20') throw new Error('le poids de la botte doit être repris');
+  if (await calc.getByLabel('Poids d’une unité').inputValue() !== '20') throw new Error('le poids de la botte doit être repris');
   if (await calc.getByLabel('Nombre de bêtes').inputValue() !== '2') throw new Error('le nombre de bêtes du lot doit être repris');
   await calc.getByLabel('Nombre de jours').fill('5');
   await calc.getByText('2 kg par bête et par jour').waitFor();
