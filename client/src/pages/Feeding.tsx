@@ -205,6 +205,38 @@ function Stepper({ value, onChange, label }: { value: number | null; onChange: (
   );
 }
 
+/**
+ * « Je sais combien de temps dure un ballot » : 1 ballot de 25 kg dure 7 jours pour 2 bêtes
+ * → 25 ÷ 7 ÷ 2 ≈ 1,79 kg par bête et par jour. Estimation de l'éleveur, reprise telle quelle.
+ */
+function DurationCalc({ unit, unitKg, heads, onUse, onClose }: { unit: string; unitKg: number | null; heads: number; onUse: (perHead: number, unitKg: number) => void; onClose: () => void }) {
+  const { t, num } = useApp();
+  const [f, setF] = useState({ n: '1', kg: unitKg ? String(unitKg).replace('.', ',') : '', days: '', heads: String(heads || 1) });
+  const n = numOrNull(f.n), kgu = numOrNull(f.kg), days = numOrNull(f.days), h = numOrNull(f.heads);
+  const ok = !!(n && kgu && days && h && n > 0 && kgu > 0 && days > 0 && h > 0);
+  const per = ok ? (n! * kgu!) / days! / h! : null;
+  const inp = (k: keyof typeof f, label: string, w = '4.2rem') => (
+    <input inputMode="decimal" aria-label={label} style={{ width: w }} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
+  );
+  return (
+    <div className="fd-calc" role="group" aria-label={t('fd_calc_title')}>
+      <p className="small" style={{ margin: 0 }}><b>{t('fd_calc_title')}</b></p>
+      <div className="fd-calc-line">
+        {inp('n', t('fd_calc_n'), '3.2rem')} <span>{unit}</span> <span>{t('fd_calc_of')}</span> {inp('kg', t('fd_calc_kg'))} <span>kg</span>
+      </div>
+      <div className="fd-calc-line">
+        <span>{t('fd_calc_lasts')}</span> {inp('days', t('fd_calc_days'), '3.6rem')} <span>{t('fd_calc_days_w')}</span>
+        <span>{t('fd_calc_for')}</span> {inp('heads', t('fd_calc_heads'), '3.6rem')} <span>{t('fd_calc_heads_w')}</span>
+      </div>
+      {per !== null && <p className="small" style={{ margin: 0 }}>{t('fd_calc_res', { n: num(n! * kgu!, 1), days: num(days!, 0), heads: num(h!, 0) })} <b>{t('fd_calc_res_b', { kg: num(per, per < 1 ? 2 : 2) })}</b></p>}
+      <div className="row" style={{ gap: '.4rem' }}>
+        <button type="button" className="btn small primary" disabled={!ok} onClick={() => onUse(Math.round(per! * 1000) / 1000, (n! * kgu!) / n!)}>{t('fd_calc_use')}</button>
+        <button type="button" className="btn small ghost" onClick={onClose}>{t('cancel')}</button>
+      </div>
+    </div>
+  );
+}
+
 // ---------------- Ration habituelle ----------------
 function PlanEditor({ lot, stock, onClose, onSaved }: { lot: Lot; stock: Stock[]; onClose: () => void; onSaved: () => void }) {
   const { t, farm, num } = useApp();
@@ -246,6 +278,7 @@ function PlanEditor({ lot, stock, onClose, onSaved }: { lot: Lot; stock: Stock[]
   }, [items, lot.heads, stock, t, num]);
   const catalog = FOODS.filter((f) => f !== 'other');
   const [other, setOther] = useState('');
+  const [calcFor, setCalcFor] = useState<number | null>(null);
   return (
     <Modal title={`${t('fd_plan_title')} — ${lot.name}`} onClose={onClose}>
       <div className="stack fd-editor">
@@ -306,6 +339,12 @@ function PlanEditor({ lot, stock, onClose, onSaved }: { lot: Lot; stock: Stock[]
                   ? <button type="button" className="btn small primary" onClick={() => set(i, { qty: 0.5 })} title={t('fd_set_qty')}>{t('fd_free')}</button>
                   : <span className="fd-qty"><Stepper label={t('fd_per_head', { food: it.label })} value={it.qty} onChange={(v) => set(i, { qty: v })} />
                     <button type="button" className="btn ghost small" onClick={() => set(i, { qty: null })}>{t('fd_free')}</button></span>}
+                {it.food !== 'lick' && calcFor !== i && <button type="button" className="fd-calc-open" onClick={() => setCalcFor(i)}>🧮 {t('fd_calc_open')}</button>}
+                {calcFor === i && (
+                  <DurationCalc unit={s && !/^\d/.test(s.unit) ? s.unit : t('fd_calc_unit')} unitKg={per} heads={lot.heads}
+                    onClose={() => setCalcFor(null)}
+                    onUse={(q, ukg) => { set(i, { qty: q, ...(s && !per ? { unit_kg: ukg } : {}) }); setCalcFor(null); }} />
+                )}
               </div>
             );
           })}
