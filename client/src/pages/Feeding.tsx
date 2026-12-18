@@ -13,10 +13,19 @@ import { Card, ErrorMsg, Field, Modal, Notice, numOrNull, strOrNull, useLoad, us
  */
 
 type Food = 'hay' | 'pellets' | 'lick' | 'banana' | 'glyricidia' | 'bagasse' | 'other';
-type PlanItem = { food: Food; label: string; stock_item_id: string | null; qty: number | null; from_stock: boolean; unit_kg?: number | null };
-type Stock = { id: string; name: string; category: string; unit: string; kg_per_unit: number | null; price_per_unit: number | null; estimated: number | null; days_left: number | null; status: string; rate_per_day: number | null };
+type Nutri = { ref: string | null; ms: number; ufl: number; mat: number };
+type PlanItem = { food: Food; label: string; stock_item_id: string | null; qty: number | null; from_stock: boolean; unit_kg?: number | null;
+  split?: 'lot' | 'age'; qty_young?: number | null; nutri?: Nutri | null };
+type FeedValue = { code: string; group: 'hay' | 'fresh' | 'conc'; name_fr: string; name_en: string; ms: number; ufl: number; mat: number; dom?: boolean };
+type Shares = { adults: number; young: number; app_adult: number | null; app_young: number | null };
+/** Quantité du lot par jour (kg) : « pour tout le lot » = par bête × effectif ; « adultes / jeunes » = chacun sa quantité. */
+const itemTotal = (it: PlanItem, l: { heads: number; shares?: Shares }) => it.split === 'age'
+  ? (it.qty ?? 0) * (l.shares?.adults ?? l.heads) + (it.qty_young ?? 0) * (l.shares?.young ?? 0)
+  : (it.qty ?? 0) * l.heads;
+const isFree = (it: PlanItem) => (it.split === 'age' ? it.qty == null && it.qty_young == null : it.qty == null);
+type Stock = { id: string; name: string; category: string; catalog_code?: string | null; unit: string; kg_per_unit: number | null; price_per_unit: number | null; estimated: number | null; days_left: number | null; status: string; rate_per_day: number | null };
 type Lot = {
-  id: string; name: string; heads: number;
+  id: string; name: string; heads: number; shares?: Shares;
   plan: { items: PlanItem[]; times: string[]; water: boolean; end_date: string | null; ended: boolean } | null;
   pasture: { since: string | null; day: number | null; parcel_id: string | null; parcel_name: string | null } | null;
   given: { batch_id: string | null; source: string; at: string; items: { feed: string; quantity_kg: number; from_stock: boolean }[] } | null;
@@ -54,9 +63,9 @@ function useFmt() {
 function useLotQty(stock: Stock[]) {
   const { num, t } = useApp();
   const { kg } = useFmt();
-  return (it: PlanItem, heads: number) => {
-    if (it.qty === null || it.qty === undefined) return t('fd_free');
-    const total = it.qty * heads;
+  return (it: PlanItem, lot: { heads: number; shares?: Shares }) => {
+    if (isFree(it)) return t('fd_free');
+    const total = itemTotal(it, lot);
     const s = it.stock_item_id ? stock.find((x) => x.id === it.stock_item_id) : null;
     const per = it.unit_kg || s?.kg_per_unit;
     return s && per && per !== 1 ? `${num(total / per, total / per < 10 ? 1 : 0)} ${s.unit}` : kg(total);
@@ -137,7 +146,7 @@ function TodayTab() {
             ) : status === 'given' ? (
               <div className="fd-chips">{l.given!.items.map((g, i) => <span key={i} className="fd-chip done">{g.feed}<small>{g.quantity_kg ? `${num(g.quantity_kg, 1)} kg` : t('fd_free')}</small></span>)}</div>
             ) : l.plan?.items.length ? (
-              <div className="fd-chips">{l.plan.items.map((it, i) => <span key={i} className="fd-chip"><FoodIcon food={it.food} size={20} /> {it.label}<small>{lotQty(it, l.heads)}</small></span>)}</div>
+              <div className="fd-chips">{l.plan.items.map((it, i) => <span key={i} className="fd-chip"><FoodIcon food={it.food} size={20} /> {it.label}<small>{lotQty(it, l)}</small></span>)}</div>
             ) : <p className="muted small">{t('fd_no_plan')}</p>}
             {write && (
               <div className="fd-actions">
@@ -261,7 +270,7 @@ function DurationCalc({ unit, unitKg, heads, onUse, onClose }: { unit: string; u
 
 // ---------------- Ration habituelle ----------------
 function PlanEditor({ lot, stock, onClose, onSaved }: { lot: Lot; stock: Stock[]; onClose: () => void; onSaved: () => void }) {
-  const { t, farm, num } = useApp();
+  const { t, farm, num, lang } = useApp();
   const parcels = useLoad<any[]>(`/farms/${farm!.id}/parcels`);
   const [items, setItems] = useState<PlanItem[]>(lot.plan?.items ?? []);
   const [times, setTimes] = useState<string[]>(lot.plan?.times ?? ['morning']);
@@ -289,18 +298,32 @@ function PlanEditor({ lot, stock, onClose, onSaved }: { lot: Lot; stock: Stock[]
   const summary = useMemo(() => {
     const parts: string[] = []; let last: { name: string; days: number } | null = null;
     for (const it of items) {
-      if (!it.qty) continue;
-      const total = it.qty * lot.heads;
+      const total = itemTotal(it, lot);
+      if (!total) continue;
       const s = it.stock_item_id ? stock.find((x) => x.id === it.stock_item_id) : null;
       const per = it.unit_kg || s?.kg_per_unit;
       parts.push(s && per && per !== 1 ? t('fd_sum_part_units', { kg: num(total, 1), food: it.label.toLowerCase(), u: num(total / per, 1), unit: s.unit }) : t('fd_sum_part', { kg: num(total, 1), food: it.label.toLowerCase() }));
       if (s && per && it.from_stock && s.estimated) { const days = (s.estimated * per) / total; if (!last || days < last.days) last = { name: it.label.toLowerCase(), days }; }
     }
     return { parts, last };
-  }, [items, lot.heads, stock, t, num]);
+  }, [items, lot, stock, t, num]);
   const catalog = FOODS.filter((f) => f !== 'other');
   const [other, setOther] = useState('');
   const [calcFor, setCalcFor] = useState<number | null>(null);
+  const [nutriFor, setNutriFor] = useState<number | null>(null);
+  const [youngAll, setYoungAll] = useState<Record<number, boolean>>({});
+  const values = useLoad<FeedValue[]>('/ref/feed-values');
+  const sh = lot.shares;
+  const hasYoung = !!sh && sh.young > 0 && sh.adults > 0;
+  /** Part estimée d'un adulte et d'un jeune quand l'aliment est donné pour tout le lot. */
+  const perAnimal = (it: PlanItem) => {
+    if (!sh || !hasYoung || it.qty == null || !it.qty) return null;
+    const den = sh.adults * (sh.app_adult ?? 0) + sh.young * (sh.app_young ?? 0);
+    if (!den) return null;
+    const total = it.qty * lot.heads;
+    return { adult: (total * (sh.app_adult ?? 0)) / den, young: (total * (sh.app_young ?? 0)) / den };
+  };
+  const { kg: fmtKg } = useFmt();
   return (
     <Modal title={`${t('fd_plan_title')} — ${lot.name}`} onClose={onClose}>
       <div className="stack fd-editor">
@@ -357,11 +380,59 @@ function PlanEditor({ lot, stock, onClose, onSaved }: { lot: Lot; stock: Stock[]
                     <input inputMode="decimal" onChange={(e) => set(i, { unit_kg: numOrNull(e.target.value) })} aria-label={t('fd_unit_weight', { unit: s.unit })} /> kg</label>}
                   {s && <label className="small fd-check"><input type="checkbox" checked={it.from_stock} onChange={(e) => set(i, { from_stock: e.target.checked })} /> {t('fd_take_stock')}</label>}
                 </div>
-                {it.qty === null
+                {hasYoung && it.food !== 'lick' && (
+                  <span className="segmented fd-split" role="group" aria-label={t('fd_split', { food: it.label })}>
+                    <button type="button" className={it.split !== 'age' ? 'on' : ''} aria-pressed={it.split !== 'age'} onClick={() => set(i, { split: 'lot', qty_young: undefined })}>{t('fd_split_lot')}</button>
+                    <button type="button" className={it.split === 'age' ? 'on' : ''} aria-pressed={it.split === 'age'}
+                      onClick={() => set(i, { split: 'age', qty_young: it.qty == null ? null : Math.round((perAnimal(it)?.young ?? it.qty / 2) * 1000) / 1000, qty: it.qty == null ? null : Math.round((perAnimal(it)?.adult ?? it.qty) * 1000) / 1000 })}>{t('fd_split_age')}</button>
+                  </span>
+                )}
+                {it.split === 'age' && hasYoung ? (
+                  <div className="fd-age">
+                    <div className="fd-age-line">
+                      <span>{t('fd_each_adult')} <small className="muted">({sh!.adults})</small></span>
+                      {it.qty === null
+                        ? <button type="button" className="btn small primary" onClick={() => set(i, { qty: 0.5 })}>{t('fd_free')}</button>
+                        : <span className="fd-qty"><Stepper label={t('fd_adult_qty', { food: it.label })} value={it.qty} onChange={(v) => set(i, { qty: v })} />
+                          <button type="button" className="btn ghost small" onClick={() => set(i, { qty: null })}>{t('fd_free')}</button></span>}
+                    </div>
+                    <div className="fd-age-line">
+                      <span>{t('fd_young_label')} <small className="muted">({sh!.young})</small></span>
+                      {it.qty_young == null
+                        ? <button type="button" className="btn small primary" onClick={() => set(i, { qty_young: 0.25 })}>{t('fd_free')}</button>
+                        : <span className="fd-qty">
+                          <Stepper label={t('fd_young_qty', { food: it.label })} value={youngAll[i] ? Math.round(it.qty_young * sh!.young * 1000) / 1000 : it.qty_young}
+                            onChange={(v) => set(i, { qty_young: youngAll[i] ? Math.round((v / sh!.young) * 1000) / 1000 : v })} />
+                          <button type="button" className="btn ghost small" onClick={() => set(i, { qty_young: null })}>{t('fd_free')}</button></span>}
+                    </div>
+                    {it.qty_young != null && sh!.young > 1 && (
+                      <span className="segmented fd-young-mode" role="group" aria-label={t('fd_young_label')}>
+                        <button type="button" className={!youngAll[i] ? 'on' : ''} aria-pressed={!youngAll[i]} onClick={() => setYoungAll({ ...youngAll, [i]: false })}>{t('fd_per_young')}</button>
+                        <button type="button" className={youngAll[i] ? 'on' : ''} aria-pressed={!!youngAll[i]} onClick={() => setYoungAll({ ...youngAll, [i]: true })}>{t('fd_for_all_young', { n: sh!.young })}</button>
+                      </span>
+                    )}
+                    {youngAll[i] && it.qty_young != null && <small className="muted">{t('fd_young_each_is', { q: fmtKg(it.qty_young) })}</small>}
+                  </div>
+                ) : it.qty === null
                   ? <button type="button" className="btn small primary" onClick={() => set(i, { qty: 0.5 })} title={t('fd_set_qty')}>{t('fd_free')}</button>
                   : <span className="fd-qty"><Stepper label={t('fd_per_head', { food: it.label })} value={it.qty} onChange={(v) => set(i, { qty: v })} />
                     <button type="button" className="btn ghost small" onClick={() => set(i, { qty: null })}>{t('fd_free')}</button></span>}
-                {it.food !== 'lick' && calcFor !== i && <button type="button" className="fd-calc-open" onClick={() => setCalcFor(i)}>🧮 {t('fd_calc_open', { unit: s && !/^\d/.test(s.unit) ? s.unit : t(`fd_calc_unit.${it.food}`) })}</button>}
+                {it.split !== 'age' && perAnimal(it) && (
+                  <div className="fd-share">
+                    <span>{t('fd_each_adult')}</span><b>≈ {fmtKg(perAnimal(it)!.adult)} {t('fd_per_day_short')}</b>
+                    <span>{t('fd_each_young')}</span><b>≈ {fmtKg(perAnimal(it)!.young)} {t('fd_per_day_short')}</b>
+                    <small className="muted">{t('fd_share_hint')}</small>
+                  </div>
+                )}
+                {it.food !== 'lick' && (it.nutri
+                  ? <div className="fd-nutri-on">
+                      <span>🔬 {nutriName(it.nutri, values.data ?? [], t, lang)} · {t('fd_nutri_line', { ufl: num(it.nutri.ufl, 2), mat: num(it.nutri.mat / 10, 1), ms: num(it.nutri.ms, 0) })}</span>
+                      <button type="button" className="btn ghost small" onClick={() => setNutriFor(i)}>{t('edit')}</button>
+                      <button type="button" className="btn ghost small" aria-label={t('fd_nutri_remove')} onClick={() => set(i, { nutri: null })}>✕</button>
+                    </div>
+                  : nutriFor !== i && <button type="button" className="fd-calc-open" onClick={() => setNutriFor(i)}>🔬 {t('fd_nutri_open')}</button>)}
+                {nutriFor === i && <NutriPicker item={it} values={values.data ?? []} suggest={s?.catalog_code ?? null} onClose={() => setNutriFor(null)} onUse={(n) => { set(i, { nutri: n }); setNutriFor(null); }} />}
+                {it.food !== 'lick' && it.split !== 'age' && calcFor !== i && <button type="button" className="fd-calc-open" onClick={() => setCalcFor(i)}>🧮 {t('fd_calc_open', { unit: s && !/^\d/.test(s.unit) ? s.unit : t(`fd_calc_unit.${it.food}`) })}</button>}
                 {calcFor === i && (
                   <DurationCalc unit={s && !/^\d/.test(s.unit) ? s.unit : t(`fd_calc_unit.${it.food}`)} unitKg={per} heads={lot.heads}
                     onClose={() => setCalcFor(null)}
@@ -397,6 +468,56 @@ function PlanEditor({ lot, stock, onClose, onSaved }: { lot: Lot; stock: Stock[]
   );
 }
 
+const nutriName = (n: Nutri, values: FeedValue[], t: (k: string) => string, lang: string) => {
+  const v = n.ref ? values.find((x) => x.code === n.ref) : null;
+  return v ? (lang === 'en' ? v.name_en : v.name_fr) : t('fd_nutri_mine');
+};
+/** Suggestion de valeur nutritive d'après l'article de stock (catalogue) ou le type d'aliment. */
+const FOOD_VALUE: Partial<Record<Food, string>> = { banana: 'F_BANANE', glyricidia: 'F_GLYR', bagasse: 'F_BAGASSE' };
+
+/**
+ * Valeur nutritive (facultative) : repère des tables (foins dont la luzerne, herbes tropicales, concentrés)
+ * ou valeurs de l'analyse de l'éleveur. Sert à estimer l'énergie apportée sur la fiche de chaque animal.
+ */
+function NutriPicker({ item, values, suggest, onUse, onClose }: { item: PlanItem; values: FeedValue[]; suggest: string | null; onUse: (n: Nutri) => void; onClose: () => void }) {
+  const { t, num, lang } = useApp();
+  const name = (v: FeedValue) => (lang === 'en' ? v.name_en : v.name_fr);
+  const sug = suggest ?? FOOD_VALUE[item.food] ?? null;
+  const [code, setCode] = useState<string>(item.nutri ? item.nutri.ref ?? 'mine' : sug && values.some((v) => v.code === sug) ? sug : '');
+  const [mine, setMine] = useState({ ms: item.nutri && !item.nutri.ref ? String(item.nutri.ms) : '', ufl: item.nutri && !item.nutri.ref ? String(item.nutri.ufl).replace('.', ',') : '', mat: item.nutri && !item.nutri.ref ? String(item.nutri.mat) : '' });
+  const v = values.find((x) => x.code === code);
+  const m = { ms: numOrNull(mine.ms), ufl: numOrNull(mine.ufl), mat: numOrNull(mine.mat) };
+  const mineOk = m.ms !== null && m.ms >= 5 && m.ms <= 100 && m.ufl !== null && m.ufl >= 0 && m.ufl <= 2 && m.mat !== null && m.mat >= 0 && m.mat <= 700;
+  const groups: FeedValue['group'][] = item.food === 'hay' ? ['hay', 'fresh', 'conc'] : item.food === 'pellets' ? ['conc', 'hay', 'fresh'] : ['fresh', 'hay', 'conc'];
+  const inp = (k: keyof typeof mine, label: string, unit: string) => (
+    <label className="fd-calc-f">{label}<span className="row nowrap"><input inputMode="decimal" value={mine[k]} aria-label={label} onChange={(e) => setMine({ ...mine, [k]: e.target.value })} /> <small>{unit}</small></span></label>
+  );
+  return (
+    <div className="fd-calc fd-nutri" role="group" aria-label={t('fd_nutri_title')}>
+      <div className="row between"><b>🔬 {t('fd_nutri_title')}</b><button type="button" className="btn ghost small" aria-label={t('close')} onClick={onClose}>✕</button></div>
+      <p className="small muted" style={{ margin: 0 }}>{t('fd_nutri_hint')}</p>
+      <select value={code} aria-label={t('fd_nutri_title')} onChange={(e) => setCode(e.target.value)}>
+        <option value="">—</option>
+        {groups.map((g) => (
+          <optgroup key={g} label={t(`fd_nutri_group.${g}`)}>
+            {values.filter((x) => x.group === g).map((x) => <option key={x.code} value={x.code}>{name(x)}{x.code === sug ? ' ★' : ''}</option>)}
+          </optgroup>
+        ))}
+        <option value="mine">{t('fd_nutri_mine')}</option>
+      </select>
+      {v && <p className="fd-nutri-val">{t('fd_nutri_line', { ufl: num(v.ufl, 2), mat: num(v.mat / 10, 1), ms: num(v.ms, 0) })}</p>}
+      {code === 'mine' && <div className="fd-calc-grid">
+        {inp('ms', t('fd_nutri_ms'), '%')}
+        {inp('ufl', t('fd_nutri_ufl'), t('fd_nutri_per_dm'))}
+        {inp('mat', t('fd_nutri_mat'), t('fd_nutri_g_dm'))}
+      </div>}
+      <button type="button" className="btn primary small" disabled={!(v || (code === 'mine' && mineOk))}
+        onClick={() => onUse(v ? { ref: v.code, ms: v.ms, ufl: v.ufl, mat: v.mat } : { ref: null, ms: m.ms!, ufl: m.ufl!, mat: m.mat! })}>{t('fd_nutri_use')}</button>
+      <small className="muted">{t('fd_nutri_src')}</small>
+    </div>
+  );
+}
+
 // ---------------- « ± Changer » : la ration de ce jour seulement ----------------
 function ChangeSheet({ lot, stock, busy, error, onClose, onGive }: {
   lot: Lot; stock: Stock[]; busy: boolean; error: unknown; onClose: () => void; onGive: (items: (PlanItem & { given: boolean })[]) => void;
@@ -413,10 +534,14 @@ function ChangeSheet({ lot, stock, busy, error, onClose, onGive }: {
           <div key={i} className={`fd-row${it.given ? '' : ' off'}`}>
             <div className="fd-row-name">
               <label className="fd-check"><input type="checkbox" checked={it.given} onChange={(e) => set(i, { given: e.target.checked })} /> <b><FoodIcon food={it.food} size={18} /> {it.label}</b></label>
-              <small>{t('fd_for_lot', { q: lotQty(it, lot.heads) })}</small>
+              <small>{t('fd_for_lot', { q: lotQty(it, lot) })}</small>
               {it.stock_item_id && it.given && <label className="small fd-check"><input type="checkbox" checked={it.from_stock} onChange={(e) => set(i, { from_stock: e.target.checked })} /> {t('fd_take_stock')}</label>}
             </div>
-            {it.given && it.qty !== null && <Stepper label={t('fd_per_head', { food: it.label })} value={it.qty} onChange={(v) => set(i, { qty: v })} />}
+            {it.given && it.split !== 'age' && it.qty !== null && <Stepper label={t('fd_per_head', { food: it.label })} value={it.qty} onChange={(v) => set(i, { qty: v })} />}
+            {it.given && it.split === 'age' && <span className="fd-age-steps">
+              {it.qty !== null && <span><small>{t('fd_each_adult')}</small><Stepper label={t('fd_adult_qty', { food: it.label })} value={it.qty} onChange={(v) => set(i, { qty: v })} /></span>}
+              {it.qty_young != null && <span><small>{t('fd_each_young')}</small><Stepper label={t('fd_young_qty', { food: it.label })} value={it.qty_young} onChange={(v) => set(i, { qty_young: v })} /></span>}
+            </span>}
           </div>
         ))}
         <ErrorMsg error={error} />

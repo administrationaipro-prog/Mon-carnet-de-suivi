@@ -6,6 +6,7 @@ import { bad, conflict, notFound } from '../lib/errors.js';
 import { recordHistory } from '../lib/audit.js';
 import { addDays, daysBetween, round } from '../lib/indicators.js';
 import { checkStockAlert, itemEstimate } from '../lib/stockAlerts.js';
+import { animalRation, composition, itemTotalKg, lotShares, type Beast } from '../lib/ration.js';
 
 /**
  * Alimentation au quotidien : une ration habituelle par lot, « Donné » en un toucher.
@@ -27,6 +28,12 @@ const zItem = z.object({
   qty: z.number().min(0).max(100).nullable().optional(), // kg par bête et par jour ; vide = à volonté
   from_stock: z.boolean().default(true),
   unit_kg: z.number().positive().max(10000).nullable().optional(), // poids d'une unité du stock (botte, sac)
+  split: z.enum(['lot', 'age']).optional(), // « pour tout le lot » (partagé selon l'appétit) ou « adultes / jeunes »
+  qty_young: z.number().min(0).max(100).nullable().optional(), // kg par jeune et par jour (mode adultes / jeunes)
+  nutri: z.object({ // valeur nutritive (facultative) : repère des tables ou analyse de l'éleveur
+    ref: z.string().trim().max(20).nullable(),
+    ms: z.number().min(5).max(100), ufl: z.number().min(0).max(2), mat: z.number().min(0).max(700),
+  }).nullable().optional(),
 });
 type Item = z.infer<typeof zItem>;
 
@@ -47,6 +54,19 @@ async function headsByLot(c: Ctx): Promise<Map<string, number>> {
   const r = await c.db.query(`select lot_id, count(*)::int n from animals where farm_id = $1 and status = 'active' and lot_id is not null group by lot_id`, [fid(c)]);
   return new Map(r.rows.map((x) => [x.lot_id, x.n]));
 }
+/** Animaux présents, avec leur dernière pesée (pour la part de chacun). */
+async function herdBeasts(c: Ctx): Promise<Beast[]> {
+  return (await c.db.query(
+    `select a.id, a.internal_id, a.name, a.sex, a.species, a.birth_date, a.dam_id, a.lot_id, b.birth_weight_kg as birth_weight,
+            (select w.weight_kg from weighings w where w.animal_id = a.id order by w.date desc, w.created_at desc limit 1) as weight
+       from animals a left join births b on b.animal_id = a.id
+      where a.farm_id = $1 and a.status = 'active'`, [fid(c)])).rows;
+}
+function compoByLot(herd: Beast[], d: string) {
+  const by = new Map<string, Beast[]>();
+  for (const b of herd) if (b.lot_id) by.set(b.lot_id, [...(by.get(b.lot_id) ?? []), b]);
+  return { by, compo: (lot: string) => composition(by.get(lot) ?? [], d) };
+}
 /** Articles de stock avec le poids d'une unité (saisi, sinon celui du produit, sinon 1 si l'unité est le kg). */
 async function stockItems(c: Ctx) {
   const r = await c.db.query(
@@ -61,14 +81,15 @@ const planActive = (p: any, d: string) => !p.pasture && (!p.end_date || p.end_da
 
 /** Recalcule la consommation prévue de chaque article d'après les rations (utilisée pour estimer les jours restants). */
 export async function refreshPlanRates(c: Ctx) {
-  const [plans, heads, items] = await seq(
-    () => c.db.query('select * from feeding_plans where farm_id = $1', [fid(c)]), () => headsByLot(c), () => stockItems(c));
+  const [plans, herd, items] = await seq(
+    () => c.db.query('select * from feeding_plans where farm_id = $1', [fid(c)]), () => herdBeasts(c), () => stockItems(c));
+  const { compo } = compoByLot(herd, today());
   const kg = new Map(items.map((i) => [i.id, i.kg_per_unit as number | null]));
   const rate = new Map<string, number>();
   for (const p of plans.rows) for (const it of p.items as Item[]) {
     if (!it.stock_item_id || !it.from_stock || !kg.has(it.stock_item_id)) continue;
     const per = kg.get(it.stock_item_id);
-    const add = planActive(p, today()) && it.qty && per ? (it.qty * (heads.get(p.lot_id) ?? 0)) / per : 0;
+    const add = planActive(p, today()) && per ? itemTotalKg(it, compo(p.lot_id)) / per : 0;
     rate.set(it.stock_item_id, (rate.get(it.stock_item_id) ?? 0) + add);
   }
   for (const i of items) {
@@ -83,7 +104,7 @@ async function stockSummary(c: Ctx) {
   for (const i of items) {
     if (i.category === 'health' || i.category === 'bedding') continue;
     const e = await itemEstimate(c.db, i, today());
-    out.push({ id: i.id, name: i.name, category: i.category, unit: i.unit, kg_per_unit: i.kg_per_unit, price_per_unit: i.price_per_unit,
+    out.push({ id: i.id, name: i.name, category: i.category, catalog_code: i.catalog_code, unit: i.unit, kg_per_unit: i.kg_per_unit, price_per_unit: i.price_per_unit,
       estimated: e.estimated, days_left: e.days_left, status: e.status, rate_per_day: e.rate_per_day });
   }
   return out;
@@ -104,6 +125,8 @@ feedingRouter.get('/feeding/today', h(async (c) => {
                   order by created_at`, [fid(c), date]),
     () => stockSummary(c),
   );
+  const herd = await herdBeasts(c);
+  const { by } = compoByLot(herd, date);
   const planBy = new Map(plans.rows.map((p) => [p.lot_id, p]));
   const noLot = (await c.db.query(`select count(*)::int n from animals where farm_id = $1 and status = 'active' and lot_id is null`, [fid(c)])).rows[0].n;
   const out = lots.rows.filter((l) => heads.get(l.id) || planBy.has(l.id)).map((l) => {
@@ -111,7 +134,7 @@ feedingRouter.get('/feeding/today', h(async (c) => {
     const ev = given.rows.filter((g) => g.lot_id === l.id);
     const batch = ev.find((g) => g.batch_id)?.batch_id ?? null;
     return {
-      id: l.id, name: l.name, heads: heads.get(l.id) ?? 0,
+      id: l.id, name: l.name, heads: heads.get(l.id) ?? 0, shares: lotShares(by.get(l.id) ?? [], herd, date),
       plan: p ? { items: p.items, times: p.times, water: p.water, end_date: p.end_date, ended: !!p.end_date && p.end_date < date } : null,
       pasture: p?.pasture ? { since: p.pasture_since, day: p.pasture_since ? daysBetween(p.pasture_since, date) + 1 : null, parcel_id: p.parcel_id, parcel_name: p.parcel_name } : null,
       given: ev.length ? { batch_id: batch, source: ev[0].source ?? 'manual', at: ev[0].created_at, items: ev.map((g) => ({ feed: g.feed, quantity_kg: g.quantity_kg, cost_eur: g.cost_eur, from_stock: !!g.stock_movement_id })) } : null,
@@ -130,7 +153,9 @@ feedingRouter.put('/feeding/plans/:lotId', h(async (c) => {
     if (it.stock_item_id && !items.some((i) => i.id === it.stock_item_id)) throw bad('unknown_stock_item');
     if (it.stock_item_id && it.unit_kg) await c.db.query('update stock_items set unit_kg = $2 where id = $1', [it.stock_item_id, it.unit_kg]);
   }
-  const clean = b.items.map(({ unit_kg: _u, ...it }) => ({ ...it, stock_item_id: it.stock_item_id ?? null, qty: it.qty ?? null, from_stock: !!it.stock_item_id && it.from_stock }));
+  const clean = b.items.map(({ unit_kg: _u, split, qty_young, nutri, ...it }) => ({
+    ...it, stock_item_id: it.stock_item_id ?? null, qty: it.qty ?? null, from_stock: !!it.stock_item_id && it.from_stock,
+    split: split ?? 'lot', ...(split === 'age' ? { qty_young: qty_young ?? null } : {}), nutri: nutri ?? null }));
   await c.db.query(
     `insert into feeding_plans (farm_id, lot_id, items, times, water, end_date, author_id) values ($1,$2,$3,$4,$5,$6,$7)
      on conflict (farm_id, lot_id) do update set items = excluded.items, times = excluded.times, water = excluded.water, end_date = excluded.end_date,
@@ -223,14 +248,15 @@ feedingRouter.post('/feeding/give', h(async (c) => {
   if (!items.length) throw bad('nothing_given');
   const dup = await c.db.query(`select 1 from feeding_events where farm_id = $1 and lot_id = $2 and start_date = $3 and source in ('plan','change') limit 1`, [fid(c), lot.id, date]);
   if (dup.rowCount) throw conflict('already_given');
-  const heads = (await headsByLot(c)).get(lot.id) ?? 0;
+  const cp = compoByLot(await herdBeasts(c), date).compo(lot.id);
+  const heads = cp.heads;
   if (!heads) throw bad('lot_empty');
   const stock = new Map((await stockItems(c)).map((i) => [i.id, i]));
   const batch = randomUUID();
   const times = (plan?.times ?? ['morning']).map((t: string) => (t === 'evening' ? 'soir' : 'matin')).join(' + ');
   const withdrawn: { item_id: string; name: string; unit: string; units: number }[] = [];
   for (const it of items) {
-    const kg = it.qty ? round(it.qty * heads, 3) : 0;
+    const kg = round(itemTotalKg(it, cp), 3);
     const si = it.stock_item_id ? stock.get(it.stock_item_id) : null;
     if (it.stock_item_id && !si) throw bad('unknown_stock_item');
     let movement: string | null = null, cost: number | null = null;
@@ -245,7 +271,7 @@ feedingRouter.post('/feeding/give', h(async (c) => {
     await c.db.query(
       `insert into feeding_events (farm_id, lot_id, feed, quantity_kg, kind, frequency, water, start_date, cost_eur, note, author_id, batch_id, source, stock_item_id, stock_movement_id, heads)
        values ($1,$2,$3,$4,'distributed',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-      [fid(c), lot.id, it.label, kg, times, plan?.water ? 'à volonté' : null, date, cost, it.qty ? b.note : (b.note ?? 'à volonté'), c.user.id, batch, source, si?.id ?? null, movement, heads]);
+      [fid(c), lot.id, it.label, kg, times, plan?.water ? 'à volonté' : null, date, cost, kg ? b.note : (b.note ?? 'à volonté'), c.user.id, batch, source, si?.id ?? null, movement, heads]);
   }
   for (const w of withdrawn) await checkStockAlert(c.db, (await c.db.query('select * from stock_items where id = $1', [w.item_id])).rows[0]);
   await refreshPlanRates(c);
@@ -309,5 +335,34 @@ feedingRouter.get('/feeding/week', h(async (c) => {
     month: { month, from: mStart, kg: round(mon.rows[0].kg ?? 0, 1), cost, head_days: headDays,
       cost_per_head_day: cost !== null && headDays ? round(cost / headDays, 2) : null,
       stock: units.rows.map((u) => ({ ...u, units: round(u.units, 2), cost: u.cost === null ? null : round(u.cost, 2) })) },
+  };
+}));
+
+// ---------- Ration estimée d'un animal (fiche de l'animal) ----------
+feedingRouter.get('/animals/:animalId/ration', h(async (c) => {
+  await farmAccess(c, fid(c), 'read');
+  const id = c.req.params.animalId as string;
+  if (!isUuid(id)) throw notFound('animal_not_found');
+  const d = today();
+  const herd = await herdBeasts(c);
+  const me = herd.find((b) => b.id === id);
+  if (!me) {
+    if ((await c.db.query('select 1 from animals where id = $1 and farm_id = $2', [id, fid(c)])).rowCount) return { status: 'inactive' };
+    throw notFound('animal_not_found');
+  }
+  if (!me.lot_id) return { status: 'no_lot' };
+  const lot = (await c.db.query('select id, name from lots where id = $1', [me.lot_id])).rows[0];
+  const plan = (await c.db.query('select * from feeding_plans where farm_id = $1 and lot_id = $2', [fid(c), me.lot_id])).rows[0];
+  const base = { lot: { id: lot.id, name: lot.name } };
+  if (plan?.pasture) return { status: 'pasture', ...base };
+  if (!plan || !(plan.items as any[]).length) return { status: 'no_plan', ...base };
+  if (plan.end_date && plan.end_date < d) return { status: 'ended', ...base };
+  const mates = herd.filter((b) => b.lot_id === me.lot_id);
+  const out = animalRation(me, mates, herd, plan.items, d);
+  const damId = out.profile.dam_id;
+  const dam = damId ? herd.find((b) => b.id === damId)! : null;
+  return {
+    status: 'ok', ...base, ...out,
+    dam: dam ? { id: dam.id, internal_id: dam.internal_id, items: animalRation(dam, mates, herd, plan.items, d).items.map((x) => ({ label: x.label, kg: x.kg, free: x.free })) } : null,
   };
 }));
