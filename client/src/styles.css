@@ -1565,3 +1565,5 @@ div.fi-op-btn { cursor: default; }
 .rc-cover.low .rc-bar i { background: #c9822b; }
 .rc-cover.ok .rc-bar i { background: #3f8f4e; }
 .rc-cover.high .rc-bar i { background: #3b78b5; }
+/* « Modifier la ration » : toujours visible, sur toute la largeur de la carte du lot */
+.fd-actions .fd-edit-plan { flex-basis: 100%; justify-content: center; }
