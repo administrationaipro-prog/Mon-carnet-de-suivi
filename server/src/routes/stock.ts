@@ -27,6 +27,14 @@ const zItem = z.object({
   catalog_code: z.string().trim().max(20).nullable().optional(), // entrée du catalogue des aliments
 }).refine((v) => !!v.consumption_qty === !!v.consumption_days, { message: 'consumption_incomplete', path: ['consumption_days'] });
 
+/** Prix saisi hors taxe + taux de TVA → prix payé TTC (par unité). Sans HT : le prix saisi est déjà TTC. */
+const zVat = { unit_price_ht: z.number().min(0).max(100000).nullable().optional(), vat_rate: z.number().min(0).max(30).nullable().optional() };
+function priceTtc(b: { unit_price?: number | null; unit_price_ht?: number | null; vat_rate?: number | null }) {
+  if (b.unit_price_ht === null || b.unit_price_ht === undefined) return { ttc: b.unit_price ?? null, ht: null, rate: null };
+  if (b.vat_rate === null || b.vat_rate === undefined) throw bad('vat_rate_required');
+  return { ttc: Math.round(b.unit_price_ht * (1 + b.vat_rate / 100) * 10000) / 10000, ht: b.unit_price_ht, rate: b.vat_rate };
+}
+
 async function getItem(c: Ctx, id: string) {
   if (!isUuid(id)) throw notFound();
   const { rows } = await c.db.query('select * from stock_items where id = $1 and farm_id = $2 and active', [id, fid(c)]);
@@ -63,19 +71,21 @@ stockRouter.post('/stock', h(async (c) => {
   await farmAccess(c, fid(c), 'write');
   // purchase : article créé par un achat (hors boutique) → premier mouvement = entrée au prix payé, sinon inventaire initial
   const b = parse(zItem.and(z.object({ quantity: z.number().min(0).max(1000000), date: zDate.optional(),
-    purchase: z.object({ supplier: zOptText(120) }).optional() })), c.req.body);
+    purchase: z.object({ supplier: zOptText(120) }).optional(), ...zVat })), c.req.body);
+  const pr = priceTtc(b);
+  const itemPrice = pr.ttc === null ? null : Math.round(pr.ttc * 100) / 100;
   if (b.date && b.date > today()) throw bad('date_in_future');
   if (b.purchase && b.quantity <= 0) throw bad('quantity_not_positive');
   await checkProduct(c, b.product_id);
   await checkCatalog(c, b.catalog_code);
   const { rows } = await c.db.query(
-    `insert into stock_items (farm_id, name, category, unit, consumption_qty, consumption_days, alert_units, lead_days, product_id, unit_kg, unit_price, catalog_code)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning *`,
+    `insert into stock_items (farm_id, name, category, unit, consumption_qty, consumption_days, alert_units, lead_days, product_id, unit_kg, unit_price, catalog_code, vat_rate)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning *`,
     [fid(c), b.name, b.category, b.unit, b.consumption_qty ?? null, b.consumption_days ?? null, b.alert_units, b.lead_days, b.product_id ?? null,
-      b.unit_kg ?? null, b.unit_price ?? null, b.catalog_code || null]);
+      b.unit_kg ?? null, itemPrice, b.catalog_code || null, pr.rate]);
   if (b.purchase) {
-    await c.db.query(`insert into stock_movements (farm_id, item_id, type, quantity, date, note, author_id, unit_price) values ($1,$2,'in',$3,$4,$5,$6,$7)`,
-      [fid(c), rows[0].id, b.quantity, b.date ?? today(), b.purchase.supplier ? `Achat · ${b.purchase.supplier}` : 'Achat', c.user.id, b.unit_price ?? null]);
+    await c.db.query(`insert into stock_movements (farm_id, item_id, type, quantity, date, note, author_id, unit_price, unit_price_ht, vat_rate) values ($1,$2,'in',$3,$4,$5,$6,$7,$8,$9)`,
+      [fid(c), rows[0].id, b.quantity, b.date ?? today(), b.purchase.supplier ? `Achat · ${b.purchase.supplier}` : 'Achat', c.user.id, pr.ttc, pr.ht, pr.rate]);
   } else {
     await c.db.query(`insert into stock_movements (farm_id, item_id, type, quantity, date, note, author_id) values ($1,$2,'count',$3,$4,$5,$6)`,
       [fid(c), rows[0].id, b.quantity, b.date ?? today(), 'Stock initial', c.user.id]);
@@ -115,16 +125,18 @@ stockRouter.post('/stock/:id/movements', h(async (c) => {
   await farmAccess(c, fid(c), 'write');
   const it = await getItem(c, c.req.params.id as string);
   const b = parse(z.object({ type: z.enum(['count', 'in', 'out']), quantity: z.number().min(0).max(1000000), date: zDate.optional(), note: zOptText(300),
-    unit_price: z.number().min(0).max(100000).nullable().optional() }), c.req.body);
+    unit_price: z.number().min(0).max(100000).nullable().optional(), ...zVat }), c.req.body);
+  const pr = b.type === 'in' ? priceTtc(b) : { ttc: null, ht: null, rate: null };
   const date = b.date ?? today();
   if (date > today()) throw bad('date_in_future');
   if (b.type !== 'count' && b.quantity <= 0) throw bad('quantity_not_positive');
   // Prix payé à l'entrée (pour « Mes comptes ») : celui saisi, sinon le prix unitaire de l'article
-  const price = b.type === 'in' ? (b.unit_price ?? (it.unit_price !== null && it.unit_price !== undefined ? Number(it.unit_price) : null)) : null;
-  await c.db.query(`insert into stock_movements (farm_id, item_id, type, quantity, date, note, author_id, unit_price) values ($1,$2,$3,$4,$5,$6,$7,$8)`,
-    [fid(c), it.id, b.type, b.quantity, date, b.note, c.user.id, price]);
+  const price = b.type === 'in' ? (pr.ttc ?? (it.unit_price !== null && it.unit_price !== undefined ? Number(it.unit_price) : null)) : null;
+  await c.db.query(`insert into stock_movements (farm_id, item_id, type, quantity, date, note, author_id, unit_price, unit_price_ht, vat_rate) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+    [fid(c), it.id, b.type, b.quantity, date, b.note, c.user.id, price, pr.ht, pr.rate]);
   if (b.type !== 'out') await c.db.query('update stock_items set last_alert_at = null where id = $1', [it.id]); // alerte réarmée
-  if (b.type === 'in' && b.unit_price !== null && b.unit_price !== undefined) await c.db.query('update stock_items set unit_price = $2 where id = $1', [it.id, b.unit_price]); // dernier prix payé
+  if (b.type === 'in' && pr.ttc !== null) // dernier prix payé (TTC) et dernier taux de TVA
+    await c.db.query('update stock_items set unit_price = $2, vat_rate = $3 where id = $1', [it.id, Math.round(pr.ttc * 100) / 100, pr.rate]);
   const fresh = (await c.db.query('select * from stock_items where id = $1', [it.id])).rows[0];
   await checkStockAlert(c.db, fresh);
   return withEstimate(c, (await c.db.query('select * from stock_items where id = $1', [it.id])).rows[0]);

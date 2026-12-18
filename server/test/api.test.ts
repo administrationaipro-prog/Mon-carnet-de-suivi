@@ -581,6 +581,23 @@ describe('Catalogue des aliments et achat hors boutique', () => {
     expect(Number(pu.body.unit_kg)).toBe(22);
     expect(pu.body.catalog_code).toBe('HAY_LUZ');
   });
+  it('prix de la facture hors taxe + TVA : TTC calculé, HT et taux conservés', async () => {
+    const r = await post(F, `/api/farms/${F.farmId}/stock`, { name: 'Granulés chèvres', category: 'feed', unit: 'sac', unit_kg: 25, catalog_code: 'FEED_CHEV',
+      unit_price_ht: 18.5, vat_rate: 10, quantity: 4, purchase: { supplier: 'Coop' } });
+    expect(r.status).toBe(200);
+    expect(Number(r.body.unit_price)).toBe(20.35);
+    expect(Number(r.body.vat_rate)).toBe(10);
+    const mv = (await F.get(`/api/farms/${F.farmId}/stock/${r.body.id}/movements`)).body[0];
+    expect(mv).toMatchObject({ type: 'in' });
+    expect([Number(mv.unit_price_ht), Number(mv.vat_rate), Number(mv.unit_price)]).toEqual([18.5, 10, 20.35]);
+    // 3 sacs à 9,09 € HT, TVA 5,5 % : pas d'arrondi au centime par sac (total facture 28,77 €)
+    const m2 = await post(F, `/api/farms/${F.farmId}/stock/${r.body.id}/movements`, { type: 'in', quantity: 3, unit_price_ht: 9.09, vat_rate: 5.5 });
+    expect(m2.status).toBe(200);
+    const last = (await F.get(`/api/farms/${F.farmId}/stock/${r.body.id}/movements`)).body[0];
+    expect(Math.round(3 * Number(last.unit_price) * 100) / 100).toBe(28.77);
+    expect((await post(F, `/api/farms/${F.farmId}/stock/${r.body.id}/movements`, { type: 'in', quantity: 1, unit_price_ht: 10 })).body.error).toBe('vat_rate_required');
+    expect((await post(F, `/api/farms/${F.farmId}/stock/${r.body.id}/movements`, { type: 'in', quantity: 1, unit_price_ht: 10, vat_rate: 45 })).status).toBe(400);
+  });
   it('contrôles : code inconnu, achat à quantité nulle', async () => {
     expect((await post(F, `/api/farms/${F.farmId}/stock`, { name: 'X', category: 'hay', unit: 'kg', quantity: 1, catalog_code: 'NOPE' })).body.error).toBe('unknown_catalog_code');
     expect((await post(F, `/api/farms/${F.farmId}/stock`, { name: 'X', category: 'hay', unit: 'kg', quantity: 0, purchase: {} })).body.error).toBe('quantity_not_positive');

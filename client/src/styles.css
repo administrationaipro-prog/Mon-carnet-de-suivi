@@ -1512,3 +1512,8 @@ div.fi-op-btn { cursor: default; }
 .stepper input { flex: 1; min-width: 0; border: 0; text-align: center; font-size: 1.2rem; font-weight: 800; border-radius: 0; }
 .buy-total { display: flex; justify-content: space-between; align-items: baseline; padding: .6rem .8rem; border-radius: 12px; background: var(--surface-2); }
 .buy-total b { font-size: 1.3rem; }
+
+.buy-total.vat { display: grid; grid-template-columns: 1fr auto; gap: .2rem .8rem; align-items: baseline; }
+.buy-total.vat > span { color: var(--muted); font-size: .92rem; }
+.vat-other { display: inline-flex; align-items: center; gap: .3rem; font-weight: 700; color: var(--muted); }
+.vat-other input { width: 8.5rem; }

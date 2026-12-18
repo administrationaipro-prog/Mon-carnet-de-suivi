@@ -1475,3 +1475,15 @@ insert into feed_catalog (code, category, name_fr, name_en, units, region, sort)
   ('BED_BAGASSE','bedding', 'Bagasse de canne', 'Sugarcane bagasse', '[{"unit":"balle","kg":20},{"unit":"sac","kg":15}]', 'dom', 84)
 on conflict (code) do update set category = excluded.category, name_fr = excluded.name_fr, name_en = excluded.name_en, units = excluded.units, region = excluded.region, sort = excluded.sort;
 alter table stock_items add column if not exists catalog_code text references feed_catalog(code) on delete set null;
+
+-- ---------- Prix d'achat hors taxe + TVA (facture HT) ----------
+-- unit_price reste le prix payé TTC (repris dans « Mes comptes ») ; HT et taux gardés pour l'historique.
+alter table stock_movements add column if not exists unit_price_ht numeric(12,4) check (unit_price_ht is null or unit_price_ht >= 0);
+alter table stock_movements add column if not exists vat_rate numeric(5,2) check (vat_rate is null or (vat_rate >= 0 and vat_rate <= 30));
+alter table stock_items add column if not exists vat_rate numeric(5,2) check (vat_rate is null or (vat_rate >= 0 and vat_rate <= 30));
+do $$ begin
+  -- TTC calculé depuis le HT : 4 décimales pour que quantité × prix retombe sur le total de la facture
+  if (select numeric_scale from information_schema.columns where table_name = 'stock_movements' and column_name = 'unit_price') < 4 then
+    alter table stock_movements alter column unit_price type numeric(12,4);
+  end if;
+end $$;
