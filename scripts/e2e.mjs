@@ -892,7 +892,17 @@ try {
   if (!(await fdlg.locator('.fd-tile', { hasText: 'Bananes vertes' }).locator('svg').count())) throw new Error('la banane verte doit être dessinée (pas l’émoji jaune)');
   if (await fdlg.getByLabel('Poids d’1 botte :').count()) await fdlg.getByLabel('Poids d’1 botte :').fill('20');
   await fdlg.locator('.fd-row', { hasText: 'Foin' }).locator('output').click();
-  await fdlg.getByRole('textbox', { name: 'Foin par bête et par jour' }).fill('2');
+  await fdlg.getByRole('textbox', { name: 'Foin par bête et par jour' }).fill('3');
+  // estimation de l'éleveur : 1 botte de 20 kg dure 5 jours pour 2 bêtes → 2 kg par bête et par jour
+  const foinRow = fdlg.locator('.fd-row', { hasText: 'Foin' });
+  await foinRow.getByRole('button', { name: /combien de jours dure/ }).click();
+  const calc = foinRow.getByRole('group', { name: 'Je sais combien de temps ça dure' });
+  if (await calc.getByLabel('Poids d’une unité (kg)').inputValue() !== '20') throw new Error('le poids de la botte doit être repris');
+  if (await calc.getByLabel('Nombre de bêtes').inputValue() !== '2') throw new Error('le nombre de bêtes du lot doit être repris');
+  await calc.getByLabel('Nombre de jours').fill('5');
+  await calc.getByText('2 kg par bête et par jour').waitFor();
+  await calc.getByRole('button', { name: 'Utiliser ce calcul' }).click();
+  await foinRow.locator('output', { hasText: /^2 kg$/ }).waitFor();
   await fdlg.getByRole('button', { name: /Soir/ }).click();
   await fdlg.getByText('Pour 2 bêtes').waitFor();
   await shot(desk, '16b-ration-habituelle');
