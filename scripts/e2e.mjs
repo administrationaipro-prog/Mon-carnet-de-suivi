@@ -198,6 +198,7 @@ try {
   await farmer.getByLabel('Coût (€)').fill('18.50');
   await farmer.getByLabel('Début').fill('2026-11-01');
   await farmer.getByRole('button', { name: 'Ajouter' }).click();
+  await farmer.getByLabel('Quantité (kg)').waitFor({ state: 'detached' }); // enregistré avant de changer d'onglet
   await farmer.getByRole('tab', { name: 'Semaine' }).click();
   await expectText(farmer, 'Granulé');
   log('Lot créé et ration enregistrée (distribuée, base brute, coût)');
@@ -974,6 +975,82 @@ try {
   await shot(desk, '16e-guide');
   await desk.setViewportSize({ width: 1366, height: 900 });
   log('Alimentation : ration réglée une fois (banane verte), « Donné » d’un toucher retire le foin du stock, annulé, ration du jour changée sans retrait, pâturage puis retour ; barre du bas : Registre et Alimentation ; Guide d’utilisation depuis le menu');
+
+  // ---------- Ration par adulte et par jeune : part de chacun estimée, valeur nutritive, fiche de l'agneau ----------
+  await desk.setViewportSize({ width: 390, height: 860 });
+  {
+    const day0 = new Date().toISOString().slice(0, 10);
+    const d85 = new Date(Date.now() - 85 * 864e5).toISOString().slice(0, 10);
+    const nursery = (await post(`/farms/${farmId}/lots`, { name: 'Nursery E2E' })).body;
+    const lambIds = [], damIds = [];
+    for (const i of [1, 2]) {
+      const m = (await post(`/farms/${farmId}/animals`, { internal_id: `MERE-N${i}`, sex: 'F', birth_date: '2023-01-01', breed_code: 'BLACKBELLY', lot_id: nursery.id })).body;
+      await post(`/farms/${farmId}/animals/${m.id}/weighings`, { date: day0, weight_kg: 45 });
+      const a = (await post(`/farms/${farmId}/animals`, { internal_id: `AGN-N${i}`, sex: 'M', birth_date: d85, breed_code: 'BLACKBELLY', lot_id: nursery.id, dam_id: m.id })).body;
+      await post(`/farms/${farmId}/animals/${a.id}/weighings`, { date: day0, weight_kg: 15 });
+      lambIds.push(a.id); damIds.push(m.id);
+    }
+    await desk.goto(`${BASE}/feeding`);
+    const nl = desk.locator('.fd-lot', { hasText: 'Nursery E2E' });
+    await nl.getByRole('button', { name: 'Régler la ration' }).click();
+    const nd = desk.getByRole('dialog');
+    await nd.getByRole('button', { name: /^Foin [\d,]+ botte$/ }).click();
+    await nd.locator('.fd-tile', { hasText: 'Granulé' }).click();
+    // foin pour tout le lot : 1 botte de 20 kg dure 5 jours pour les 4 → partagé selon l'appétit
+    const fr = nd.locator('.fd-row', { hasText: 'Foin' });
+    await fr.getByRole('button', { name: /combien de jours dure 1 botte/ }).click();
+    const c2 = fr.getByRole('group', { name: 'Je sais combien de temps ça dure' });
+    if (await c2.getByLabel('Nombre de bêtes').inputValue() !== '4') throw new Error('les 4 bêtes du lot doivent être reprises');
+    await c2.getByLabel('Nombre de jours').fill('5');
+    await c2.getByRole('button', { name: 'Utiliser ce calcul' }).click();
+    const share = fr.locator('.fd-share');
+    await share.getByText('≈ 1,57 kg / jour').waitFor(); // brebis qui allaite : 3 % de 45 kg
+    await share.getByText('≈ 435 g / jour').waitFor();   // agneau de 3 mois sous la mère : 2,5 % de 15 kg
+    // valeur nutritive du foin : herbe Louisiane (repère des tables)
+    await fr.getByRole('button', { name: /Valeur nutritive/ }).click();
+    await fr.getByRole('combobox', { name: 'Valeur nutritive' }).selectOption({ label: 'Foin d\'herbe Louisiane' });
+    await fr.getByText(/^0,5 UFL · 6 % protéines/).waitFor();
+    await fr.getByRole('button', { name: 'Utiliser cette valeur' }).click();
+    await fr.locator('.fd-nutri-on', { hasText: 'Foin d\'herbe Louisiane' }).waitFor();
+    // granulés : 500 g par adulte, 250 g pour les 2 jeunes
+    const gr = nd.locator('.fd-row', { hasText: 'Granulé' });
+    await gr.getByRole('button', { name: 'Adultes / Jeunes' }).click();
+    await gr.getByRole('group', { name: 'Granulé par adulte et par jour' }).locator('output').click();
+    await gr.getByRole('textbox', { name: 'Granulé par adulte et par jour' }).fill('500');
+    await gr.getByRole('button', { name: 'OK' }).click();
+    await gr.getByRole('button', { name: 'pour les 2' }).click();
+    await gr.getByRole('group', { name: 'Granulé pour les jeunes, par jour' }).locator('output').click();
+    await gr.getByRole('textbox', { name: 'Granulé pour les jeunes, par jour' }).fill('250');
+    await gr.getByRole('button', { name: 'OK' }).click();
+    await gr.getByText('soit 125 g par jeune').waitFor();
+    await gr.getByRole('button', { name: /Valeur nutritive/ }).click();
+    await gr.getByRole('combobox', { name: 'Valeur nutritive' }).selectOption({ label: 'Orge' });
+    await gr.getByRole('button', { name: 'Utiliser cette valeur' }).click();
+    await nd.getByText(/Pour 4 bêtes/).waitFor();
+    await shot(desk, '16f-ration-adultes-jeunes');
+    await nd.getByRole('button', { name: 'Enregistrer la ration' }).click();
+    await nl.getByText('à donner').waitFor();
+    // fiche de l'agneau : sa part estimée, sa mère, l'énergie apportée (le lait complète)
+    await desk.goto(`${BASE}/herd/${lambIds[0]}`);
+    const rc = desk.locator('.card', { has: desk.getByRole('heading', { name: 'Sa ration du jour (estimée)' }) });
+    await rc.locator('.rc-items li', { hasText: 'Foin' }).getByText('≈ 435 g').waitFor();
+    await rc.locator('.rc-items li', { hasText: 'Granulé' }).getByText('≈ 125 g').waitFor();
+    await rc.getByText('sous la mère').waitFor();
+    await rc.getByRole('link', { name: 'MERE-N1' }).waitFor();
+    await rc.getByText(/Le lait de sa mère apporte le reste/).waitFor();
+    await rc.scrollIntoViewIfNeeded();
+    await shot(desk, '16g-fiche-ration-agneau');
+    // fiche de la mère : énergie apportée face au besoin estimé
+    await desk.goto(`${BASE}/herd/${damIds[0]}`);
+    const rm = desk.locator('.card', { has: desk.getByRole('heading', { name: 'Sa ration du jour (estimée)' }) });
+    await rm.getByText('allaite 1 petit(s)').waitFor();
+    await rm.locator('.rc-cover').getByText(/\d+ %/).waitFor();
+    await rm.getByText(/du besoin estimé/).waitFor();
+    await rm.scrollIntoViewIfNeeded();
+    await shot(desk, '16h-fiche-ration-mere');
+  }
+  await desk.setViewportSize({ width: 1366, height: 900 });
+  log('Ration par adulte et par jeune : foin pour tout le lot partagé selon l’appétit (brebis qui allaite / agneau sous la mère), granulés 500 g par adulte et 250 g pour les 2 jeunes, valeur nutritive (herbe Louisiane, orge) ; fiche de l’agneau et de la mère');
 
   // ---------- Fiche de cession : vente puis fiche pour l'acheteur depuis le registre et la fiche ----------
   await desk.setViewportSize({ width: 390, height: 860 });

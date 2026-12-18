@@ -5,6 +5,7 @@ import { del, patch, put, todayIso } from '../api';
 import { Icon } from '../components/Icon';
 import { InbreedingGauge, levelChip } from '../components/InbreedingGauge';
 import { useApp } from '../state';
+import { RationCard } from '../components/RationCard';
 import { Badge, Card, ErrorMsg, Field, Loading, Modal, Notice, numOrNull, useLoad, useSubmit } from '../components/ui';
 import { WeighingForm } from '../components/WeighingForm';
 import { useBreeds } from './Herd';
@@ -159,6 +160,7 @@ export function AnimalDetail() {
       {farm.role !== 'referent' && farm.role !== 'vet' && <ShareForBreeding animal={x} />}
       </>}
       {tab === 'growth' && <>
+      {farm.role !== 'vet' && x.status === 'active' && <RationCard animalId={x.id} canWrite={canWrite} />}
       <Card title={t('growth_curve')}>
         {g.schedule.overdue.length > 0 && <Notice kind="warn">{t('overdue_weighings')} : {g.schedule.overdue.map((o: any) => `J${o.day} (${d(o.date)})`).join(', ')}</Notice>}
         {chart.length > 0 && (
