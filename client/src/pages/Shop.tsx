@@ -5,6 +5,7 @@ import { useApp } from '../state';
 import { Card, ErrorMsg, Loading, Notice, useLoad, useSubmit } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { PRODUCT_CATEGORIES } from './Stock';
+import { AlimTabs } from '../components/AlimTabs';
 
 const ORDER_CHIP: Record<string, string> = { requested: 'info', confirmed: 'warn', delivered: 'ok', cancelled: '' };
 
@@ -59,7 +60,7 @@ export function Shop() {
   const shown = all.filter((p) => !cat || p.category === cat || p.id === highlight);
   return (
     <div className="stack">
-      <h1><Icon name="cart" size={26} />{t('shop_title')}</h1>
+      <AlimTabs />
       <p className="muted" style={{ margin: 0 }}>{t('shop_intro')}</p>
       <Notice><span className="row" style={{ alignItems: 'flex-start' }}><Icon name="info" size={20} /><span>{t('shop_payment_note')}</span></span></Notice>
       {cats.length > 1 && (

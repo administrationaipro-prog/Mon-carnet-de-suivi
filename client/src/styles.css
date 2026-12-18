@@ -1476,3 +1476,39 @@ div.fi-op-btn { cursor: default; }
   .guide .screen { grid-template-columns: 1fr; padding: 1rem; gap: 1.1rem; border-radius: 18px; }
   .guide .phone { max-width: 270px; }
 }
+
+/* ---------- Rubrique Alimentation : Rations | Stock | Boutique ---------- */
+.al-head { display: flex; flex-direction: column; gap: .6rem; min-width: 0; }
+.al-head h1 { margin: 0; }
+.al-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .25rem; background: var(--surface-2); border: 1px solid var(--border); border-radius: 14px; padding: .25rem; }
+.al-tabs a { display: flex; align-items: center; justify-content: center; gap: .35rem; min-height: 44px; border-radius: 11px; font-weight: 750; color: var(--muted); text-decoration: none; white-space: nowrap; }
+.al-tabs a.on { background: var(--surface); color: var(--primary); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.al-badge { min-width: 1.3rem; height: 1.3rem; padding: 0 .3rem; border-radius: 999px; background: var(--accent); color: #fff; font-size: .75rem; display: inline-flex; align-items: center; justify-content: center; }
+.st-list { display: flex; flex-direction: column; gap: .5rem; }
+.st-row { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+.st-row.warn { border-color: var(--accent); }
+.st-row.err { border-color: var(--danger, #c0392b); }
+.st-sum { display: flex; align-items: center; gap: .7rem; width: 100%; padding: .75rem .9rem; background: none; border: 0; text-align: left; cursor: pointer; color: var(--text); font: inherit; min-height: 56px; }
+.st-sum .st-ic { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-2); font-size: 1.3rem; }
+.st-sum .st-main { flex: 1 1 auto; min-width: 0; }
+.st-sum .st-main b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-sum .st-main small { color: var(--muted); }
+.st-body { padding: 0 .9rem .9rem; display: flex; flex-direction: column; gap: .5rem; }
+.st-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .4rem; }
+.st-actions .btn { justify-content: center; min-height: 44px; }
+.buy-cta { width: 100%; justify-content: center; min-height: 52px; font-size: 1.05rem; }
+.buy-search { width: 100%; }
+.buy-chips { display: flex; gap: .35rem; overflow-x: auto; padding-bottom: .2rem; scrollbar-width: none; }
+.buy-chips button { flex: 0 0 auto; }
+.buy-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35rem; max-height: 50vh; overflow-y: auto; }
+.buy-list button { width: 100%; display: flex; align-items: center; gap: .6rem; padding: .6rem .7rem; min-height: 48px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); text-align: left; cursor: pointer; color: var(--text); font: inherit; }
+.buy-list button:hover, .buy-list button:focus-visible { border-color: var(--primary); }
+.buy-list .st-ic { font-size: 1.2rem; }
+.buy-list small { color: var(--muted); display: block; }
+.buy-pick { display: flex; align-items: center; gap: .6rem; padding: .6rem .7rem; border-radius: 12px; background: var(--surface-2); }
+.buy-pick b { flex: 1; min-width: 0; }
+.stepper { display: flex; align-items: stretch; border: 1.5px solid var(--border); border-radius: 12px; overflow: hidden; }
+.stepper button { flex: 0 0 48px; border: 0; background: var(--surface-2); font-size: 1.4rem; font-weight: 800; cursor: pointer; color: var(--text); }
+.stepper input { flex: 1; min-width: 0; border: 0; text-align: center; font-size: 1.2rem; font-weight: 800; border-radius: 0; }
+.buy-total { display: flex; justify-content: space-between; align-items: baseline; padding: .6rem .8rem; border-radius: 12px; background: var(--surface-2); }
+.buy-total b { font-size: 1.3rem; }

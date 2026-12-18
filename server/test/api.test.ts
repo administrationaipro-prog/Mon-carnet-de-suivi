@@ -546,6 +546,47 @@ describe('Stocks : estimation et alerte « il faut passer commande »', () => {
   });
 });
 
+describe('Catalogue des aliments et achat hors boutique', () => {
+  let F: any;
+  const today = new Date().toISOString().slice(0, 10);
+  beforeAll(async () => { F = await approvedFarmer(app, admin, 'achat@farm.org'); });
+  it('référentiel public : foins, granulés, céréales, minéraux, litière avec conditionnements', async () => {
+    const r = await F.get('/api/ref/feeds');
+    expect(r.status).toBe(200);
+    const cats = new Set(r.body.map((f: any) => f.category));
+    for (const c of ['hay', 'feed', 'grain', 'mineral', 'bedding']) expect(cats.has(c)).toBe(true);
+    const luz = r.body.find((f: any) => f.code === 'HAY_LUZ');
+    expect(luz).toMatchObject({ name_fr: 'Foin de luzerne', category: 'hay' });
+    expect(luz.units[0]).toMatchObject({ unit: 'petite botte', kg: 22 });
+    expect(r.body.find((f: any) => f.code === 'FEED_CHEV').units[0]).toMatchObject({ unit: 'sac', kg: 25 });
+  });
+  it('« J’ai acheté » : nouvel article = entrée au prix payé avec le fournisseur ; achat suivant = entrée', async () => {
+    const r = await post(F, `/api/farms/${F.farmId}/stock`, { name: 'Foin de luzerne', category: 'hay', unit: 'petite botte', unit_kg: 22, unit_price: 11.5,
+      catalog_code: 'HAY_LUZ', quantity: 30, date: today, purchase: { supplier: 'Ferme voisine' } });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ catalog_code: 'HAY_LUZ', unit: 'petite botte' });
+    expect(Number(r.body.unit_kg)).toBe(22);
+    expect(Number(r.body.unit_price)).toBe(11.5);
+    expect(r.body.estimate.estimated).toBe(30);
+    const mv = (await F.get(`/api/farms/${F.farmId}/stock/${r.body.id}/movements`)).body;
+    expect(mv).toHaveLength(1);
+    expect(mv[0]).toMatchObject({ type: 'in', note: 'Achat · Ferme voisine' });
+    expect(Number(mv[0].quantity)).toBe(30);
+    expect(Number(mv[0].unit_price)).toBe(11.5);
+    const again = await post(F, `/api/farms/${F.farmId}/stock/${r.body.id}/movements`, { type: 'in', quantity: 10, unit_price: 12, note: 'Achat · Coop' });
+    expect(again.body.estimate.estimated).toBe(40);
+    expect(Number(again.body.unit_price)).toBe(12);
+    // la modification sans unit_kg ne l'efface pas
+    const pu = await put(F, `/api/farms/${F.farmId}/stock/${r.body.id}`, { name: 'Foin de luzerne', category: 'hay', unit: 'petite botte', alert_units: 2, lead_days: 7 });
+    expect(Number(pu.body.unit_kg)).toBe(22);
+    expect(pu.body.catalog_code).toBe('HAY_LUZ');
+  });
+  it('contrôles : code inconnu, achat à quantité nulle', async () => {
+    expect((await post(F, `/api/farms/${F.farmId}/stock`, { name: 'X', category: 'hay', unit: 'kg', quantity: 1, catalog_code: 'NOPE' })).body.error).toBe('unknown_catalog_code');
+    expect((await post(F, `/api/farms/${F.farmId}/stock`, { name: 'X', category: 'hay', unit: 'kg', quantity: 0, purchase: {} })).body.error).toBe('quantity_not_positive');
+  });
+});
+
 describe('Boutique : réserve fournisseur, commandes et livraison', () => {
   let A: any, B: any, supplier: any, hay: any;
   beforeAll(async () => {

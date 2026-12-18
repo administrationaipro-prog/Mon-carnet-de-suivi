@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { AlimTabs } from '../components/AlimTabs';
 import { Link, useSearchParams } from 'react-router-dom';
 import { del, post, put, todayIso } from '../api';
 import { useApp } from '../state';
@@ -69,8 +70,8 @@ export function Feeding() {
   if (!farm) return null;
   return (
     <div className="stack fd-page">
+      <AlimTabs />
       <div className="row between wrap">
-        <h1>{t('fd_title')}</h1>
         <div className="tabs" role="tablist">
           <button role="tab" className={tab === 'today' ? 'active' : ''} aria-selected={tab === 'today'} onClick={() => setParams({})}>{t('fd_today')}</button>
           <button role="tab" className={tab === 'week' ? 'active' : ''} aria-selected={tab === 'week'} onClick={() => setParams({ tab: 'week' })}>{t('fd_week')}</button>

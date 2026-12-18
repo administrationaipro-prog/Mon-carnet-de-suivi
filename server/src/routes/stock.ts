@@ -22,6 +22,9 @@ const zItem = z.object({
   alert_units: z.number().min(0).max(100000).default(1),
   lead_days: z.number().int().min(0).max(120).default(7),
   product_id: z.string().uuid().nullable().optional(),
+  unit_kg: z.number().positive().max(10000).nullable().optional(), // poids d'une unité (botte, sac)
+  unit_price: z.number().min(0).max(100000).nullable().optional(),
+  catalog_code: z.string().trim().max(20).nullable().optional(), // entrée du catalogue des aliments
 }).refine((v) => !!v.consumption_qty === !!v.consumption_days, { message: 'consumption_incomplete', path: ['consumption_days'] });
 
 async function getItem(c: Ctx, id: string) {
@@ -34,6 +37,10 @@ async function checkProduct(c: Ctx, productId: string | null | undefined) {
   if (!productId) return;
   const p = await c.db.query('select 1 from products where id = $1 and active', [productId]);
   if (!p.rowCount) throw bad('unknown_product');
+}
+async function checkCatalog(c: Ctx, code: string | null | undefined) {
+  if (!code) return;
+  if (!(await c.db.query('select 1 from feed_catalog where code = $1', [code])).rowCount) throw bad('unknown_catalog_code');
 }
 async function withEstimate(c: Ctx, item: any) {
   const product = item.product_id ? (await c.db.query(
@@ -54,15 +61,25 @@ stockRouter.get('/stock', h(async (c) => {
 
 stockRouter.post('/stock', h(async (c) => {
   await farmAccess(c, fid(c), 'write');
-  const b = parse(zItem.and(z.object({ quantity: z.number().min(0).max(1000000), date: zDate.optional() })), c.req.body);
+  // purchase : article créé par un achat (hors boutique) → premier mouvement = entrée au prix payé, sinon inventaire initial
+  const b = parse(zItem.and(z.object({ quantity: z.number().min(0).max(1000000), date: zDate.optional(),
+    purchase: z.object({ supplier: zOptText(120) }).optional() })), c.req.body);
   if (b.date && b.date > today()) throw bad('date_in_future');
+  if (b.purchase && b.quantity <= 0) throw bad('quantity_not_positive');
   await checkProduct(c, b.product_id);
+  await checkCatalog(c, b.catalog_code);
   const { rows } = await c.db.query(
-    `insert into stock_items (farm_id, name, category, unit, consumption_qty, consumption_days, alert_units, lead_days, product_id)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9) returning *`,
-    [fid(c), b.name, b.category, b.unit, b.consumption_qty ?? null, b.consumption_days ?? null, b.alert_units, b.lead_days, b.product_id ?? null]);
-  await c.db.query(`insert into stock_movements (farm_id, item_id, type, quantity, date, note, author_id) values ($1,$2,'count',$3,$4,$5,$6)`,
-    [fid(c), rows[0].id, b.quantity, b.date ?? today(), 'Stock initial', c.user.id]);
+    `insert into stock_items (farm_id, name, category, unit, consumption_qty, consumption_days, alert_units, lead_days, product_id, unit_kg, unit_price, catalog_code)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning *`,
+    [fid(c), b.name, b.category, b.unit, b.consumption_qty ?? null, b.consumption_days ?? null, b.alert_units, b.lead_days, b.product_id ?? null,
+      b.unit_kg ?? null, b.unit_price ?? null, b.catalog_code || null]);
+  if (b.purchase) {
+    await c.db.query(`insert into stock_movements (farm_id, item_id, type, quantity, date, note, author_id, unit_price) values ($1,$2,'in',$3,$4,$5,$6,$7)`,
+      [fid(c), rows[0].id, b.quantity, b.date ?? today(), b.purchase.supplier ? `Achat · ${b.purchase.supplier}` : 'Achat', c.user.id, b.unit_price ?? null]);
+  } else {
+    await c.db.query(`insert into stock_movements (farm_id, item_id, type, quantity, date, note, author_id) values ($1,$2,'count',$3,$4,$5,$6)`,
+      [fid(c), rows[0].id, b.quantity, b.date ?? today(), 'Stock initial', c.user.id]);
+  }
   await audit(c.db, { actor: c.user.id, action: 'stock.item_created', resource: 'stock_item', resourceId: rows[0].id, farmId: fid(c), ip: c.ip });
   await checkStockAlert(c.db, rows[0]);
   return withEstimate(c, (await c.db.query('select * from stock_items where id = $1', [rows[0].id])).rows[0]);
@@ -73,9 +90,15 @@ stockRouter.put('/stock/:id', h(async (c) => {
   const it = await getItem(c, c.req.params.id as string);
   const b = parse(zItem, c.req.body);
   await checkProduct(c, b.product_id);
+  await checkCatalog(c, b.catalog_code);
+  // unit_kg / unit_price / catalog_code : conservés s'ils ne sont pas envoyés
   const { rows } = await c.db.query(
-    `update stock_items set name=$2, category=$3, unit=$4, consumption_qty=$5, consumption_days=$6, alert_units=$7, lead_days=$8, product_id=$9 where id=$1 returning *`,
-    [it.id, b.name, b.category, b.unit, b.consumption_qty ?? null, b.consumption_days ?? null, b.alert_units, b.lead_days, b.product_id ?? null]);
+    `update stock_items set name=$2, category=$3, unit=$4, consumption_qty=$5, consumption_days=$6, alert_units=$7, lead_days=$8, product_id=$9,
+            unit_kg = case when $10::boolean then $11 else unit_kg end, unit_price = case when $12::boolean then $13 else unit_price end,
+            catalog_code = case when $14::boolean then $15 else catalog_code end
+      where id=$1 returning *`,
+    [it.id, b.name, b.category, b.unit, b.consumption_qty ?? null, b.consumption_days ?? null, b.alert_units, b.lead_days, b.product_id ?? null,
+      b.unit_kg !== undefined, b.unit_kg ?? null, b.unit_price !== undefined, b.unit_price ?? null, b.catalog_code !== undefined, b.catalog_code || null]);
   await checkStockAlert(c.db, rows[0]);
   return withEstimate(c, (await c.db.query('select * from stock_items where id = $1', [it.id])).rows[0]);
 }));
