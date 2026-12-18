@@ -352,10 +352,16 @@ try {
   await buy.getByRole('button', { name: /^Foin de luzerne/ }).click();
   await buy.getByRole('button', { name: 'balle ronde · 300 kg' }).click();
   await buy.getByRole('button', { name: '+1' }).click();
-  await buy.getByLabel(/^Prix payé par balle ronde/).fill('45');
+  // facture hors taxe : prix HT + taux de TVA (Martinique : 2,1 / 8,5 %) → TVA et TTC calculés
+  await buy.getByRole('button', { name: 'Hors taxe (HT)' }).waitFor();
+  await buy.getByLabel(/^Prix HT par balle ronde/).fill('45');
+  await buy.getByRole('button', { name: '8,5 %' }).click();
   await buy.getByLabel(/^Acheté chez/).fill('Ferme voisine');
   await buy.getByText('≈ 600 kg').waitFor();
-  await buy.locator('.buy-total', { hasText: '90 €' }).waitFor();
+  const tot = buy.locator('.buy-total');
+  await tot.getByText('90 €', { exact: true }).waitFor();
+  await tot.getByText('7,65 €', { exact: true }).waitFor();
+  await tot.getByText('97,65 €', { exact: true }).waitFor();
   await shot(desk, '08e-jai-achete');
   await buy.getByRole('button', { name: 'Ajouter au stock · 2 × balle ronde' }).click();
   await expectText(desk, 'Achat enregistré');
@@ -364,11 +370,15 @@ try {
     const it = (await (await fetch(`/api/farms/${fid}/stock`, { credentials: 'same-origin' })).json()).find((i) => i.catalog_code === 'HAY_LUZ');
     return (await (await fetch(`/api/farms/${fid}/stock/${it.id}/movements`, { credentials: 'same-origin' })).json())[0];
   }, farmId);
-  if (bought.type !== 'in' || bought.note !== 'Achat · Ferme voisine' || Number(bought.unit_price) !== 45) throw new Error('achat hors boutique mal enregistré : ' + JSON.stringify(bought));
+  if (bought.type !== 'in' || bought.note !== 'Achat · Ferme voisine' || Number(bought.unit_price_ht) !== 45 || Number(bought.vat_rate) !== 8.5 || Number(bought.unit_price) !== 48.825) throw new Error('achat hors boutique mal enregistré : ' + JSON.stringify(bought));
   // second achat du même aliment : retrouvé dans « Mes articles », ajouté au même stock
   await desk.getByRole('button', { name: 'J’ai acheté' }).first().click();
   await buy.getByRole('searchbox').fill('luzer');
   await buy.getByRole('button', { name: /Foin de luzerne.*En stock/ }).click();
+  if (await buy.getByRole('button', { name: '8,5 %' }).getAttribute('aria-pressed') !== 'true') throw new Error('le dernier taux de TVA de l’article doit être repris');
+  await buy.getByRole('button', { name: 'TTC', exact: true }).click();
+  await buy.getByLabel(/^Prix TTC par balle ronde/).fill('50');
+  await tot.getByText('50 €', { exact: true }).waitFor();
   await buy.getByRole('button', { name: 'Ajouter au stock · 1 × balle ronde' }).click();
   await desk.locator('.st-row', { hasText: 'Foin de luzerne' }).getByText('3 balle ronde').waitFor();
   // onglets de la rubrique : Rations | Stock | Boutique

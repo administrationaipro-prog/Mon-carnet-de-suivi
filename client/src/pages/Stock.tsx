@@ -104,7 +104,10 @@ function History({ item }: { item: any }) {
   if (!h.data) return <Loading />;
   return (
     <ul className="list small">{h.data.map((m) => (
-      <li key={m.id} className="row between"><span>{d(m.date)} · <b>{t(`mvt.${m.type}`)}</b>{m.note ? ` · ${m.note}` : ''}<span className="muted"> · {m.author_name ?? '—'}</span></span><b className="num">{m.type === 'out' ? '−' : m.type === 'in' ? '+' : '='}{num(m.quantity, 2)}</b></li>
+      <li key={m.id} className="row between"><span>{d(m.date)} · <b>{t(`mvt.${m.type}`)}</b>{m.note ? ` · ${m.note}` : ''}<span className="muted"> · {m.author_name ?? '—'}</span>
+        {m.type === 'in' && m.unit_price != null && <span className="muted" style={{ display: 'block' }}>{m.unit_price_ht != null
+          ? t('hist_price_ht', { ht: num(Number(m.unit_price_ht), 2), rate: num(Number(m.vat_rate), 1), ttc: num(Number(m.unit_price), 2), unit: item.unit })
+          : t('hist_price', { ttc: num(Number(m.unit_price), 2), unit: item.unit })}</span>}</span><b className="num">{m.type === 'out' ? '−' : m.type === 'in' ? '+' : '='}{num(m.quantity, 2)}</b></li>
     ))}</ul>
   );
 }
@@ -117,6 +120,20 @@ const SUPPLIERS_KEY = 'carnet.suppliers';
 function lastSuppliers(): string[] { try { const v = JSON.parse(localStorage.getItem(SUPPLIERS_KEY) ?? '[]'); return Array.isArray(v) ? v.slice(0, 6) : []; } catch { return []; } }
 function rememberSupplier(name: string) { if (!name) return; try { localStorage.setItem(SUPPLIERS_KEY, JSON.stringify([name, ...lastSuppliers().filter((x) => x !== name)].slice(0, 6))); } catch { /* */ } }
 
+const PRICE_KEY = 'carnet.priceMode';
+const VAT_KEY = 'carnet.vatRate';
+const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* */ } };
+/** Taux de TVA proposés selon le territoire (simple raccourci de saisie : le taux reste choisi par l'éleveur, comme sur sa facture). */
+export function vatChoices(territory?: string | null): number[] {
+  const tc = (territory ?? '').toUpperCase();
+  if (['MQ', 'GP', 'RE'].includes(tc)) return [2.1, 8.5];
+  if (['GF', 'YT'].includes(tc)) return [0];
+  if (!tc || tc === 'FR' || /^\d/.test(tc)) return [5.5, 10, 20];
+  return [];
+}
+const r2 = (x: number) => Math.round(x * 100) / 100;
+
 type Feed = { code: string; category: string; name_fr: string; name_en: string; units: { unit: string; kg: number }[]; region: string | null };
 type Pick = { kind: 'item'; item: any } | { kind: 'feed'; feed: Feed } | { kind: 'free'; name: string };
 
@@ -128,7 +145,11 @@ function PurchaseSheet({ items, initial, onDone }: { items: any[]; initial?: any
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<string>(items.length ? 'mine' : 'hay');
   const [unitIx, setUnitIx] = useState(0);
-  const [f, setF] = useState({ qty: '1', price: initial?.unit_price != null ? String(initial.unit_price) : '', supplier: '', date: todayIso(), category: 'hay', unit: '', kg: '' });
+  const [f, setF] = useState({ qty: '1', price: '', supplier: '', date: todayIso(), category: 'hay', unit: '', kg: '' });
+  const [mode, setMode] = useState<'ht' | 'ttc'>(lsGet(PRICE_KEY) === 'ttc' ? 'ttc' : 'ht');
+  const lastRate = (it?: any) => (it?.vat_rate != null ? String(Number(it.vat_rate)) : lsGet(VAT_KEY) ?? '');
+  const [rate, setRate] = useState(lastRate(initial));
+  const rates = vatChoices(farm?.territory_code);
   const feedName = (x: Feed) => (lang === 'en' ? x.name_en : x.name_fr);
   const unitLabel = (u: string) => (lang === 'en' ? UNIT_EN[u] ?? u : u);
   const dom = /^(9[78]|MQ|GP|GF|RE|YT)/i.test(farm?.territory_code ?? '') ;
@@ -137,23 +158,29 @@ function PurchaseSheet({ items, initial, onDone }: { items: any[]; initial?: any
   const choose = (p: Pick) => {
     if (p.kind === 'feed' && ownByCode.has(p.feed.code)) p = { kind: 'item', item: ownByCode.get(p.feed.code) };
     setPick(p); setUnitIx(0);
-    setF((x) => ({ ...x, price: p.kind === 'item' && p.item.unit_price != null ? String(p.item.unit_price) : '', category: p.kind === 'feed' ? p.feed.category : x.category }));
+    setF((x) => ({ ...x, price: '', category: p.kind === 'feed' ? p.feed.category : x.category }));
+    if (p.kind === 'item') setRate(lastRate(p.item));
   };
   const s = useSubmit(async () => {
     const qty = numOrNull(f.qty) ?? 0;
     const price = numOrNull(f.price);
+    const vat = numOrNull(rate);
+    // facture HT : le serveur calcule le TTC (prix payé) à partir du HT et du taux
+    const priceBody = price === null ? { unit_price: null } : mode === 'ht' ? { unit_price_ht: price, vat_rate: vat } : { unit_price: price };
     const supplier = f.supplier.trim();
     if (pick!.kind === 'item') {
-      await post(`/farms/${farm!.id}/stock/${pick!.item.id}/movements`, { type: 'in', quantity: qty, date: f.date, unit_price: price, note: supplier ? `Achat · ${supplier}` : 'Achat' });
+      await post(`/farms/${farm!.id}/stock/${pick!.item.id}/movements`, { type: 'in', quantity: qty, date: f.date, ...priceBody, note: supplier ? `Achat · ${supplier}` : 'Achat' });
     } else {
       const u = pick!.kind === 'feed' ? pick!.feed.units[unitIx] : null;
       await post(`/farms/${farm!.id}/stock`, {
         name: pick!.kind === 'feed' ? feedName(pick!.feed) : pick!.name, category: pick!.kind === 'feed' ? pick!.feed.category : f.category,
-        unit: u ? unitLabel(u.unit) : f.unit.trim(), unit_kg: u ? u.kg : numOrNull(f.kg), unit_price: price, catalog_code: pick!.kind === 'feed' ? pick!.feed.code : null,
+        unit: u ? unitLabel(u.unit) : f.unit.trim(), unit_kg: u ? u.kg : numOrNull(f.kg), ...priceBody, catalog_code: pick!.kind === 'feed' ? pick!.feed.code : null,
         quantity: qty, date: f.date, alert_units: 1, lead_days: 7, purchase: { supplier: supplier || null },
       });
     }
     rememberSupplier(supplier);
+    lsSet(PRICE_KEY, mode);
+    if (mode === 'ht' && vat !== null) lsSet(VAT_KEY, String(vat));
     onDone();
   });
 
@@ -223,12 +250,34 @@ function PurchaseSheet({ items, initial, onDone }: { items: any[]; initial?: any
         {kgPer && kgPer !== 1 && qty > 0 ? <span className="small muted">≈ {num(qty * kgPer, 0)} kg</span> : null}
       </div>
       <div className="grid2">
-        <Field label={t('stock_unit_price', { unit: unitName })} hint={t('stock_unit_price_hint')}><input type="number" min={0} step="0.01" inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
+        <div className="field" style={{ gridColumn: '1 / -1' }}>
+          <span className="field-label">{t('al_invoice_price')}</span>
+          <div className="segmented" role="group" aria-label={t('al_invoice_price')}>
+            {(['ht', 'ttc'] as const).map((m) => <button key={m} type="button" className={mode === m ? 'on' : ''} aria-pressed={mode === m} onClick={() => setMode(m)}>{t(`al_mode.${m}`)}</button>)}
+          </div>
+        </div>
+        <Field label={t(mode === 'ht' ? 'al_price_ht' : 'al_price_ttc', { unit: unitName })} hint={t('al_price_hint')}><input type="number" min={0} step="0.01" inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
+        {mode === 'ht' && (
+          <div className="field">
+            <span className="field-label">{t('al_vat')}{price !== null && <span className="req" aria-hidden> *</span>}</span>
+            <div className="row" style={{ gap: '.35rem', flexWrap: 'wrap' }}>
+              {rates.length > 0 && <div className="segmented" role="group" aria-label={t('al_vat')}>{rates.map((r) => <button key={r} type="button" className={numOrNull(rate) === r ? 'on' : ''} aria-pressed={numOrNull(rate) === r} onClick={() => setRate(String(r))}>{num(r, 1)} %</button>)}</div>}
+              <label className="vat-other"><span className="sr-only">{t('al_vat_other')}</span>
+                <input type="number" min={0} max={30} step="0.1" inputMode="decimal" placeholder={t('al_vat_other')} aria-label={t('al_vat_other')} required={price !== null && numOrNull(rate) === null} value={rates.includes(numOrNull(rate) ?? -1) ? '' : rate} onChange={(e) => setRate(e.target.value)} /> %</label>
+            </div>
+          </div>
+        )}
         <Field label={`${t('al_bought_at')} (${t('optional')})`}><input maxLength={100} value={f.supplier} onChange={(e) => setF({ ...f, supplier: e.target.value })} list="buy-suppliers" placeholder={t('al_bought_at_ph')} /></Field>
         <Field label={t('date')}><input type="date" max={todayIso()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
       </div>
       <datalist id="buy-suppliers">{lastSuppliers().map((x) => <option key={x} value={x} />)}</datalist>
-      {price !== null && qty > 0 && <div className="buy-total"><span>{t('al_total')}</span><b className="num">{num(qty * price, 2)} €</b></div>}
+      {price !== null && qty > 0 && (mode === 'ht' ? (
+        <div className="buy-total vat">
+          <span>{t('al_total_ht')}</span><span className="num">{num(r2(qty * price), 2)} €</span>
+          <span>{t('al_vat_amount', { rate: numOrNull(rate) === null ? '…' : num(numOrNull(rate)!, 1) })}</span><span className="num">{numOrNull(rate) === null ? '—' : `${num(r2(qty * price * numOrNull(rate)! / 100), 2)} €`}</span>
+          <b>{t('al_total_ttc')}</b><b className="num">{numOrNull(rate) === null ? '—' : `${num(r2(qty * price) + r2(qty * price * numOrNull(rate)! / 100), 2)} €`}</b>
+        </div>
+      ) : <div className="buy-total"><span>{t('al_total_ttc')}</span><b className="num">{num(qty * price, 2)} €</b></div>)}
       <ErrorMsg error={s.error} />
       <button className="btn primary block" disabled={s.busy || qty <= 0}><Icon name="check" size={18} />{t('al_buy_save', { qty: num(qty, 1), unit: unitName })}</button>
     </form>
@@ -295,7 +344,7 @@ export function Stock() {
                       </>
                     ) : <p className="small muted" style={{ margin: 0 }}>{t('stock_no_rate')}</p>}
                     <div className="row between" style={{ gap: '.4rem', flexWrap: 'nowrap', alignItems: 'center' }}>
-                      <p className="small muted" style={{ margin: 0, minWidth: 0 }}>{[t(`pcat.${it.category}`), it.product?.supplier, rate, it.unit_price != null ? `${num(Number(it.unit_price), 2)} € / ${it.unit}` : null].filter(Boolean).join(' · ')}</p>
+                      <p className="small muted" style={{ margin: 0, minWidth: 0 }}>{[t(`pcat.${it.category}`), it.product?.supplier, rate, it.unit_price != null ? t('hist_price', { ttc: num(Number(it.unit_price), 2), unit: it.unit }) : null].filter(Boolean).join(' · ')}</p>
                       <span className="row" style={{ gap: '.3rem', flexWrap: 'nowrap' }}>
                         {canWrite && <button className="icon-btn small" aria-label={t('edit')} onClick={() => setEdit(it)}><Icon name="edit" size={16} /></button>}
                         <button className="icon-btn small" aria-label={t('stock_history')} onClick={() => setHist(it)}><Icon name="list" size={16} /></button>
