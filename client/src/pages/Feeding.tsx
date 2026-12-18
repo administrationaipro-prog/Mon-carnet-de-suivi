@@ -169,7 +169,7 @@ function TodayTab() {
                     <button className="btn ghost small" onClick={() => setMoveFor(null)}>{t('cancel')}</button>
                   </span>
                 )}
-                {status !== 'noplan' && <button className="btn ghost small" onClick={() => setEdit(l)}>{t('fd_plan_link')}</button>}
+                {status !== 'noplan' && <button className="btn fd-edit-plan" onClick={() => setEdit(l)}>✏️ {t('fd_plan_link')}</button>}
               </div>
             )}
           </section>

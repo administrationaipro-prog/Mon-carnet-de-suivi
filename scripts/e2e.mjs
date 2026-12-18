@@ -930,7 +930,7 @@ try {
   if ((await outs()).n !== 0) throw new Error('le foin décoché ne doit pas être retiré du stock');
   await bp.locator('.chip.ok').waitFor();
   // pâturage : la ration est en pause, rien n'est retiré
-  await bp.getByRole('button', { name: 'Ration habituelle' }).click();
+  await bp.getByRole('button', { name: /Modifier la ration/ }).click();
   await desk.getByRole('dialog').locator('.fd-tile', { hasText: 'Pâturage' }).click();
   await desk.getByRole('dialog').getByRole('button', { name: /Mettre le lot au pré/ }).click();
   await bp.getByText('au pré · jour 1').waitFor();
