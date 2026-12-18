@@ -1523,3 +1523,6 @@ div.fi-op-btn { cursor: default; }
 .fd-calc { grid-column: 1 / -1; width: 100%; display: flex; flex-direction: column; gap: .45rem; padding: .7rem; border-radius: 12px; background: var(--surface); border: 1.5px dashed var(--primary); }
 .fd-calc-line { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; font-weight: 600; }
 .fd-calc-line input { text-align: center; padding: .4rem .3rem; min-height: 40px; }
+
+.fd-step-wrap { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.fd-unit-pick button { padding: .35rem .7rem; }

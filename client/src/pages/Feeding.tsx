@@ -186,21 +186,40 @@ function TodayTab() {
   );
 }
 
-/** Stepper « − 2 kg + » ; le champ central se tape aussi. */
+/** Stepper « − 2 kg + » ; le champ central se tape aussi, en grammes ou en kilos. */
 function Stepper({ value, onChange, label }: { value: number | null; onChange: (v: number) => void; label: string }) {
+  const { t } = useApp();
   const { kg } = useFmt();
   const [typing, setTyping] = useState<string | null>(null);
+  const [unit, setUnit] = useState<'g' | 'kg'>('kg');
   const v = value ?? 0;
   const down = [...STEPS].reverse().find((s) => s < v - 1e-9) ?? 0;
   const up = STEPS.find((s) => s > v + 1e-9) ?? v + 1;
+  const open = () => { const g = v > 0 && v < 1; setUnit(g ? 'g' : 'kg'); setTyping(g ? String(Math.round(v * 1000)) : String(v).replace('.', ',')); };
+  const commit = () => {
+    const n = numOrNull(typing ?? '');
+    const k = n === null ? null : unit === 'g' ? n / 1000 : n;
+    if (k !== null && k >= 0 && k <= 100) onChange(Math.round(k * 1000) / 1000);
+    setTyping(null);
+  };
   return (
-    <span className="fd-step" role="group" aria-label={label}>
-      <button type="button" aria-label="−" onClick={() => onChange(down)} disabled={v <= 0}>−</button>
-      {typing !== null
-        ? <input autoFocus inputMode="decimal" value={typing} aria-label={label} onChange={(e) => setTyping(e.target.value)}
-            onBlur={() => { const n = numOrNull(typing); if (n !== null && n >= 0 && n <= 100) onChange(n); setTyping(null); }} />
-        : <output onClick={() => setTyping(String(v).replace('.', ','))}>{v ? kg(v) : '0'}</output>}
-      <button type="button" aria-label="+" onClick={() => onChange(up)}>+</button>
+    <span className="fd-step-wrap">
+      <span className="fd-step" role="group" aria-label={label}>
+        <button type="button" aria-label="−" onClick={() => onChange(down)} disabled={v <= 0}>−</button>
+        {typing !== null
+          ? <input autoFocus inputMode="decimal" value={typing} aria-label={label} onChange={(e) => setTyping(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } }}
+              onBlur={(e) => { if (!(e.relatedTarget as HTMLElement | null)?.closest?.('.fd-unit-pick')) commit(); }} />
+          : <output onClick={open}>{v ? kg(v) : '0'}</output>}
+        <button type="button" aria-label="+" onClick={() => onChange(up)}>+</button>
+      </span>
+      {typing !== null && (
+        <span className="segmented fd-unit-pick" role="group" aria-label={t('fd_unit_pick')}>
+          {(['g', 'kg'] as const).map((u) => <button key={u} type="button" className={unit === u ? 'on' : ''} aria-pressed={unit === u}
+            onClick={() => { setUnit(u); const n = numOrNull(typing); if (n !== null && u !== unit) setTyping(String(u === 'g' ? Math.round(n * 1000) : n / 1000).replace('.', ',')); }}>{u}</button>)}
+          <button type="button" className="on" onClick={commit}>OK</button>
+        </span>
+      )}
     </span>
   );
 }
@@ -211,8 +230,10 @@ function Stepper({ value, onChange, label }: { value: number | null; onChange: (
  */
 function DurationCalc({ unit, unitKg, heads, onUse, onClose }: { unit: string; unitKg: number | null; heads: number; onUse: (perHead: number, unitKg: number) => void; onClose: () => void }) {
   const { t, num } = useApp();
-  const [f, setF] = useState({ n: '1', kg: unitKg ? String(unitKg).replace('.', ',') : '', days: '', heads: String(heads || 1) });
-  const n = numOrNull(f.n), kgu = numOrNull(f.kg), days = numOrNull(f.days), h = numOrNull(f.heads);
+  const [wu, setWu] = useState<'kg' | 'g'>(unitKg && unitKg < 1 ? 'g' : 'kg');
+  const [f, setF] = useState({ n: '1', kg: unitKg ? String(unitKg < 1 ? Math.round(unitKg * 1000) : unitKg).replace('.', ',') : '', days: '', heads: String(heads || 1) });
+  const raw = numOrNull(f.kg);
+  const n = numOrNull(f.n), kgu = raw === null ? null : wu === 'g' ? raw / 1000 : raw, days = numOrNull(f.days), h = numOrNull(f.heads);
   const ok = !!(n && kgu && days && h && n > 0 && kgu > 0 && days > 0 && h > 0);
   const per = ok ? (n! * kgu!) / days! / h! : null;
   const inp = (k: keyof typeof f, label: string, w = '4.2rem') => (
@@ -222,13 +243,14 @@ function DurationCalc({ unit, unitKg, heads, onUse, onClose }: { unit: string; u
     <div className="fd-calc" role="group" aria-label={t('fd_calc_title')}>
       <p className="small" style={{ margin: 0 }}><b>{t('fd_calc_title')}</b></p>
       <div className="fd-calc-line">
-        {inp('n', t('fd_calc_n'), '3.2rem')} <span>{unit}</span> <span>{t('fd_calc_of')}</span> {inp('kg', t('fd_calc_kg'))} <span>kg</span>
+        {inp('n', t('fd_calc_n'), '3.2rem')} <span>{unit}</span> <span>{t('fd_calc_of')}</span> {inp('kg', t('fd_calc_kg'))}
+        <span className="segmented fd-unit-pick" role="group" aria-label={t('fd_unit_pick')}>{(['g', 'kg'] as const).map((u) => <button key={u} type="button" className={wu === u ? 'on' : ''} aria-pressed={wu === u} onClick={() => setWu(u)}>{u}</button>)}</span>
       </div>
       <div className="fd-calc-line">
         <span>{t('fd_calc_lasts')}</span> {inp('days', t('fd_calc_days'), '3.6rem')} <span>{t('fd_calc_days_w')}</span>
         <span>{t('fd_calc_for')}</span> {inp('heads', t('fd_calc_heads'), '3.6rem')} <span>{t('fd_calc_heads_w')}</span>
       </div>
-      {per !== null && <p className="small" style={{ margin: 0 }}>{t('fd_calc_res', { n: num(n! * kgu!, 1), days: num(days!, 0), heads: num(h!, 0) })} <b>{t('fd_calc_res_b', { kg: num(per, per < 1 ? 2 : 2) })}</b></p>}
+      {per !== null && <p className="small" style={{ margin: 0 }}>{t('fd_calc_res', { n: num(n! * kgu!, n! * kgu! < 1 ? 3 : 1), days: num(days!, 0), heads: num(h!, 0) })} <b>{per < 1 ? t('fd_calc_res_g', { g: num(per * 1000, 0) }) : t('fd_calc_res_b', { kg: num(per, 2) })}</b></p>}
       <div className="row" style={{ gap: '.4rem' }}>
         <button type="button" className="btn small primary" disabled={!ok} onClick={() => onUse(Math.round(per! * 1000) / 1000, (n! * kgu!) / n!)}>{t('fd_calc_use')}</button>
         <button type="button" className="btn small ghost" onClick={onClose}>{t('cancel')}</button>
@@ -339,9 +361,9 @@ function PlanEditor({ lot, stock, onClose, onSaved }: { lot: Lot; stock: Stock[]
                   ? <button type="button" className="btn small primary" onClick={() => set(i, { qty: 0.5 })} title={t('fd_set_qty')}>{t('fd_free')}</button>
                   : <span className="fd-qty"><Stepper label={t('fd_per_head', { food: it.label })} value={it.qty} onChange={(v) => set(i, { qty: v })} />
                     <button type="button" className="btn ghost small" onClick={() => set(i, { qty: null })}>{t('fd_free')}</button></span>}
-                {it.food !== 'lick' && calcFor !== i && <button type="button" className="fd-calc-open" onClick={() => setCalcFor(i)}>🧮 {t('fd_calc_open')}</button>}
+                {it.food !== 'lick' && calcFor !== i && <button type="button" className="fd-calc-open" onClick={() => setCalcFor(i)}>🧮 {t('fd_calc_open', { unit: s && !/^\d/.test(s.unit) ? s.unit : t(`fd_calc_unit.${it.food}`) })}</button>}
                 {calcFor === i && (
-                  <DurationCalc unit={s && !/^\d/.test(s.unit) ? s.unit : t('fd_calc_unit')} unitKg={per} heads={lot.heads}
+                  <DurationCalc unit={s && !/^\d/.test(s.unit) ? s.unit : t(`fd_calc_unit.${it.food}`)} unitKg={per} heads={lot.heads}
                     onClose={() => setCalcFor(null)}
                     onUse={(q, ukg) => { set(i, { qty: q, ...(s && !per ? { unit_kg: ukg } : {}) }); setCalcFor(null); }} />
                 )}
