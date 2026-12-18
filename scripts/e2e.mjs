@@ -1006,12 +1006,12 @@ try {
     const share = fr.locator('.fd-share');
     await share.getByText('≈ 1,57 kg / jour').waitFor(); // brebis qui allaite : 3 % de 45 kg
     await share.getByText('≈ 435 g / jour').waitFor();   // agneau de 3 mois sous la mère : 2,5 % de 15 kg
-    // valeur nutritive du foin : herbe Louisiane (repère des tables)
+    // valeur nutritive du foin : foin de luzerne (repère des tables)
     await fr.getByRole('button', { name: /Valeur nutritive/ }).click();
-    await fr.getByRole('combobox', { name: 'Valeur nutritive' }).selectOption({ label: 'Foin d\'herbe Louisiane' });
-    await fr.getByText(/^0,5 UFL · 6 % protéines/).waitFor();
+    await fr.getByRole('combobox', { name: 'Valeur nutritive' }).selectOption({ label: 'Foin de luzerne' });
+    await fr.getByText(/^0,65 UFL · 17 % protéines/).waitFor();
     await fr.getByRole('button', { name: 'Utiliser cette valeur' }).click();
-    await fr.locator('.fd-nutri-on', { hasText: 'Foin d\'herbe Louisiane' }).waitFor();
+    await fr.locator('.fd-nutri-on', { hasText: 'Foin de luzerne' }).waitFor();
     // granulés : 500 g par adulte, 250 g pour les 2 jeunes
     const gr = nd.locator('.fd-row', { hasText: 'Granulé' });
     await gr.getByRole('button', { name: 'Adultes / Jeunes' }).click();
@@ -1050,7 +1050,7 @@ try {
     await shot(desk, '16h-fiche-ration-mere');
   }
   await desk.setViewportSize({ width: 1366, height: 900 });
-  log('Ration par adulte et par jeune : foin pour tout le lot partagé selon l’appétit (brebis qui allaite / agneau sous la mère), granulés 500 g par adulte et 250 g pour les 2 jeunes, valeur nutritive (herbe Louisiane, orge) ; fiche de l’agneau et de la mère');
+  log('Ration par adulte et par jeune : foin pour tout le lot partagé selon l’appétit (brebis qui allaite / agneau sous la mère), granulés 500 g par adulte et 250 g pour les 2 jeunes, valeur nutritive (foin de luzerne, orge) ; fiche de l’agneau et de la mère');
 
   // ---------- Fiche de cession : vente puis fiche pour l'acheteur depuis le registre et la fiche ----------
   await desk.setViewportSize({ width: 390, height: 860 });

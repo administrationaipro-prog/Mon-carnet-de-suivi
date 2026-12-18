@@ -50,7 +50,7 @@ describe('Ration par adulte et par jeune, part de chacun, valeur nutritive', () 
 
   it('foin pour tout le lot partagé selon l’appétit ; grains adultes / jeunes tels quels ; stock et « Donné »', async () => {
     const r = await put(F, `${base}/feeding/plans/${lot}`, { items: [
-      { food: 'hay', label: 'Foin', stock_item_id: hay, qty: 0.9, split: 'lot', nutri: { ref: 'HAY_LOUIS', ms: 88, ufl: 0.5, mat: 60 } },
+      { food: 'hay', label: 'Foin', stock_item_id: hay, qty: 0.9, split: 'lot', nutri: { ref: 'HAY_LUZ', ms: 85, ufl: 0.65, mat: 170 } },
       { food: 'pellets', label: 'Grains', qty: 0.5, split: 'age', qty_young: 0.125, nutri: { ref: 'GR_ORGE', ms: 87, ufl: 1.15, mat: 115 } },
       { food: 'lick', label: 'Pierre', qty: null },
     ] });
@@ -71,7 +71,7 @@ describe('Ration par adulte et par jeune, part de chacun, valeur nutritive', () 
     expect(lamb.dam.items[1].kg).toBe(0.5);
     // sous la mère : énergie apportée affichée, pas de taux de couverture (le lait complète)
     expect(lamb.nutrition).toMatchObject({ complete: true, with_milk: true, coverage_pct: null });
-    expect(lamb.nutrition.ufl).toBeCloseTo((foin.kg * 0.88 * 0.5) + 0.125 * 0.87 * 1.15, 2);
+    expect(lamb.nutrition.ufl).toBeCloseTo((foin.kg * 0.85 * 0.65) + 0.125 * 0.87 * 1.15, 2);
 
     const ewe = (await F.get(`${base}/animals/${ewes[0]}/ration`)).body;
     expect(ewe.profile).toMatchObject({ stage: 'lactating', lactating_young: 1 });
@@ -107,6 +107,8 @@ describe('Ration par adulte et par jeune, part de chacun, valeur nutritive', () 
     const solo = (await post(F, `${base}/animals`, { internal_id: 'SOLO', sex: 'F' })).body.id;
     expect((await F.get(`${base}/animals/${solo}/ration`)).body).toEqual({ status: 'no_lot' });
     const v = (await F.get('/api/ref/feed-values')).body;
-    expect(v.find((x: any) => x.code === 'F_LOUIS')).toMatchObject({ group: 'fresh', ms: 31, mat: 93 });
+    expect(v.find((x: any) => x.code === 'HAY_LUZ')).toMatchObject({ group: 'hay', name_fr: 'Foin de luzerne', ufl: 0.65, mat: 170 });
+    expect(v.find((x: any) => x.code === 'F_LUZ')).toMatchObject({ group: 'fresh', ms: 20 });
+    expect(v.some((x: any) => /Louisiane/.test(x.name_fr))).toBe(false);
   });
 });

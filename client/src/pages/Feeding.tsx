@@ -476,7 +476,7 @@ const nutriName = (n: Nutri, values: FeedValue[], t: (k: string) => string, lang
 const FOOD_VALUE: Partial<Record<Food, string>> = { banana: 'F_BANANE', glyricidia: 'F_GLYR', bagasse: 'F_BAGASSE' };
 
 /**
- * Valeur nutritive (facultative) : repère des tables (foins, herbes tropicales comme la Louisiane, concentrés)
+ * Valeur nutritive (facultative) : repère des tables (foins dont la luzerne, herbes tropicales, concentrés)
  * ou valeurs de l'analyse de l'éleveur. Sert à estimer l'énergie apportée sur la fiche de chaque animal.
  */
 function NutriPicker({ item, values, suggest, onUse, onClose }: { item: PlanItem; values: FeedValue[]; suggest: string | null; onUse: (n: Nutri) => void; onClose: () => void }) {
