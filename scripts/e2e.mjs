@@ -583,7 +583,13 @@ try {
   await expectText(desk, 'réglé le');
   if (!(await desk.locator('.animal-hero .portrait.art svg').count())) throw new Error('dessin de race absent de la fiche');
   await shot(desk, '10e3-fiche-delai-attente');
-  await desk.getByLabel('Photo de l’animal').setInputFiles({ name: 'belier.png', mimeType: 'image/png', buffer: PNG1 });
+  // 📷 → « Prendre une photo » (appareil) ou « Choisir dans la galerie » (photo déjà prise)
+  await desk.locator('.animal-hero').getByRole('button', { name: 'Ajouter une photo' }).click();
+  const pm = desk.getByRole('menu', { name: 'Ajouter une photo' });
+  if (await pm.getByLabel('Prendre une photo').getAttribute('capture') !== 'environment') throw new Error('« Prendre une photo » doit ouvrir l’appareil');
+  if (await pm.getByLabel('Choisir dans la galerie').getAttribute('capture') !== null) throw new Error('la galerie ne doit pas forcer l’appareil photo');
+  await shot(desk, '10e4-photo-galerie');
+  await pm.getByLabel('Choisir dans la galerie').setInputFiles({ name: 'belier.png', mimeType: 'image/png', buffer: PNG1 });
   await desk.locator('.animal-hero img.portrait.photo').waitFor();
   const regRes = await desk.request.get(`${BASE}/api/farms/${farmId}/health/register.pdf`);
   if ((await regRes.body()).subarray(0, 5).toString() !== '%PDF-') throw new Error('registre des traitements indisponible');
