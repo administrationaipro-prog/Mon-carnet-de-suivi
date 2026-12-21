@@ -20,6 +20,8 @@ export type Op = {
   label: string;
   party: string | null;
   has_receipt?: boolean;
+  /** Facture lue et enregistrée (justificatif) */
+  invoice_id?: string;
   count?: number;          // animaux concernés (ventes, achats)
   kg?: number;             // poids vif vendu connu
   kg_count?: number;       // animaux vendus dont le poids est connu

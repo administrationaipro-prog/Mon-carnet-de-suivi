@@ -44,7 +44,7 @@ export function createApp() {
   // Gros corps JSON (fichier encodé) réservé à l'import du compte rendu de laboratoire
   const bigJson = express.json({ limit: '30mb' }), smallJson = express.json({ limit: '1mb' });
   const photoJson = express.json({ limit: '5mb' });
-  app.use((req, res, next) => (/\/(copro\/[0-9a-f-]{36}\/import|animals\/[0-9a-f-]{36}\/documents)$/.test(req.path) ? bigJson : /\/(health\/[0-9a-f-]{36}\/photos|animals\/[0-9a-f-]{36}\/(photo|birth-photo)|weighings\/[0-9a-f-]{36}\/photo|health\/batches\/[0-9a-f-]{36}\/product|contests\/validate\/[0-9a-f-]{36}\/(weighing|health)|admin\/ticker\/partners(\/[0-9a-f-]{36})?|finance\/entries(\/[0-9a-f-]{36})?)$/.test(req.path) ? photoJson : smallJson)(req, res, next));
+  app.use((req, res, next) => (/\/(copro\/[0-9a-f-]{36}\/import|animals\/[0-9a-f-]{36}\/documents|finance\/invoices\/read)$/.test(req.path) ? bigJson : /\/(health\/[0-9a-f-]{36}\/photos|animals\/[0-9a-f-]{36}\/(photo|birth-photo)|weighings\/[0-9a-f-]{36}\/photo|health\/batches\/[0-9a-f-]{36}\/product|contests\/validate\/[0-9a-f-]{36}\/(weighing|health)|admin\/ticker\/partners(\/[0-9a-f-]{36})?|finance\/entries(\/[0-9a-f-]{36})?)$/.test(req.path) ? photoJson : smallJson)(req, res, next));
   app.use(cookieParser());
 
   const api = express.Router();

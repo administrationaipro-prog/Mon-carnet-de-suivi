@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { del, post, put, todayIso } from '../api';
 import { shrink } from '../photo';
 import { useApp } from '../state';
+import { InvoiceReader, ReceiptsToRead } from '../components/InvoiceReader';
 import { Card, ErrorMsg, Field, Loading, Modal, Notice, downloadUrl, numOrNull, strOrNull, useLoad, useSubmit } from '../components/ui';
 
 const EXP = ['feed', 'health', 'animals', 'equipment', 'fuel', 'utilities', 'labour', 'insurance', 'other'] as const;
@@ -29,7 +30,7 @@ function periodOf(p: Period, start: number, custom: { from: string; to: string }
   return custom;
 }
 
-type Op = { id: string; source: 'manual' | 'sale' | 'stock' | 'purchase'; kind: 'expense' | 'income'; category: string; date: string; amount: number; vat: number | null; label: string; party: string | null; has_receipt?: boolean; docs?: { animal_id: string; id: string; name: string }[] };
+type Op = { id: string; source: 'manual' | 'sale' | 'stock' | 'purchase'; kind: 'expense' | 'income'; category: string; date: string; amount: number; vat: number | null; label: string; party: string | null; has_receipt?: boolean; invoice_id?: string; docs?: { animal_id: string; id: string; name: string }[] };
 
 function useMoney() {
   const { num } = useApp();
@@ -43,7 +44,7 @@ function OpRow({ o, onEdit }: { o: Op; onEdit: (id: string) => void }) {
     <>
       <span className="fi-op-ic" aria-hidden>{FI_EMOJI[`${o.kind}.${o.category}`] ?? '•'}</span>
       <span className="fi-op-main"><b>{o.label || t(`fi_cat.${o.kind}.${o.category}`)}</b>
-        <small className="muted">{d(o.date)}{o.party ? ` · ${o.party}` : ''} · {o.source === 'manual' ? t(`fi_cat.${o.kind}.${o.category}`) : <span className="fi-auto">{t(`fi_src.${o.source}`)}</span>}</small></span>
+        <small className="muted">{d(o.date)}{o.party ? ` · ${o.party}` : ''} · {o.source === 'manual' ? t(`fi_cat.${o.kind}.${o.category}`) : <span className="fi-auto">{t(`fi_src.${o.source}`)}</span>}{o.invoice_id && <> · <span className="fi-auto">{t('invr_read_tag')}</span></>}</small></span>
       <b className={`fi-op-amt ${o.kind}`}>{o.kind === 'income' ? '+' : '−'} {eur(o.amount, 2)}</b>
     </>
   );
@@ -51,7 +52,7 @@ function OpRow({ o, onEdit }: { o: Op; onEdit: (id: string) => void }) {
     <li className="fi-op">
       {o.source === 'manual' ? <button type="button" className="fi-op-btn" onClick={() => onEdit(o.id)}>{inner}</button> : <div className="fi-op-btn">{inner}</div>}
       {(o.docs ?? []).map((x) => <a key={x.id} className="fi-receipt" href={`/api/farms/${farm!.id}/animals/${x.animal_id}/documents/${x.id}`} target="_blank" rel="noopener noreferrer" aria-label={`${t('fi_receipt_open')} — ${x.name}`}>📎</a>)}
-      {o.has_receipt && <a className="fi-receipt" href={`/api/farms/${farm!.id}/finance/entries/${o.id}/receipt`} target="_blank" rel="noopener noreferrer" aria-label={t('fi_receipt_open')}>📎</a>}
+      {o.has_receipt && <a className="fi-receipt" href={o.source === 'manual' ? `/api/farms/${farm!.id}/finance/entries/${o.id}/receipt` : `/api/farms/${farm!.id}/finance/invoices/${o.invoice_id}/file`} target="_blank" rel="noopener noreferrer" aria-label={t('fi_receipt_open')}>📎</a>}
     </li>
   );
 }
@@ -209,6 +210,9 @@ export function FinancePage() {
   const per = periodOf(p, start, custom);
   const s = useLoad<any>(farm ? `/farms/${farm.id}/finance/summary?from=${per.from}&to=${per.to}` : null, [per.from, per.to]);
   const [edit, setEdit] = useState<string | null | false>(false);
+  const inv = useLoad<{ available: boolean; receipts_to_read: number }>(farm ? `/farms/${farm.id}/finance/invoices/status` : null, [farm?.id]);
+  const [reader, setReader] = useState<{ entry?: string } | null>(null);
+  const [reread, setReread] = useState(false);
   if (s.data && s.data.settings.campaign_start_month !== start) setStart(s.data.settings.campaign_start_month);
   if (!farm) return null;
   if ((s.error as any)?.code === 'finance_owner_only') return <div className="stack"><h1>💶 {t('fi_title')}</h1><Notice>{t('fi_owner_only')}</Notice></div>;
@@ -225,6 +229,15 @@ export function FinancePage() {
         <div className="grid2">
           <Field label={t('fi_from')}><input type="date" value={custom.from} onChange={(e) => e.target.value && setCustom({ ...custom, from: e.target.value })} /></Field>
           <Field label={t('fi_to')}><input type="date" value={custom.to} onChange={(e) => e.target.value && setCustom({ ...custom, to: e.target.value })} /></Field>
+        </div>
+      )}
+      {x && (
+        <div className="inv-entry">
+          <button type="button" className="inv-cta" onClick={() => setReader({})}>
+            <span className="inv-cta-ic" aria-hidden>📸</span>
+            <span><b>{t('invr_title')}</b><small>{t('invr_cta_sub')}</small></span>
+          </button>
+          {(inv.data?.receipts_to_read ?? 0) > 0 && <button type="button" className="btn" onClick={() => setReread(true)}>{t('invr_reread', { n: inv.data!.receipts_to_read })}</button>}
         </div>
       )}
       <ErrorMsg error={s.error} />
@@ -271,6 +284,8 @@ export function FinancePage() {
           </div>
         </div>
       )}
+      {reread && <ReceiptsToRead onClose={() => setReread(false)} onPick={(id) => { setReread(false); setReader({ entry: id }); }} />}
+      {reader && <InvoiceReader entryId={reader.entry} available={inv.data?.available ?? true} onClose={() => setReader(null)} onSaved={() => { setReader(null); s.reload(); inv.reload(); }} />}
       {edit !== false && <EntryForm id={edit} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); s.reload(); }} />}
     </div>
   );
