@@ -1596,3 +1596,35 @@ div.fi-op-btn { cursor: default; }
 .set-aside li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
 .set-aside li b { display: block; font-size: .9rem; }
 .set-aside li small { display: block; color: var(--muted); font-size: .8rem; }
+
+/* ---------- Lire une facture (Mes comptes) ---------- */
+.inv-entry { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.inv-cta { flex: 1 1 280px; display: flex; gap: .8rem; align-items: center; text-align: left; padding: .9rem 1rem; border: 0; border-radius: 20px; background: var(--primary); color: #fff; font: inherit; cursor: pointer; min-height: 64px; }
+.inv-cta b { display: block; font-size: 1.05rem; } .inv-cta small { display: block; opacity: .85; font-size: .82rem; }
+.inv-cta-ic { width: 44px; height: 44px; flex: none; border-radius: 14px; background: rgba(255,255,255,.16); display: grid; place-items: center; font-size: 1.3rem; }
+.inv-cta:focus-visible { outline: 3px solid var(--primary-bright, #a64d95); outline-offset: 2px; }
+.inv-pick { min-height: 56px; justify-content: center; cursor: pointer; }
+.inv-reading { display: flex; gap: .8rem; align-items: center; background: var(--surface-2); border-radius: 16px; padding: .8rem 1rem; }
+.inv-reading b, .inv-reading small, .inv-privacy b, .inv-privacy small { display: block; } .inv-reading small, .inv-privacy small { color: var(--muted); font-size: .82rem; line-height: 1.45; }
+.inv-privacy { border: 1px solid var(--border); border-radius: 14px; padding: .7rem .9rem; }
+.inv-line { border: 1.5px solid var(--border); border-radius: 16px; padding: .7rem .8rem; margin: 0; display: grid; gap: .5rem; min-width: 0; }
+.inv-line.unsure { border-color: #E08A2E; background: color-mix(in srgb, #E08A2E 7%, var(--surface)); }
+.inv-legend { font-size: .75rem; font-weight: 700; color: var(--muted); padding: 0 .3rem; }
+.inv-label { flex: 1; min-width: 0; font-weight: 700; }
+.inv-amounts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.inv-amounts input { min-width: 0; }
+.inv-chips { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.inv-chips select { width: auto; max-width: 100%; }
+.inv-stock-btn { min-height: 40px; padding: .4rem .8rem; border-radius: 999px; border: 1.5px dashed var(--border); background: var(--surface); color: var(--muted); font: inherit; font-weight: 700; font-size: .85rem; cursor: pointer; text-align: left; }
+.inv-stock-btn.on { border: 0; background: var(--primary); color: #fff; }
+.inv-stock { display: grid; gap: .4rem; background: var(--surface-2); border-radius: 12px; padding: .5rem .6rem; }
+input.inv-unsure { border-color: #E08A2E; background: color-mix(in srgb, #E08A2E 10%, var(--surface)); }
+.inv-total { border-radius: 14px; padding: .7rem .9rem; background: var(--surface-2); }
+.inv-total.ok { background: color-mix(in srgb, #2E7D4F 14%, var(--surface)); color: color-mix(in srgb, #1F5C3A 85%, var(--text)); }
+.inv-total.warn { background: color-mix(in srgb, #E08A2E 14%, var(--surface)); }
+.inv-total b, .inv-total small { display: block; } .inv-total small { font-size: .82rem; margin-top: .15rem; }
+.inv-dup { display: grid; gap: .5rem; border: 2px solid #E08A2E; border-radius: 16px; padding: .8rem; background: color-mix(in srgb, #E08A2E 8%, var(--surface)); }
+.inv-dup small { font-size: .85rem; }
+.inv-save { min-height: 52px; font-size: 1rem; }
+.inv-sum { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.inv-sum li { display: flex; justify-content: space-between; gap: .6rem; }

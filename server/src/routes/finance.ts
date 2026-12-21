@@ -6,6 +6,10 @@ import { bad, forbidden, notFound } from '../lib/errors.js';
 import { audit } from '../lib/audit.js';
 import { clean, fr, wrap } from '../lib/registerPdf.js';
 import { summarize, stockCategory, EXPENSE_CATS, INCOME_CATS, type Op } from '../lib/finance.js';
+import { extractInvoice, completeLine, invoiceReaderAvailable, STOCK_KINDS } from '../lib/invoiceExtract.js';
+import { checkStockAlert } from '../lib/stockAlerts.js';
+import { createHash } from 'node:crypto';
+const sha256Buf = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
 export const financeRouter = Router({ mergeParams: true });
 const fid = (c: Ctx) => c.req.params.farmId as string;
@@ -31,10 +35,10 @@ async function loadOps(c: Ctx, from: string, to: string): Promise<{ ops: Op[]; u
   const f = fid(c), en = c.user.lang === 'en';
   const ops: Op[] = [];
   const manual = await c.db.query(
-    `select id, kind, category, amount, vat, date, label, party, (receipt is not null) as has_receipt from finance_entries
+    `select id, kind, category, amount, vat, date, label, party, (receipt is not null or invoice_id is not null) as has_receipt, invoice_id from finance_entries
       where farm_id = $1 and date between $2 and $3`, [f, from, to]);
   for (const r of manual.rows) ops.push({ id: r.id, source: 'manual', kind: r.kind, category: r.category, date: iso(r.date), amount: Number(r.amount),
-    vat: r.vat === null ? null : Number(r.vat), label: r.label ?? '', party: r.party, has_receipt: r.has_receipt });
+    vat: r.vat === null ? null : Number(r.vat), label: r.label ?? '', party: r.party, has_receipt: r.has_receipt, invoice_id: r.invoice_id });
 
   // Ventes : prix par animal saisi à la sortie (fiche de cession), regroupées par jour, acheteur et type de vente
   const sales = await c.db.query(
@@ -52,16 +56,19 @@ async function loadOps(c: Ctx, from: string, to: string): Promise<{ ops: Op[]; u
 
   // Entrées de stock (achats, livraisons de la boutique) : quantité × prix payé (ou prix de l'article)
   const stock = await c.db.query(
-    `select m.id, m.date, m.quantity, coalesce(m.unit_price, i.unit_price) as price, i.name, i.unit, i.category, (m.order_id is not null) as shop
-       from stock_movements m join stock_items i on i.id = m.item_id
+    `select m.id, m.date, m.quantity, coalesce(m.unit_price, i.unit_price) as price, i.name, i.unit, i.category, (m.order_id is not null) as shop,
+            m.invoice_id, inv.supplier, m.unit_price_ht, m.vat_rate
+       from stock_movements m join stock_items i on i.id = m.item_id left join invoices inv on inv.id = m.invoice_id
       where m.farm_id = $1 and m.type = 'in' and m.quantity > 0 and m.date between $2 and $3`, [f, from, to]);
   let unpriced = 0;
   for (const r of stock.rows) {
     if (r.price === null) { unpriced++; continue; }
     const q = Number(r.quantity), amount = Math.round(q * Number(r.price) * 100) / 100;
     if (amount <= 0) continue;
-    ops.push({ id: `stock-${r.id}`, source: 'stock', kind: 'expense', category: stockCategory(r.category), date: iso(r.date), amount, vat: null,
-      label: `${r.name} · ${String(q).replace('.', en ? '.' : ',')} ${r.unit}`, party: r.shop ? (en ? 'Shop' : 'Boutique') : null });
+    const vat = r.unit_price_ht !== null ? Math.round((amount - q * Number(r.unit_price_ht)) * 100) / 100 : null;
+    ops.push({ id: `stock-${r.id}`, source: 'stock', kind: 'expense', category: stockCategory(r.category), date: iso(r.date), amount, vat: vat !== null && vat > 0 ? vat : null,
+      label: `${r.name} · ${String(q).replace('.', en ? '.' : ',')} ${r.unit}`, party: r.supplier ?? (r.shop ? (en ? 'Shop' : 'Boutique') : null),
+      invoice_id: r.invoice_id ?? undefined, has_receipt: !!r.invoice_id });
   }
 
   // Achats d'animaux : prix d'achat saisi à l'entrée
@@ -182,7 +189,9 @@ financeRouter.delete('/finance/entries/:id', h(async (c) => {
 financeRouter.get('/finance/entries/:id/receipt', h(async (c) => {
   await financeAccess(c);
   if (!isUuid(c.req.params.id)) throw notFound();
-  const r = (await c.db.query('select receipt, receipt_mime from finance_entries where id = $1 and farm_id = $2', [c.req.params.id, fid(c)])).rows[0];
+  const r = (await c.db.query(
+    `select coalesce(e.receipt, i.file) as receipt, coalesce(e.receipt_mime, i.mime) as receipt_mime from finance_entries e left join invoices i on i.id = e.invoice_id
+      where e.id = $1 and e.farm_id = $2`, [c.req.params.id, fid(c)])).rows[0];
   if (!r?.receipt) throw notFound();
   c.res.setHeader('Content-Type', r.receipt_mime);
   c.res.setHeader('Cache-Control', 'private, max-age=3600');
@@ -197,6 +206,162 @@ financeRouter.put('/finance/settings', h(async (c) => {
   if (b.finance_collaborators !== undefined) await c.db.query('update farms set finance_collaborators = $2 where id = $1', [fid(c), b.finance_collaborators]);
   await audit(c.db, { actor: c.user.id, action: 'finance.settings_changed', resource: 'farm', resourceId: fid(c), farmId: fid(c), details: b, ip: c.ip });
   return { ok: true };
+}));
+
+// ---------- Lecture des factures ----------
+const zFile = z.object({ mime: z.enum(['image/jpeg', 'image/png', 'application/pdf']), data_base64: z.string().min(10).max(14_000_000) });
+function decodeInvoiceFile(p: z.infer<typeof zFile>) {
+  const data = Buffer.from(p.data_base64, 'base64');
+  if (data.length > 10 * 1024 * 1024) throw bad('file_too_large');
+  const magic = data.subarray(0, 4);
+  const ok = p.mime === 'application/pdf' ? magic.toString() === '%PDF' : p.mime === 'image/png' ? magic.toString('hex') === '89504e47' : magic.toString('hex').startsWith('ffd8ff');
+  if (!ok) throw bad('file_type_mismatch');
+  return data;
+}
+const isoOrNull = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : null);
+const norm = (s: string | null | undefined) => (s ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+
+/** Doublons possibles : même n° de facture déjà enregistré, ou opération saisie le même jour pour le même montant. */
+async function invoiceDuplicates(c: Ctx, inv: { id: string; supplier: string | null; number: string | null; date: string | null; total_ttc: number | null; source_entry_id: string | null }) {
+  const out: any[] = [];
+  if (inv.number) {
+    const r = await c.db.query(`select id, date, supplier, number, total_ttc from invoices where farm_id = $1 and status = 'saved' and id <> $2`, [fid(c), inv.id]);
+    for (const x of r.rows) if (norm(x.number) === norm(inv.number) && (!inv.supplier || !x.supplier || norm(x.supplier).slice(0, 6) === norm(inv.supplier).slice(0, 6)))
+      out.push({ type: 'invoice', id: x.id, date: iso(x.date), amount: x.total_ttc === null ? null : Number(x.total_ttc), label: x.number, party: x.supplier });
+  }
+  if (inv.date && inv.total_ttc) {
+    const r = await c.db.query(
+      `select id, date, amount, label, party from finance_entries where farm_id = $1 and kind = 'expense' and invoice_id is null and date = $2 and abs(amount - $3) < 0.01 and id is distinct from $4`,
+      [fid(c), inv.date, inv.total_ttc, inv.source_entry_id]);
+    for (const x of r.rows) out.push({ type: 'entry', id: x.id, date: iso(x.date), amount: Number(x.amount), label: x.label, party: x.party });
+  }
+  return out;
+}
+
+financeRouter.get('/finance/invoices/status', h(async (c) => {
+  await financeAccess(c);
+  const n = (await c.db.query(`select count(*)::int n from finance_entries where farm_id = $1 and receipt is not null and invoice_id is null and date >= current_date - 730`, [fid(c)])).rows[0].n;
+  return { available: invoiceReaderAvailable(), receipts_to_read: n };
+}));
+
+financeRouter.get('/finance/invoices/receipts', h(async (c) => {
+  await financeAccess(c);
+  const { rows } = await c.db.query(
+    `select id, date, amount, label, party, category from finance_entries where farm_id = $1 and receipt is not null and invoice_id is null and date >= current_date - 730 order by date desc limit 50`, [fid(c)]);
+  return rows.map((r) => ({ ...r, date: iso(r.date), amount: Number(r.amount) }));
+}));
+
+/** Lit une facture (photo, PDF, ou justificatif déjà joint à une opération) : rien n'est compté avant l'enregistrement. */
+financeRouter.post('/finance/invoices/read', h(async (c) => {
+  await financeAccess(c, 'write');
+  const b = parse(z.object({ file: zFile.optional(), entry_id: z.string().uuid().optional() }).refine((v) => !!v.file !== !!v.entry_id, { message: 'file_or_entry' }), c.req.body);
+  await c.db.query(`delete from invoices where farm_id = $1 and status = 'draft' and created_at < now() - interval '2 days'`, [fid(c)]);
+  let data: Buffer, mime: string, source: string | null = null;
+  if (b.file) { data = decodeInvoiceFile(b.file); mime = b.file.mime; } else {
+    const e = (await c.db.query('select id, receipt, receipt_mime from finance_entries where id = $1 and farm_id = $2 and receipt is not null and invoice_id is null', [b.entry_id, fid(c)])).rows[0];
+    if (!e) throw notFound();
+    data = e.receipt; mime = e.receipt_mime; source = e.id;
+  }
+  const stock = (await c.db.query(`select id, name, unit, category from stock_items where farm_id = $1 and active order by name`, [fid(c)])).rows;
+  const ex = await extractInvoice({ data, mime, stock });
+  const ids = new Set(stock.map((s) => s.id));
+  const lines = ex.lines.map((l) => completeLine({ ...l, matched_stock_item_id: l.matched_stock_item_id && ids.has(l.matched_stock_item_id) ? l.matched_stock_item_id : null }));
+  const date = isoOrNull(ex.date);
+  const sum = (k: 'amount_ttc' | 'vat' | 'amount_ht') => lines.every((l) => l[k] !== null) ? Math.round(lines.reduce((a, l) => a + (l[k] as number), 0) * 100) / 100 : null;
+  const total_ttc = ex.total_ttc ?? sum('amount_ttc');
+  const extraction = { ...ex, date, lines };
+  const inv = (await c.db.query(
+    `insert into invoices (farm_id, supplier, number, date, total_ttc, total_vat, file, mime, sha256, extraction, source_entry_id, created_by)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) returning id`,
+    [fid(c), ex.supplier, ex.invoice_number, date, total_ttc, ex.total_vat ?? sum('vat'), data, mime, sha256Buf(data), extraction, source, c.user.id])).rows[0];
+  await audit(c.db, { actor: c.user.id, action: 'finance.invoice_read', resource: 'invoice', resourceId: inv.id, farmId: fid(c), ip: c.ip, details: { lines: lines.length, from_entry: !!source } });
+  return { id: inv.id, extraction, lines_sum: { ht: sum('amount_ht'), vat: sum('vat'), ttc: sum('amount_ttc') }, stock, source_entry_id: source,
+    duplicates: await invoiceDuplicates(c, { id: inv.id, supplier: ex.supplier, number: ex.invoice_number, date, total_ttc, source_entry_id: source }) };
+}));
+
+financeRouter.get('/finance/invoices/:id/file', h(async (c) => {
+  await financeAccess(c);
+  if (!isUuid(c.req.params.id)) throw notFound();
+  const r = (await c.db.query('select file, mime from invoices where id = $1 and farm_id = $2', [c.req.params.id, fid(c)])).rows[0];
+  if (!r) throw notFound();
+  c.res.setHeader('Content-Type', r.mime);
+  c.res.setHeader('Cache-Control', 'private, max-age=3600');
+  c.res.setHeader('X-Content-Type-Options', 'nosniff');
+  c.res.setHeader('Content-Disposition', 'inline');
+  c.res.end(r.file);
+}));
+
+const zInvLine = z.object({
+  label: z.string().trim().min(1).max(150),
+  category: z.enum(EXPENSE_CATS),
+  amount_ttc: z.number().positive().max(10_000_000),
+  vat: z.number().min(0).max(10_000_000).nullable(),
+  vat_rate: z.number().min(0).max(30).nullable(),
+  to_stock: z.object({
+    item_id: z.string().uuid().nullable(),
+    new_item: z.object({ name: z.string().trim().min(1).max(120), unit: z.string().trim().min(1).max(30), category: z.enum(STOCK_KINDS) }).nullable(),
+    quantity: z.number().positive().max(1_000_000),
+  }).nullable(),
+}).refine((l) => l.vat === null || l.vat < l.amount_ttc, { message: 'vat_too_high', path: ['vat'] })
+  .refine((l) => !l.to_stock || !!l.to_stock.item_id !== !!l.to_stock.new_item, { message: 'stock_item_required', path: ['to_stock'] });
+
+/** Enregistre la facture vérifiée : lignes de comptes, entrées de stock (comptées une seule fois), justificatif joint. */
+financeRouter.post('/finance/invoices/:id/save', h(async (c) => {
+  await financeAccess(c, 'write');
+  if (!isUuid(c.req.params.id)) throw notFound();
+  const b = parse(z.object({
+    supplier: zOptText(150), number: zOptText(60), date: zDate,
+    lines: z.array(zInvLine).min(1).max(60),
+    replace_entry_id: z.string().uuid().nullable().optional(),
+  }), c.req.body);
+  const inv = (await c.db.query(`select * from invoices where id = $1 and farm_id = $2 for update`, [c.req.params.id, fid(c)])).rows[0];
+  if (!inv) throw notFound();
+  if (inv.status !== 'draft') throw bad('invoice_already_saved');
+  if (b.date > today()) throw bad('date_in_future');
+  const replace = b.replace_entry_id ?? inv.source_entry_id ?? null;
+  if (replace) {
+    const r = await c.db.query('delete from finance_entries where id = $1 and farm_id = $2 and invoice_id is null', [replace, fid(c)]);
+    if (!r.rowCount) throw notFound('entry_not_found');
+    await audit(c.db, { actor: c.user.id, action: 'finance.entry_replaced_by_invoice', resource: 'finance_entry', resourceId: replace, farmId: fid(c), ip: c.ip, details: { invoice: inv.id } });
+  }
+  const note = [b.supplier, b.number ? `n° ${b.number}` : null].filter(Boolean).join(' · ') || null;
+  const stockOut: { name: string; quantity: number; unit: string }[] = [];
+  let entries = 0;
+  for (const l of b.lines) {
+    const vat = l.vat ?? null;
+    if (l.to_stock) {
+      let item: any;
+      if (l.to_stock.item_id) {
+        item = (await c.db.query('select * from stock_items where id = $1 and farm_id = $2', [l.to_stock.item_id, fid(c)])).rows[0];
+        if (!item) throw notFound('stock_item_not_found');
+      } else {
+        const n = l.to_stock.new_item!;
+        item = (await c.db.query(`insert into stock_items (farm_id, name, category, unit) values ($1,$2,$3,$4) returning *`, [fid(c), n.name, n.category, n.unit])).rows[0];
+      }
+      const q = l.to_stock.quantity;
+      const ttcU = Math.round((l.amount_ttc / q) * 10000) / 10000;
+      const htU = vat !== null ? Math.round(((l.amount_ttc - vat) / q) * 10000) / 10000 : null;
+      await c.db.query(
+        `insert into stock_movements (farm_id, item_id, type, quantity, date, note, author_id, unit_price, unit_price_ht, vat_rate, invoice_id) values ($1,$2,'in',$3,$4,$5,$6,$7,$8,$9,$10)`,
+        [fid(c), item.id, q, b.date, note, c.user.id, ttcU, htU, l.vat_rate, inv.id]);
+      await c.db.query('update stock_items set last_alert_at = null, active = true, unit_price = $2, vat_rate = coalesce($3, vat_rate) where id = $1', [item.id, Math.round(ttcU * 100) / 100, l.vat_rate]);
+      await checkStockAlert(c.db, (await c.db.query('select * from stock_items where id = $1', [item.id])).rows[0]);
+      stockOut.push({ name: item.name, quantity: q, unit: item.unit });
+    } else {
+      await c.db.query(
+        `insert into finance_entries (farm_id, kind, category, amount, vat, date, label, party, invoice_id, created_by) values ($1,'expense',$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [fid(c), l.category, l.amount_ttc, vat, b.date, l.label, b.supplier, inv.id, c.user.id]);
+      entries++;
+    }
+  }
+  const ttc = Math.round(b.lines.reduce((a, l) => a + l.amount_ttc, 0) * 100) / 100;
+  const vatSum = b.lines.every((l) => l.vat !== null) ? Math.round(b.lines.reduce((a, l) => a + (l.vat ?? 0), 0) * 100) / 100 : null;
+  await c.db.query(`update invoices set status = 'saved', saved_at = now(), supplier = $2, number = $3, date = $4, total_ttc = $5, total_vat = $6 where id = $1`,
+    [inv.id, b.supplier, b.number, b.date, ttc, vatSum]);
+  await audit(c.db, { actor: c.user.id, action: 'finance.invoice_saved', resource: 'invoice', resourceId: inv.id, farmId: fid(c), ip: c.ip, details: { lines: b.lines.length, stock: stockOut.length, total_ttc: ttc } });
+  const byCat: Record<string, number> = {};
+  for (const l of b.lines) byCat[l.category] = Math.round(((byCat[l.category] ?? 0) + l.amount_ttc) * 100) / 100;
+  return { id: inv.id, total_ttc: ttc, total_vat: vatSum, entries, stock: stockOut, by_category: byCat };
 }));
 
 // ---------- Exports pour le comptable ----------
@@ -238,7 +403,10 @@ financeRouter.get('/finance/export.pdf', h(async (c) => {
   const receipts = (await c.db.query(
     `select id, date, label, party, amount, receipt, receipt_mime from finance_entries where farm_id = $1 and date between $2 and $3 and receipt is not null order by date`,
     [fid(c), p.from, p.to])).rows;
-  const pdf = await buildFinancePdf(farm.name, p, s, ops, receipts);
+  const invoices = (await c.db.query(
+    `select id, date, number as label, supplier as party, total_ttc as amount, file as receipt, mime as receipt_mime from invoices where farm_id = $1 and status = 'saved' and date between $2 and $3 order by date`,
+    [fid(c), p.from, p.to])).rows;
+  const pdf = await buildFinancePdf(farm.name, p, s, ops, [...receipts, ...invoices].sort((a, b) => (iso(a.date) < iso(b.date) ? -1 : 1)));
   await audit(c.db, { actor: c.user.id, action: 'finance.exported', resource: 'farm', farmId: fid(c), details: { kind: 'pdf', ...p }, ip: c.ip });
   c.res.setHeader('Content-Type', 'application/pdf');
   c.res.setHeader('Content-Disposition', `attachment; filename="comptes-${p.from}-${p.to}.pdf"`);
@@ -301,6 +469,14 @@ async function buildFinancePdf(farmName: string, p: { from: string; to: string }
   for (const r of receipts) {
     page = doc.addPage([W, H]); y = H - M;
     text(`Facture · ${fr(r.date)} · ${r.label ?? ''}${r.party ? ` · ${r.party}` : ''} · ${eur(Number(r.amount))}`, M, 10, bold, violet);
+    if (r.receipt_mime === 'application/pdf') {
+      try {
+        const src = await PDFDocument.load(r.receipt, { ignoreEncryption: true });
+        const pages = await doc.copyPages(src, src.getPageIndices().slice(0, 20));
+        for (const pg of pages) doc.addPage(pg);
+      } catch { y -= 20; text('PDF illisible', M, 10, font, grey); }
+      continue;
+    }
     try {
       const img = r.receipt_mime === 'image/png' ? await doc.embedPng(r.receipt) : await doc.embedJpg(r.receipt);
       const k = Math.min((W - 2 * M) / img.width, (H - 2 * M - 30) / img.height, 1.5);

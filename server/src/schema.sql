@@ -1510,3 +1510,31 @@ create policy p_read on task_responses for select using (app_can_read(farm_id));
 create policy p_insert on task_responses for insert with check (app_can_write(farm_id));
 create policy p_update on task_responses for update using (app_can_write(farm_id)) with check (app_can_write(farm_id));
 create policy p_delete on task_responses for delete using (app_can_write(farm_id));
+
+-- ---------- Factures lues automatiquement (Mes comptes) ----------
+-- draft : lue, en attente de vérification (effacée après 2 jours) ; saved : enregistrée en lignes de comptes et entrées de stock.
+create table if not exists invoices (
+  id uuid primary key default gen_random_uuid(),
+  farm_id uuid not null references farms(id) on delete cascade,
+  status text not null default 'draft' check (status in ('draft','saved')),
+  supplier text,
+  number text,
+  date date,
+  total_ttc numeric(12,2),
+  total_vat numeric(12,2),
+  file bytea not null,
+  mime text not null check (mime in ('image/jpeg','image/png','application/pdf')),
+  sha256 text not null,
+  extraction jsonb,
+  source_entry_id uuid,
+  created_by uuid references users(id),
+  created_at timestamptz not null default now(),
+  saved_at timestamptz
+);
+create index if not exists invoices_farm on invoices(farm_id, status, date);
+alter table invoices enable row level security;
+alter table invoices force row level security;
+drop policy if exists p_finance on invoices;
+create policy p_finance on invoices for all using (app_can_finance(farm_id)) with check (app_can_finance(farm_id));
+alter table finance_entries add column if not exists invoice_id uuid references invoices(id) on delete set null;
+alter table stock_movements add column if not exists invoice_id uuid references invoices(id) on delete set null;

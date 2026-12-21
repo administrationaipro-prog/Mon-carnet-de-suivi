@@ -1317,6 +1317,34 @@ try {
   await desk.setViewportSize({ width: 1366, height: 900 });
   log('Mes comptes : résultat de l’année, dépense saisie (poste, fournisseur, TVA), détail par poste, exports tableur et PDF');
 
+  // Lire une facture (lecteur de démonstration) : vérification, une ligne au stock, enregistrement
+  await desk.setViewportSize({ width: 390, height: 860 });
+  await desk.getByRole('button', { name: /Lire une facture/ }).click();
+  await expectText(desk, 'Avant la lecture');
+  await desk.locator('.inv-pick', { hasText: 'Galerie ou PDF' }).locator('input').setInputFiles({ name: 'facture.png', mimeType: 'image/png', buffer: PNG1 });
+  await expectText(desk, 'Vérifiez la facture');
+  await expectText(desk, 'Les lignes font bien le total de la facture');
+  if (!(await desk.locator('.inv-stock-btn.on').count())) throw new Error('ligne d’aliment non proposée au stock');
+  await shot(desk, '21c-facture-verifier');
+  await desk.getByRole('button', { name: /^Enregistrer les 3 ligne/ }).click();
+  await expectText(desk, 'Facture enregistrée');
+  await desk.getByRole('button', { name: 'Voir mes comptes' }).click();
+  await desk.getByText('lue sur facture').first().waitFor();
+  // relire le justificatif de la visite vétérinaire saisie plus haut : l'opération est complétée
+  await desk.getByRole('button', { name: /Relire mes justificatifs \(1\)/ }).click();
+  await desk.locator('.modal .fi-op-btn', { hasText: `Visite vétérinaire ${RUN}` }).click();
+  await expectText(desk, 'Vérifiez la facture');
+  await desk.getByRole('button', { name: /^Enregistrer les/ }).click();
+  // même n° que la facture précédente (lecteur de démonstration) : doublon signalé
+  await expectText(desk, 'Cette facture est peut-être déjà enregistrée');
+  await desk.getByRole('button', { name: 'Enregistrer quand même' }).click();
+  await expectText(desk, 'Facture enregistrée');
+  await desk.getByRole('button', { name: 'Voir mes comptes' }).click();
+  await desk.locator('.fi-hero').waitFor();
+  await desk.getByRole('button', { name: /Relire mes justificatifs/ }).waitFor({ state: 'detached', timeout: 5000 }).catch(() => { throw new Error('justificatif toujours à relire'); });
+  await desk.setViewportSize({ width: 1366, height: 900 });
+  log('Lire une facture : lecture, vérification (total, stock), enregistrement, justificatif relu');
+
   // ---------- Documents de l'animal et transfert à la vente vers un autre éleveur de l'application ----------
   await desk.setViewportSize({ width: 390, height: 860 });
   const trA = (await post(`/farms/${farmId}/animals`, { internal_id: `TR-${RUN.slice(-5)}`, name: 'Tonnerre', sex: 'M', birth_date: '2024-06-01', breed_code: 'MARTINIK' })).body;
