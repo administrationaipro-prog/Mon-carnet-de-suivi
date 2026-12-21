@@ -558,6 +558,15 @@ describe('Stocks : estimation et alerte « il faut passer commande »', () => {
     expect((await F.get(url)).body.alerts.find((a: any) => a.key === key)).toBeTruthy();
     expect((await post(F, R, { keys: ['w:x:7'], action: 'ordered' })).body.error).toBe('ordered_stock_only');
     expect((await post(other, R, { keys: [key], action: 'ack' })).status).toBe(404);
+    // « Je n'en utilise plus » : plus de rappel ; « Annuler » le remet
+    await post(F, R, { keys: [key], action: 'clear' });
+    expect((await del(F, `/api/farms/${F.farmId}/stock/${item.id}`)).status).toBe(204);
+    d = (await F.get(url)).body;
+    expect(d.alerts.find((a: any) => a.key === key)).toBeUndefined();
+    expect((await F.get(`/api/farms/${F.farmId}/stock`)).body.some((x: any) => x.id === item.id)).toBe(false);
+    expect((await post(other, `/api/farms/${F.farmId}/stock/${item.id}/restore`)).status).toBe(404);
+    expect((await post(F, `/api/farms/${F.farmId}/stock/${item.id}/restore`)).status).toBe(204);
+    expect((await F.get(url)).body.alerts.find((a: any) => a.key === key)).toBeTruthy();
     // pesée « Je ne l'ai pas fait » : retirée des alertes, notée sur la fiche
     const lamb = await post(F, `/api/farms/${F.farmId}/animals`, { internal_id: 'RAP01', sex: 'F', birth_date: addDays(today, -40), breed_code: 'BLACKBELLY' });
     const w = (await F.get(`/api/farms/${F.farmId}/alerts`)).body.filter((a: any) => a.animal_id === lamb.body.id && a.type === 'weighing_overdue');

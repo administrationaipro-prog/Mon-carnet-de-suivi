@@ -119,6 +119,15 @@ stockRouter.delete('/stock/:id', h(async (c) => {
   await c.db.query('update stock_items set active = false where id = $1', [it.id]);
   await audit(c.db, { actor: c.user.id, action: 'stock.item_archived', resource: 'stock_item', resourceId: it.id, farmId: fid(c), ip: c.ip });
 }));
+/** « Annuler » après « Je n'en utilise plus » : l'article revient dans la liste. */
+stockRouter.post('/stock/:id/restore', h(async (c) => {
+  await farmAccess(c, fid(c), 'write');
+  const id = c.req.params.id as string;
+  if (!isUuid(id)) throw notFound();
+  const { rowCount } = await c.db.query('update stock_items set active = true where id = $1 and farm_id = $2', [id, fid(c)]);
+  if (!rowCount) throw notFound();
+  await audit(c.db, { actor: c.user.id, action: 'stock.item_restored', resource: 'stock_item', resourceId: id, farmId: fid(c), ip: c.ip });
+}));
 
 /** Mouvement : inventaire (quantité comptée), entrée (achat, livraison) ou sortie (perte, don…). */
 stockRouter.post('/stock/:id/movements', h(async (c) => {

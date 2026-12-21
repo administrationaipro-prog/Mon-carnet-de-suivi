@@ -395,6 +395,15 @@ try {
   await tot.getByText('50 €', { exact: true }).waitFor();
   await buy.getByRole('button', { name: 'Ajouter au stock · 1 × balle ronde' }).click();
   await desk.locator('.st-row', { hasText: 'Foin de luzerne' }).getByText('3 balle ronde').waitFor();
+  // « Je n'en utilise plus » : retiré de la liste, « Annuler » le remet
+  const lz = desk.locator('.st-row', { hasText: 'Foin de luzerne' });
+  if (!(await lz.locator('.st-body').count())) await lz.locator('.st-sum').click();
+  desk.once('dialog', (dl) => dl.accept());
+  await lz.getByRole('button', { name: 'Je n’en utilise plus' }).click();
+  await desk.locator('.undo-toast', { hasText: '« Foin de luzerne » retiré de la liste' }).waitFor();
+  await lz.waitFor({ state: 'detached' });
+  await desk.locator('.undo-toast').getByRole('button', { name: /Annuler/ }).click();
+  await desk.locator('.st-row', { hasText: 'Foin de luzerne' }).getByText('3 balle ronde').waitFor();
   // onglets de la rubrique : Rations | Stock | Boutique
   await desk.locator('.al-tabs').getByRole('link', { name: 'Boutique' }).click();
   await desk.waitForURL(/\/boutique$/);

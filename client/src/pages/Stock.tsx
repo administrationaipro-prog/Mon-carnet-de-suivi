@@ -5,6 +5,7 @@ import { useApp } from '../state';
 import { Card, ErrorMsg, Field, Loading, Modal, Notice, numOrNull, strOrNull, useLoad, useSubmit } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { AlimTabs } from '../components/AlimTabs';
+import { useUndo } from '../components/Undo';
 
 export const PRODUCT_CATEGORIES = ['hay', 'grain', 'feed', 'mineral', 'bedding', 'health', 'other'] as const;
 const STATUS_CHIP: Record<string, string> = { ok: 'ok', order: 'warn', empty: 'err', unknown: '' };
@@ -296,7 +297,14 @@ export function Stock() {
   const [mv, setMv] = useState<{ item: any; type: 'count' | 'in' | 'out' } | null>(null);
   const [hist, setHist] = useState<any | null>(null);
   const [done, setDone] = useState(false);
-  const archive = useSubmit(async (id: string) => { await del(`/farms/${farm!.id}/stock/${id}`); list.reload(); });
+  const undo = useUndo();
+  // « Je n'en utilise plus » : retiré de la liste (plus de rappel de commande), « Annuler » le remet
+  const archive = useSubmit(async (it: any) => {
+    const fid = farm!.id;
+    await del(`/farms/${fid}/stock/${it.id}`);
+    list.reload();
+    undo({ title: t('al_retired', { name: it.name }), sub: t('al_retired_sub'), undo: async () => { await post(`/farms/${fid}/stock/${it.id}/restore`); list.reload(); } });
+  });
   if (!farm) return null;
   const canWrite = farm.role !== 'referent' && farm.role !== 'vet';
   const prods = products.data ?? [];
@@ -358,6 +366,12 @@ export function Stock() {
                         <Link className="btn small" to={it.product_id ? `/boutique?product=${it.product_id}` : `/boutique?category=${it.category}`}><Icon name="cart" size={16} />{t('stock_order_btn')}</Link>
                       </div>
                     )}
+                    {canWrite && (e.status === 'empty'
+                      ? <div className="st-retire">
+                          <span className="small">{t('al_retire_q')}</span>
+                          <button type="button" className="btn small" disabled={archive.busy} onClick={() => archive.run(it)}><Icon name="trash" size={16} />{t('al_retire')}</button>
+                        </div>
+                      : <button type="button" className="btn ghost small st-retire-link" disabled={archive.busy} onClick={() => { if (window.confirm(t('al_retire_confirm', { name: it.name }))) archive.run(it); }}><Icon name="trash" size={16} />{t('al_retire')}</button>)}
                   </div>
                 )}
               </div>
@@ -371,7 +385,7 @@ export function Stock() {
       {edit && (
         <Modal title={`${t('edit')} — ${edit.name}`} onClose={() => setEdit(null)}>
           <ItemForm initial={edit} products={prods} onDone={() => { setEdit(null); list.reload(); }} onCancel={() => setEdit(null)} />
-          <button className="btn danger small" style={{ marginTop: '1rem' }} onClick={() => { if (window.confirm(`${t('stock_archive')} ?`)) { archive.run(edit.id); setEdit(null); } }}><Icon name="trash" size={16} />{t('stock_archive')}</button>
+          <button className="btn danger small" style={{ marginTop: '1rem' }} onClick={() => { if (window.confirm(`${t('stock_archive')} ?`)) { archive.run(edit); setEdit(null); } }}><Icon name="trash" size={16} />{t('stock_archive')}</button>
         </Modal>
       )}
       {hist && <Modal title={`${t('stock_history')} — ${hist.name}`} onClose={() => setHist(null)}><History item={hist} /></Modal>}
