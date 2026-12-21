@@ -1496,6 +1496,9 @@ div.fi-op-btn { cursor: default; }
 .st-body { padding: 0 .9rem .9rem; display: flex; flex-direction: column; gap: .5rem; }
 .st-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .4rem; }
 .st-actions .btn { justify-content: center; min-height: 44px; }
+.st-retire { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; padding: .6rem .75rem; border-radius: 12px; background: var(--danger-soft); }
+.st-retire .btn { color: var(--danger); border-color: var(--danger); min-height: 44px; }
+.st-retire-link { align-self: flex-start; color: var(--muted); }
 .buy-cta { width: 100%; justify-content: center; min-height: 52px; font-size: 1.05rem; }
 .buy-search { width: 100%; }
 .buy-chips { display: flex; gap: .35rem; overflow-x: auto; padding-bottom: .2rem; scrollbar-width: none; }
