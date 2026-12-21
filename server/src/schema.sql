@@ -1472,7 +1472,11 @@ insert into feed_catalog (code, category, name_fr, name_en, units, region, sort)
   ('BED_COPEAU', 'bedding', 'Copeaux de bois', 'Wood shavings', '[{"unit":"balle","kg":20},{"unit":"sac","kg":15}]', null, 81),
   ('BED_MISC',   'bedding', 'Miscanthus', 'Miscanthus', '[{"unit":"sac","kg":20},{"unit":"balle","kg":250}]', null, 82),
   ('BED_LIN',    'bedding', 'Paillettes de lin / chanvre', 'Flax / hemp bedding', '[{"unit":"balle","kg":20}]', null, 83),
-  ('BED_BAGASSE','bedding', 'Bagasse de canne', 'Sugarcane bagasse', '[{"unit":"balle","kg":20},{"unit":"sac","kg":15}]', 'dom', 84)
+  ('BED_BAGASSE','bedding', 'Bagasse de canne', 'Sugarcane bagasse', '[{"unit":"balle","kg":20},{"unit":"sac","kg":15}]', 'dom', 84),
+  -- produits du commerce (marque) : valeurs de l'étiquette dans feedValues.ts
+  ('BR_NALOVI',  'feed', 'Nalovi Nourrice NO TC G25 (Terrena)', 'Nalovi Nourrice NO TC G25 (Terrena)', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1}]', null, 42),
+  ('BR_FLOC425', 'feed', 'Flocons 425 (Dynavena)', 'Flocons 425 (Dynavena)', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1}]', null, 43),
+  ('BR_LUZP19',  'hay', 'Luzerne déshydratée LUZ P19 F26 (Alfalor)', 'Dehydrated alfalfa LUZ P19 F26 (Alfalor)', '[{"unit":"sac","kg":25},{"unit":"kg","kg":1}]', null, 21)
 on conflict (code) do update set category = excluded.category, name_fr = excluded.name_fr, name_en = excluded.name_en, units = excluded.units, region = excluded.region, sort = excluded.sort;
 alter table stock_items add column if not exists catalog_code text references feed_catalog(code) on delete set null;
 

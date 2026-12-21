@@ -110,5 +110,14 @@ describe('Ration par adulte et par jeune, part de chacun, valeur nutritive', () 
     expect(v.find((x: any) => x.code === 'HAY_LUZ')).toMatchObject({ group: 'hay', name_fr: 'Foin de luzerne', ufl: 0.65, mat: 170 });
     expect(v.find((x: any) => x.code === 'F_LUZ')).toMatchObject({ group: 'fresh', ms: 20 });
     expect(v.some((x: any) => /Louisiane/.test(x.name_fr))).toBe(false);
+    // produits du commerce : étiquette recopiée, chaque produit présent dans le catalogue d'achat
+    const nalovi = v.find((x: any) => x.code === 'BR_NALOVI');
+    expect(nalovi).toMatchObject({ group: 'conc', mat: 191, est: ['ms', 'ufl'] });
+    expect(nalovi.label.facts).toContainEqual({ k: 'pb', v: 16.8 });
+    const feeds = (await F.get('/api/ref/feeds')).body;
+    for (const x of v.filter((y: any) => y.label)) {
+      expect(feeds.find((f: any) => f.code === x.code)).toMatchObject({ name_fr: x.name_fr, units: [{ unit: 'sac', kg: 25 }, { unit: 'kg', kg: 1 }] });
+      expect(Math.round(x.label.facts.find((f: any) => f.k === 'pb').v * 10 / (x.ms / 100))).toBeCloseTo(x.mat, -1);
+    }
   });
 });

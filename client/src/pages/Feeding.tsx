@@ -16,7 +16,8 @@ type Food = 'hay' | 'pellets' | 'lick' | 'banana' | 'glyricidia' | 'bagasse' | '
 type Nutri = { ref: string | null; ms: number; ufl: number; mat: number };
 type PlanItem = { food: Food; label: string; stock_item_id: string | null; qty: number | null; from_stock: boolean; unit_kg?: number | null;
   split?: 'lot' | 'age'; qty_young?: number | null; nutri?: Nutri | null };
-type FeedValue = { code: string; group: 'hay' | 'fresh' | 'conc'; name_fr: string; name_en: string; ms: number; ufl: number; mat: number; dom?: boolean };
+type FeedLabel = { maker: string; kind_fr: string; kind_en: string; facts: { k: string; v: number }[]; extra_fr?: string; extra_en?: string; compo_fr?: string; compo_en?: string; dose_fr?: string; dose_en?: string };
+type FeedValue = { code: string; group: 'hay' | 'fresh' | 'conc'; name_fr: string; name_en: string; ms: number; ufl: number; mat: number; dom?: boolean; label?: FeedLabel; est?: ('ms' | 'ufl' | 'mat')[] };
 type Shares = { adults: number; young: number; app_adult: number | null; app_young: number | null };
 /** Quantité du lot par jour (kg) : « pour tout le lot » = par bête × effectif ; « adultes / jeunes » = chacun sa quantité. */
 const itemTotal = (it: PlanItem, l: { heads: number; shares?: Shares }) => it.split === 'age'
@@ -331,8 +332,11 @@ function PlanEditor({ lot, stock, onClose, onSaved }: { lot: Lot; stock: Stock[]
         <div className="fd-tiles">
           {feedStock.map((s) => {
             const on = idx(s.id) >= 0;
+            // produit du commerce (étiquette connue) : sa valeur nutritive est reprise d'office
+            const brand = (values.data ?? []).find((v) => v.label && v.code === s.catalog_code);
             return <button type="button" key={s.id} className={`fd-tile${on ? ' on' : ''}`} aria-pressed={on}
-              onClick={() => toggle({ food: CAT_FOOD[s.category], label: s.name, stock_item_id: s.id, qty: s.category === 'mineral' ? null : 0.5, from_stock: true })}>
+              onClick={() => toggle({ food: CAT_FOOD[s.category], label: s.name, stock_item_id: s.id, qty: s.category === 'mineral' ? null : 0.5, from_stock: true,
+                ...(brand ? { nutri: { ref: brand.code, ms: brand.ms, ufl: brand.ufl, mat: brand.mat } } : {}) })}>
               <FoodIcon food={CAT_FOOD[s.category]} /><b>{s.name}</b><small>{s.estimated !== null ? `${num(s.estimated, 1)} ${s.unit}` : t('fd_in_stock')}</small>
             </button>;
           })}
@@ -468,6 +472,24 @@ function PlanEditor({ lot, stock, onClose, onSaved }: { lot: Lot; stock: Stock[]
   );
 }
 
+/** « Étiquette du sac » : ce que le fabricant a écrit, recopié tel quel (aucune quantité conseillée par l'application). */
+function BagLabel({ label: l }: { label: FeedLabel }) {
+  const { t, num, lang } = useApp();
+  const en = lang === 'en';
+  return (
+    <details className="fd-bag" open>
+      <summary>🏷️ {t('fd_label_title')} · {l.maker}</summary>
+      <p className="small" style={{ margin: '4px 0' }}><b>{en ? l.kind_en : l.kind_fr}</b></p>
+      <dl className="fd-bag-facts">
+        {l.facts.map((f) => <div key={f.k}><dt>{t(`fd_label_fact.${f.k}`)}</dt><dd>{num(f.v, f.v < 0.1 ? 3 : f.v < 1 ? 2 : 1)} %</dd></div>)}
+      </dl>
+      {(en ? l.extra_en : l.extra_fr) && <p className="small" style={{ margin: '4px 0' }}>{en ? l.extra_en : l.extra_fr}</p>}
+      {(en ? l.compo_en : l.compo_fr) && <p className="small" style={{ margin: '4px 0' }}><b>{t('fd_label_compo')} :</b> {en ? l.compo_en : l.compo_fr}</p>}
+      {(en ? l.dose_en : l.dose_fr) && <p className="small" style={{ margin: '4px 0' }}><b>{t('fd_label_dose')} :</b> {en ? l.dose_en : l.dose_fr}</p>}
+      <small className="muted">{t('fd_label_note')}</small>
+    </details>
+  );
+}
 const nutriName = (n: Nutri, values: FeedValue[], t: (k: string) => string, lang: string) => {
   const v = n.ref ? values.find((x) => x.code === n.ref) : null;
   return v ? (lang === 'en' ? v.name_en : v.name_fr) : t('fd_nutri_mine');
@@ -506,6 +528,8 @@ function NutriPicker({ item, values, suggest, onUse, onClose }: { item: PlanItem
         <option value="mine">{t('fd_nutri_mine')}</option>
       </select>
       {v && <p className="fd-nutri-val">{t('fd_nutri_line', { ufl: num(v.ufl, 2), mat: num(v.mat / 10, 1), ms: num(v.ms, 0) })}</p>}
+      {v?.est?.length ? <small className="muted">≈ {t('fd_nutri_est', { what: v.est.map((k) => t(`fd_nutri_${k}`)).join(', ') })}</small> : null}
+      {v?.label && <BagLabel label={v.label} />}
       {code === 'mine' && <div className="fd-calc-grid">
         {inp('ms', t('fd_nutri_ms'), '%')}
         {inp('ufl', t('fd_nutri_ufl'), t('fd_nutri_per_dm'))}
