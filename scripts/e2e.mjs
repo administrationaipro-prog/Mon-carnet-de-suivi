@@ -213,6 +213,19 @@ try {
   await desk.getByRole('button', { name: 'Se connecter' }).click();
   await expectText(desk, 'À faire aujourd’hui');
   await shot(desk, '05-accueil-bureau');
+  // Rappels : « plus tard » les met de côté, « Remettre » les ramène
+  const firstTask = desk.locator('.task-row').first();
+  await firstTask.waitFor();
+  const taskTitle = await firstTask.locator('.t b').innerText();
+  await firstTask.getByRole('button', { name: /^Choix pour/ }).click();
+  await desk.getByRole('button', { name: /Me le rappeler plus tard/ }).click();
+  await desk.getByRole('button', { name: 'Demain matin' }).click();
+  await desk.getByRole('button', { name: /rappel\(s\) mis de côté/ }).click();
+  await desk.locator('.set-aside').getByText(/Revient le/).first().waitFor();
+  await desk.locator('.set-aside').getByRole('button', { name: 'Remettre' }).first().click();
+  await desk.locator('.task-row', { hasText: taskTitle }).first().waitFor();
+  if (await desk.locator('.set-aside').count()) throw new Error('rappel non remis');
+  log('Rappels de l’accueil : plus tard (demain matin) puis remis dans la liste');
   await desk.getByRole('link', { name: /Analyses/ }).first().click();
   await expectText(desk, 'Croissance par race / croisement');
   await expectText(desk, 'Aucune relation causale');

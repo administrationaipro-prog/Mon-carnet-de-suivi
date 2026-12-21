@@ -1487,3 +1487,26 @@ do $$ begin
     alter table stock_movements alter column unit_price type numeric(12,4);
   end if;
 end $$;
+
+-- ---------- Réponses aux rappels « À faire aujourd'hui » ----------
+-- snooze : revient à `until` ; ack : masqué jusqu'au lendemain ; ordered : commande validée (jusqu'à la livraison, 15 j au plus) ;
+-- skip : « Je ne l'ai pas fait », le rappel s'arrête (pesée sautée notée sur la fiche).
+create table if not exists task_responses (
+  farm_id uuid not null references farms(id) on delete cascade,
+  task_key text not null check (length(task_key) between 1 and 200),
+  action text not null check (action in ('snooze','ack','skip','ordered')),
+  until timestamptz,
+  user_id uuid references users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  primary key (farm_id, task_key)
+);
+alter table task_responses enable row level security;
+alter table task_responses force row level security;
+drop policy if exists p_read on task_responses;
+drop policy if exists p_insert on task_responses;
+drop policy if exists p_update on task_responses;
+drop policy if exists p_delete on task_responses;
+create policy p_read on task_responses for select using (app_can_read(farm_id));
+create policy p_insert on task_responses for insert with check (app_can_write(farm_id));
+create policy p_update on task_responses for update using (app_can_write(farm_id)) with check (app_can_write(farm_id));
+create policy p_delete on task_responses for delete using (app_can_write(farm_id));

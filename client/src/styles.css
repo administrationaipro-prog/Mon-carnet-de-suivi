@@ -1574,3 +1574,25 @@ div.fi-op-btn { cursor: default; }
 .portrait-opt { display: flex; align-items: center; gap: .6rem; padding: .85rem .9rem; min-height: 52px; border-radius: 12px; font-weight: 700; font-size: 1.02rem; color: var(--text); cursor: pointer; background: var(--surface-2); }
 .portrait-opt:hover, .portrait-opt:focus-within { outline: 2px solid var(--primary); }
 .portrait-cancel { min-height: 48px; border: 0; border-radius: 12px; background: none; font-weight: 700; color: var(--muted); cursor: pointer; }
+
+/* ---------- Rappels de l'accueil : choix (plus tard, compris, pas fait, commande validée) ---------- */
+.task-row { display: flex; align-items: center; gap: .4rem; }
+.task-row .task { flex: 1; }
+.task-more { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--surface-2); color: var(--primary); font-weight: 800; font-size: 1.2rem; line-height: 1; cursor: pointer; }
+.task-more:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.task-sheet { max-height: calc(100vh - 32px); overflow-y: auto; }
+.task-sheet .portrait-menu-title small { display: block; font-weight: 500; margin-top: .15rem; }
+.task-sheet .portrait-opt { border: 0; text-align: left; font: inherit; font-weight: 700; width: 100%; }
+.task-sheet .portrait-opt small { display: block; font-weight: 500; font-size: .8rem; color: var(--muted); margin-top: .1rem; }
+.task-sheet .portrait-opt.primary { background: var(--primary); color: #fff; }
+.task-sheet .portrait-opt:disabled { opacity: .6; }
+.task-later { display: flex; flex-wrap: wrap; gap: .4rem; padding: .1rem .4rem .4rem 2.6rem; }
+.chip-btn { min-height: 40px; padding: .4rem .8rem; border-radius: 999px; border: 1.5px solid var(--border); background: var(--surface); color: var(--text); font-weight: 700; cursor: pointer; }
+.chip-btn:hover, .chip-btn:focus-visible { border-color: var(--primary); }
+.set-aside { background: var(--surface-2); border-radius: 16px; padding: .2rem .3rem; }
+.set-aside-head { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 44px; padding: .4rem .6rem; border: 0; background: none; font: inherit; color: var(--text); cursor: pointer; }
+.set-aside-head span { color: var(--primary); font-weight: 700; font-size: .85rem; }
+.set-aside ul { list-style: none; margin: 0; padding: 0 .6rem .5rem; display: grid; gap: .4rem; }
+.set-aside li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.set-aside li b { display: block; font-size: .9rem; }
+.set-aside li small { display: block; color: var(--muted); font-size: .8rem; }

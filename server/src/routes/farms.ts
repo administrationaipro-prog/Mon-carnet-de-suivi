@@ -59,7 +59,7 @@ farmsRouter.get('/:farmId/dashboard', h(async (c) => {
        where h.farm_id = $1 order by h.date desc limit 5)
      order by date desc limit 10`, [f]);
   return { animals: counts.rows[0], weighings: { total: w.rows[0].n, last_date: w.rows[0].last, last_30_days: w30.rows[0].n },
-    growth: await growthSummary(c, f), recent: recent.rows, alerts: await alerts(c, f) };
+    growth: await growthSummary(c, f), recent: recent.rows, ...(await taskBoard(c, f)) };
 }));
 
 /**
@@ -90,7 +90,17 @@ async function growthSummary(c: Ctx, farmId: string) {
   };
 }
 
-export async function alerts(c: Ctx, farmId: string) {
+/** Clé stable d'un rappel : sert à mémoriser la réponse de l'éleveur (plus tard, compris, pas fait, commande validée). */
+export function alertKey(a: any): string {
+  const day = String(a.due_date).slice(0, 10);
+  if (a.type === 'weighing_overdue' || a.type === 'weighing_due') return `w:${a.animal_id}:${a.day}`;
+  if (String(a.type).startsWith('stock')) return `s:${a.item_id}`;
+  if (a.type === 'vet_recommendation') return `vr:${a.rec_id}:${day}`;
+  return `${a.type}:${a.animal_id}:${day}`;
+}
+
+/** Alertes de l'exploitation. Les rappels marqués « Je ne l'ai pas fait » sont retirés, sauf avec `all`. */
+export async function alerts(c: Ctx, farmId: string, opts: { all?: boolean } = {}) {
   const protocol = await getSetting<number[]>(c.db, 'weighing_protocol_days', [0, 7, 14, 21, 30, 45, 60, 90, 120]);
   const tol = await getSetting<number>(c.db, 'weighing_tolerance_days', 3);
   const t = today();
@@ -171,8 +181,74 @@ export async function alerts(c: Ctx, farmId: string) {
     if (est.status === 'order' || est.status === 'empty')
       out.push({ type: est.status === 'empty' ? 'stock_empty' : 'stock_low', item_id: it.id, animal: it.name, qty: est.estimated, unit: it.unit, due_date: est.rupture_date ?? t });
   }
-  return out.sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)));
+  for (const a of out) a.key = alertKey(a);
+  out.sort((a, b) => String(a.due_date).localeCompare(String(b.due_date)));
+  if (opts.all) return out;
+  const skipped = new Set((await c.db.query(`select task_key from task_responses where farm_id = $1 and action = 'skip'`, [farmId])).rows.map((r) => r.task_key));
+  return skipped.size ? out.filter((a) => !skipped.has(a.key)) : out;
 }
+
+/**
+ * Liste « À faire aujourd'hui » : sépare les rappels à afficher de ceux que l'éleveur a mis de côté.
+ * Une commande en cours dans la Boutique vaut « Commande validée » ; une entrée en stock après la réponse la lève.
+ */
+export async function taskBoard(c: Ctx, farmId: string) {
+  const all = await alerts(c, farmId, { all: true });
+  const rs = new Map((await c.db.query(`select task_key, action, until, created_at from task_responses where farm_id = $1`, [farmId])).rows.map((r) => [r.task_key, r]));
+  const pending = new Set((await c.db.query(
+    `select distinct si.id from stock_items si join orders o on o.product_id = si.product_id and o.farm_id = si.farm_id
+      where si.farm_id = $1 and o.status in ('requested','confirmed')`, [farmId])).rows.map((r) => `s:${r.id}`));
+  const lastIn = new Map((await c.db.query(
+    `select item_id, max(created_at) at from stock_movements where farm_id = $1 and type in ('in','count') group by item_id`, [farmId])).rows.map((r) => [`s:${r.item_id}`, new Date(r.at).getTime()]));
+  const now = Date.now();
+  const visible: any[] = [], setAside: any[] = [];
+  for (const a of all) {
+    const r = rs.get(a.key);
+    let hold: { action: string; until: string | null; auto?: boolean } | null = null;
+    if (r?.action === 'skip') hold = { action: 'skip', until: null };
+    else if (r && r.until && new Date(r.until).getTime() > now && !(r.action === 'ordered' && (lastIn.get(a.key) ?? 0) > new Date(r.created_at).getTime()))
+      hold = { action: r.action, until: new Date(r.until).toISOString() };
+    else if (pending.has(a.key)) hold = { action: 'ordered', until: null, auto: true };
+    if (hold) setAside.push({ ...hold, key: a.key, alert: a }); else visible.push(a);
+  }
+  return { alerts: visible, set_aside: setAside };
+}
+
+const zTaskResp = z.object({
+  keys: z.array(z.string().min(1).max(200)).min(1).max(100),
+  action: z.enum(['snooze', 'ack', 'skip', 'ordered', 'clear']),
+  until: z.string().datetime({ offset: true }).optional(),
+});
+/** L'éleveur répond à un rappel : plus tard, compris, pas fait, commande validée ou remettre dans la liste. */
+farmsRouter.post('/:farmId/tasks/respond', h(async (c) => {
+  await farmAccess(c, fid(c), 'write');
+  const b = parse(zTaskResp, c.req.body);
+  const f = fid(c);
+  if (b.action === 'clear') {
+    await c.db.query('delete from task_responses where farm_id = $1 and task_key = any($2)', [f, b.keys]);
+    return { ok: true };
+  }
+  const now = Date.now();
+  let until: Date | null = null;
+  if (b.action === 'snooze') {
+    if (!b.until) throw bad('until_required');
+    until = new Date(b.until);
+    if (until.getTime() <= now || until.getTime() > now + 31 * 86400000) throw bad('until_out_of_range');
+  } else if (b.action === 'ack') {
+    // jusqu'au lendemain : l'heure donnée par l'appareil (minuit local), sinon 24 h
+    until = b.until ? new Date(b.until) : new Date(now + 86400000);
+    if (until.getTime() <= now || until.getTime() > now + 2 * 86400000) until = new Date(now + 86400000);
+  } else if (b.action === 'ordered') {
+    if (b.keys.some((k) => !k.startsWith('s:'))) throw bad('ordered_stock_only');
+    until = new Date(now + 15 * 86400000);
+  }
+  for (const k of b.keys)
+    await c.db.query(
+      `insert into task_responses (farm_id, task_key, action, until, user_id) values ($1,$2,$3,$4,$5)
+       on conflict (farm_id, task_key) do update set action = excluded.action, until = excluded.until, user_id = excluded.user_id, created_at = now()`,
+      [f, k, b.action, until, c.user.id]);
+  return { ok: true };
+}));
 
 farmsRouter.get('/:farmId/alerts', h(async (c) => { await farmAccess(c, fid(c), 'read'); return alerts(c, fid(c)); }));
 

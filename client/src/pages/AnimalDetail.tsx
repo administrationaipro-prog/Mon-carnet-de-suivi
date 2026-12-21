@@ -163,6 +163,7 @@ export function AnimalDetail() {
       {farm.role !== 'vet' && x.status === 'active' && <RationCard animalId={x.id} canWrite={canWrite} />}
       <Card title={t('growth_curve')}>
         {g.schedule.overdue.length > 0 && <Notice kind="warn">{t('overdue_weighings')} : {g.schedule.overdue.map((o: any) => `J${o.day} (${d(o.date)})`).join(', ')}</Notice>}
+        {g.skipped_weighings?.length > 0 && <p className="small muted" style={{ margin: '0 0 .6rem' }}>{t('skipped_weighings')} : {g.skipped_weighings.map((o: any) => `J${o.day} (${d(o.on_date)})`).join(', ')}</p>}
         {chart.length > 0 && (
           <div className="chart" role="img" aria-label={t('growth_curve')}>
             <ResponsiveContainer width="100%" height={260}>

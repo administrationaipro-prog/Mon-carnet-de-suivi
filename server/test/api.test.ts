@@ -532,6 +532,43 @@ describe('Stocks : estimation et alerte « il faut passer commande »', () => {
     expect(await notifs('stock@farm.org')).toHaveLength(3);
     expect(await runStockAlerts()).toBe(0); // pas de doublon
   });
+  it('rappels de l’accueil : plus tard, compris, commande validée, pas fait, remettre', async () => {
+    const url = `/api/farms/${F.farmId}/dashboard`, R = `/api/farms/${F.farmId}/tasks/respond`;
+    const item = (await F.get(`/api/farms/${F.farmId}/stock`)).body.find((i: any) => i.name === 'Foin');
+    const key = `s:${item.id}`;
+    expect((await F.get(url)).body.alerts.find((a: any) => a.key === key)).toBeTruthy();
+    // commande validée : mise de côté
+    expect((await post(F, R, { keys: [key], action: 'ordered' })).status).toBe(200);
+    let d = (await F.get(url)).body;
+    expect(d.alerts.find((a: any) => a.key === key)).toBeUndefined();
+    expect(d.set_aside.find((x: any) => x.key === key)).toMatchObject({ action: 'ordered', alert: { type: 'stock_low' } });
+    // livraison puis nouvelle baisse : le rappel revient
+    await post(F, `/api/farms/${F.farmId}/stock/${item.id}/movements`, { type: 'in', quantity: 4 });
+    await post(F, `/api/farms/${F.farmId}/stock/${item.id}/movements`, { type: 'out', quantity: 4 });
+    expect((await F.get(url)).body.alerts.find((a: any) => a.key === key)).toBeTruthy();
+    // plus tard : heure future obligatoire
+    expect((await post(F, R, { keys: [key], action: 'snooze', until: new Date(Date.now() - 60000).toISOString() })).body.error).toBe('until_out_of_range');
+    expect((await post(F, R, { keys: [key], action: 'snooze', until: new Date(Date.now() + 7200000).toISOString() })).status).toBe(200);
+    d = (await F.get(url)).body;
+    expect(d.set_aside.find((x: any) => x.key === key)?.action).toBe('snooze');
+    // compris, puis remettre dans la liste
+    await post(F, R, { keys: [key], action: 'ack' });
+    expect((await F.get(url)).body.set_aside.find((x: any) => x.key === key)?.action).toBe('ack');
+    await post(F, R, { keys: [key], action: 'clear' });
+    expect((await F.get(url)).body.alerts.find((a: any) => a.key === key)).toBeTruthy();
+    expect((await post(F, R, { keys: ['w:x:7'], action: 'ordered' })).body.error).toBe('ordered_stock_only');
+    expect((await post(other, R, { keys: [key], action: 'ack' })).status).toBe(404);
+    // pesée « Je ne l'ai pas fait » : retirée des alertes, notée sur la fiche
+    const lamb = await post(F, `/api/farms/${F.farmId}/animals`, { internal_id: 'RAP01', sex: 'F', birth_date: addDays(today, -40), breed_code: 'BLACKBELLY' });
+    const w = (await F.get(`/api/farms/${F.farmId}/alerts`)).body.filter((a: any) => a.animal_id === lamb.body.id && a.type === 'weighing_overdue');
+    expect(w.length).toBeGreaterThan(0);
+    await post(F, R, { keys: [w[0].key], action: 'skip' });
+    expect((await F.get(`/api/farms/${F.farmId}/alerts`)).body.some((a: any) => a.key === w[0].key)).toBe(false);
+    expect((await F.get(url)).body.set_aside.find((x: any) => x.key === w[0].key)?.action).toBe('skip');
+    const sheet = (await F.get(`/api/farms/${F.farmId}/animals/${lamb.body.id}`)).body;
+    expect(sheet.growth.skipped_weighings.map((x: any) => x.day)).toEqual([w[0].day]);
+    expect(sheet.growth.schedule.overdue.some((o: any) => o.day === w[0].day)).toBe(false);
+  });
   it('règles de saisie et isolation entre exploitations', async () => {
     expect((await post(F, `/api/farms/${F.farmId}/stock`, { name: 'Grain', category: 'grain', unit: 'sac', quantity: 2, consumption_qty: 1 })).body.details[0].message).toBe('consumption_incomplete');
     expect((await post(F, `/api/farms/${F.farmId}/stock`, { name: 'Grain', category: 'grain', unit: 'sac', quantity: 2, date: addDays(today, 3) })).body.error).toBe('date_in_future');
