@@ -18,7 +18,69 @@ export type Sprite = {
   /** Bergerie : boit à l'abreuvoir, fait ses crottes (animation), tas de crottes laissés depuis le nettoyage. */
   drink?: boolean; poop?: boolean; dung?: number; flies?: boolean;
 };
-export type Layout = { mode: 'split' | 'pasture' | 'barn'; sprites: Sprite[]; hidden: number; pastureW: number; barnX: number; split: number | null; counts: { pasture: number; box: number } };
+export type Layout = { mode: 'split' | 'pasture' | 'barn'; sprites: Sprite[]; hidden: number; pastureW: number; barnX: number; split: number | null; counts: { pasture: number; box: number }; pens: Pen[] };
+
+// ---------- Bergerie par lots : une case par lot, dans l'ordre choisi par l'éleveur ----------
+export type PenWidth = 'narrow' | 'normal' | 'wide';
+export type BarnSlot = { kind: 'lot'; lot_id: string; width: PenWidth } | { kind: 'empty'; label?: string | null; width: PenWidth };
+export type BarnLotItem = { food: string; label: string; qty: number | null; qty_young: number | null; split: 'lot' | 'age' };
+export type BarnLot = { id: string; name: string; pasture: boolean; times: string[]; foods: string[]; items: BarnLotItem[] };
+export type Barn = { slots: BarnSlot[] | null; lots: BarnLot[] };
+/** Une case de la bergerie : lot (ou « sans lot ») ou case vide (couloir, stockage). `young` : petits avec leur mère dans la case. Abscisses en pixels du bloc. */
+export type Pen = { key: string; lot_id: string | null; label: string | null; n: number; young: number; x0: number; x1: number; empty: boolean; foods: string[] };
+export const PEN_W: Record<PenWidth, number> = { narrow: 0.6, normal: 1, wide: 1.6 };
+type PenPlan = Omit<Pen, 'x0' | 'x1'> & { width: PenWidth; list: SceneAnimal[] };
+
+/**
+ * Ordre des cases : la disposition enregistrée (lots présents en bergerie et cases vides), puis les lots
+ * pas encore placés (à droite), puis les animaux sans lot. Un seul lot sans case vide : pas de cases (bergerie d'un seul tenant).
+ */
+export function penPlan(shown: SceneAnimal[], all: SceneAnimal[], barn: Barn | null | undefined): PenPlan[] {
+  const inBox = (a: SceneAnimal) => !a.watch && a.place !== 'pasture';
+  const key = (a: SceneAnimal) => a.lot_id ?? 'none';
+  const groups = new Map<string, SceneAnimal[]>();
+  for (const a of all.filter(inBox)) groups.set(key(a), [...(groups.get(key(a)) ?? []), a]);
+  if (!groups.size) return [];
+  const lotOf = new Map((barn?.lots ?? []).map((l) => [l.id, l]));
+  const mk = (k: string, width: PenWidth): PenPlan => {
+    const g = groups.get(k)!;
+    const lot = k === 'none' ? null : lotOf.get(k);
+    return { key: k, lot_id: k === 'none' ? null : k, label: k === 'none' ? null : lot?.name ?? g[0].lot_name, n: g.length, young: g.filter((a) => a.age_days !== null && a.age_days < 180 && !!a.dam_id && g.some((d) => d.id === a.dam_id)).length,
+      empty: false, foods: lot?.foods ?? [], width, list: shown.filter((a) => inBox(a) && key(a) === k) };
+  };
+  const out: PenPlan[] = [];
+  const used = new Set<string>();
+  (barn?.slots ?? []).forEach((sl, i) => {
+    if (sl.kind === 'empty') out.push({ key: `empty${i}`, lot_id: null, label: sl.label ?? null, n: 0, young: 0, empty: true, foods: [], width: sl.width, list: [] });
+    else if (groups.has(sl.lot_id) && !used.has(sl.lot_id)) { used.add(sl.lot_id); out.push(mk(sl.lot_id, sl.width)); }
+  });
+  const rest = [...groups.keys()].filter((k) => k !== 'none' && !used.has(k)).sort((a, b) => (groups.get(a)![0].lot_name ?? '').localeCompare(groups.get(b)![0].lot_name ?? ''));
+  for (const k of rest) out.push(mk(k, 'normal'));
+  if (groups.has('none')) out.push(mk('none', 'normal'));
+  // cases vides au bout : inutiles ; une seule case occupée sans case vide : bergerie d'un seul tenant
+  while (out.length && out[out.length - 1].empty) out.pop();
+  while (out.length && out[0].empty) out.shift();
+  return out.filter((p) => !p.empty).length > 1 || out.some((p) => p.empty) ? out : [];
+}
+
+/** Largeur de chaque case d'après son réglage (étroite, normale, large) ; une case occupée garde au moins `minPx`. */
+export function penRects(plan: { width: PenWidth; empty: boolean }[], x0: number, x1: number, minPx = 58): { x0: number; x1: number }[] {
+  const W = Math.max(0, x1 - x0);
+  const ws = plan.map((p) => PEN_W[p.width] * (p.empty ? 0.7 : 1));
+  const sum = ws.reduce((a, b) => a + b, 0) || 1;
+  let px = ws.map((w) => (w / sum) * W);
+  const short = px.map((v, i) => !plan[i].empty && v < minPx);
+  if (short.some(Boolean)) {
+    const need = px.reduce((s, v, i) => s + (short[i] ? minPx - v : 0), 0);
+    const room = px.reduce((s, v, i) => s + (short[i] ? 0 : Math.max(0, v - minPx * (plan[i].empty ? 0.4 : 1))), 0);
+    const k = room > 0 ? Math.min(1, need / room) : 0;
+    px = px.map((v, i) => (short[i] ? minPx : v - k * Math.max(0, v - minPx * (plan[i].empty ? 0.4 : 1))));
+    const tot = px.reduce((a, b) => a + b, 0);
+    if (tot > W) px = px.map((v) => (v * W) / tot);
+  }
+  let x = x0;
+  return px.map((v) => { const r = { x0: Math.round(x), x1: Math.round(x + v) }; x += v; return r; });
+}
 
 /** Nombre stable tiré de l'identifiant : la même brebis garde sa place et sa pose d'un affichage à l'autre. */
 export function hash(s: string) {
@@ -77,14 +139,14 @@ export function pick(animals: SceneAnimal[], max = MAX_SHOWN): { shown: SceneAni
 const isYoung = (a: SceneAnimal) => a.age_days !== null && a.age_days < 180;
 const weight = (a: SceneAnimal) => (isYoung(a) ? 0.6 : 1);
 
-type Box = { x0: number; x1: number; yMin: number; yMax: number; maxS: number; pack?: number };
+type Box = { x0: number; x1: number; yMin: number; yMax: number; maxS: number; pack?: number; rowsN?: number };
 
 /** Répartit des animaux en rangées dans une zone (arrière-plan plus petit et plus haut). */
 function rows(list: SceneAnimal[], b: Box, poseOf: (a: SceneAnimal, row: number, rowsN: number) => Pose, area: Area, extra?: (s: Sprite) => void): Sprite[] {
   if (!list.length) return [];
   const A = b.x1 - b.x0;
   const total = list.reduce((s, a) => s + weight(a), 0);
-  const R = total <= 4 ? 1 : total <= 10 ? 2 : 3;
+  const R = b.rowsN ?? (total <= 4 ? 1 : total <= 10 ? 2 : 3);
   const per = Math.ceil(total / R);
   const S = Math.max(40, Math.min(b.maxS, A / (per * (b.pack ?? 0.6) + 0.25)));
   const gap = R > 1 ? Math.min(30, (b.yMax - b.yMin) / (R - 1)) : 0;
@@ -124,7 +186,7 @@ export function dungPiles(level: LitterLevel, kg: number | null, per = 2): numbe
   return Math.max(0, Math.min(4, Math.round(kg / per)));
 }
 
-export function layout(all: SceneAnimal[], W: number, phase: Phase, sky: Sky, opts: { withBarn?: boolean; hungry?: boolean; litter?: Litter | null; pastures?: Pasture[] } = {}): Layout {
+export function layout(all: SceneAnimal[], W: number, phase: Phase, sky: Sky, opts: { withBarn?: boolean; hungry?: boolean; litter?: Litter | null; pastures?: Pasture[]; barn?: Barn | null } = {}): Layout {
   const { shown, hidden } = pick(all, maxShown(W));
   const ill = shown.filter((a) => a.watch);
   const past = shown.filter((a) => !a.watch && a.place === 'pasture');
@@ -184,13 +246,29 @@ export function layout(all: SceneAnimal[], W: number, phase: Phase, sky: Sky, op
     if (row === 0 && R > 1) return 'eat';
     return (['eat', 'stand', 'lie'] as Pose[])[h % 3];
   };
+  // Box : une case par lot (ordre de l'éleveur) ; chaque lot reste dans sa case
+  const plan = mode === 'pasture' ? [] : penPlan(box, all, opts.barn);
+  const pens: Pen[] = [];
+  const inPens = (b: Box, poseOf: (a: SceneAnimal, row: number, rowsN: number) => Pose) => {
+    if (!plan.length) { sprites.push(...rows(box, b, poseOf, 'box')); return; }
+    penRects(plan, b.x0, b.x1, mode === 'split' ? 40 : 58).forEach((r, i) => {
+      const { width: _w, list, ...p } = plan[i];
+      pens.push({ ...p, ...r });
+      const pad = Math.min(8, (r.x1 - r.x0) * 0.08);
+      // case étroite : les animaux se répartissent en profondeur (2 ou 3 rangées) plutôt que de rapetisser
+      const tot = list.reduce((acc, a) => acc + weight(a), 0);
+      const per = Math.max(1, Math.floor((r.x1 - r.x0) / (mode === 'split' ? 34 : 52)));
+      const rowsN = Math.max(1, Math.min(3, Math.ceil(tot / per)));
+      sprites.push(...rows(list, { ...b, x0: r.x0 + pad, x1: r.x1 - pad, rowsN, yMin: b.yMin + (mode === 'barn' ? 6 : 0) }, poseOf, 'box'));
+    });
+  };
   if (mode === 'split') {
     const splitX = ill.length ? barnX + barnW * (box.length ? 0.6 : 0) : W;
-    sprites.push(...rows(box, { x0: barnX + 4, x1: splitX - 2, yMin: 50, yMax: 68, maxS: 84 }, pose, 'box'));
+    inPens({ x0: barnX + 4, x1: splitX - 2, yMin: 50, yMax: 68, maxS: 84 }, pose);
     sprites.push(...rows(ill, { x0: splitX + 2, x1: W - 2, yMin: 50, yMax: 64, maxS: 80 }, () => 'sick', 'infirmary'));
   } else if (mode === 'barn') {
     const splitX = ill.length ? W * (box.length ? 0.72 : 0.3) : W;
-    sprites.push(...rows(box, { x0: 4, x1: splitX - 4, yMin: 52, yMax: 116, maxS }, (a, r, R) => (night ? 'lie' : r === 0 && R > 1 ? 'eat' : pose(a, 1, 1)), 'box'));
+    inPens({ x0: 4, x1: splitX - 4, yMin: 52, yMax: 116, maxS }, (a, r, R) => (night ? 'lie' : r === 0 && R > 1 ? 'eat' : pose(a, 1, 1)));
     sprites.push(...rows(ill, { x0: splitX + 4, x1: W - 2, yMin: 54, yMax: 80, maxS: 96 }, () => 'sick', 'infirmary'));
   }
 
@@ -236,7 +314,7 @@ export function layout(all: SceneAnimal[], W: number, phase: Phase, sky: Sky, op
     }
   }
   const split = mode === 'split' && ill.length ? barnX + barnW * (box.length ? 0.6 : 0) : mode === 'barn' && ill.length ? W * (box.length ? 0.72 : 0.3) : null;
-  return { mode, sprites, hidden, pastureW, barnX, split, counts };
+  return { mode, sprites, hidden, pastureW, barnX, split, counts, pens };
 }
 
 // ---------- Stock, commandes, alimentation ----------
@@ -256,7 +334,7 @@ export type Litter = {
   pct: number | null; level: LitterLevel; since_mucking_kg: number | null;
   per_animal: Share[]; returned?: string | null;
 };
-export type SceneData = { animals: SceneAnimal[]; stock?: StockItem[]; orders?: Order[]; pasture?: Pasture[]; parcels?: Parcel[]; fed_today?: string[]; litter?: Litter | null; today?: string };
+export type SceneData = { animals: SceneAnimal[]; stock?: StockItem[]; orders?: Order[]; pasture?: Pasture[]; parcels?: Parcel[]; fed_today?: string[]; litter?: Litter | null; barn?: Barn | null; today?: string };
 export type Feed = { qty: number; unit: string; drawn: number; status: StockItem['status'] };
 export type StockView = {
   hay: Feed | null; feed: Feed | null; grain: Feed | null; mineral: boolean;

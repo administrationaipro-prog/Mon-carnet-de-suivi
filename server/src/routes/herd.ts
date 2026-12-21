@@ -172,7 +172,51 @@ herdRouter.get('/animals/scene', h(async (c) => {
     .map((r) => { const next = new Date(Date.parse(iso(r.d)!) + 86400000).toISOString().slice(0, 10); return [r.lot_id as string, next > t ? t : next]; }));
   const litter = litterOf(animals.filter((a) => a.place === 'box' || a.watch).map((a) => ({ id: a.id, label: a.label, age_days: a.age_days, since: a.lot_id && a.place === 'box' ? back.get(a.lot_id) ?? null : null })),
     cl ? { date: iso(cl.date)!, kind: cl.kind } : null, iso(mu), t);
-  return { animals, stock, orders, pasture, parcels, fed_today: fed, litter, today: t };
+  return { animals, stock, orders, pasture, parcels, fed_today: fed, litter, barn: await barnOf(c), today: t };
+}));
+
+// ---------- Bergerie par lots : chaque lot dans sa case, placée par l'éleveur ----------
+const zWidth = z.enum(['narrow', 'normal', 'wide']);
+const zSlot = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('lot'), lot_id: z.string().uuid(), width: zWidth.default('normal') }),
+  z.object({ kind: z.literal('empty'), label: z.string().trim().max(30).nullable().optional(), width: zWidth.default('narrow') }),
+]);
+/** Disposition enregistrée (null = jamais placée) et, pour chaque lot, les aliments de sa ration habituelle. */
+async function barnOf(c: Ctx) {
+  const lay = (await c.db.query('select slots from barn_layouts where farm_id = $1', [fid(c)])).rows[0];
+  const lots = (await c.db.query(
+    `select l.id, l.name, f.items, f.times, coalesce(f.pasture, false) as pasture
+       from lots l left join feeding_plans f on f.lot_id = l.id and f.farm_id = l.farm_id where l.farm_id = $1 order by l.name`, [fid(c)])).rows;
+  return {
+    slots: lay ? lay.slots : null,
+    lots: lots.map((l) => {
+      const items = Array.isArray(l.items) ? l.items : [];
+      return {
+        id: l.id, name: l.name, pasture: l.pasture, times: l.times ?? [],
+        foods: [...new Set(items.map((i: any) => String(i.food)))],
+        items: items.map((i: any) => ({ food: i.food, label: i.label, qty: i.qty ?? null, qty_young: i.qty_young ?? null, split: i.split ?? 'lot' })),
+      };
+    }),
+  };
+}
+herdRouter.get('/barn-layout', h(async (c) => {
+  await farmAccess(c, fid(c), 'read');
+  return barnOf(c);
+}));
+herdRouter.put('/barn-layout', h(async (c) => {
+  await farmAccess(c, fid(c), 'write');
+  const b = parse(z.object({ slots: z.array(zSlot).max(24) }), c.req.body);
+  const ids = new Set((await c.db.query('select id from lots where farm_id = $1', [fid(c)])).rows.map((r) => r.id as string));
+  const seen = new Set<string>();
+  // lots d'une autre ferme ou en double : ignorés
+  const slots = b.slots.filter((s) => s.kind === 'empty' || (ids.has(s.lot_id) && !seen.has(s.lot_id) && !!seen.add(s.lot_id)))
+    .map((s) => (s.kind === 'empty' ? { kind: 'empty', label: s.label || null, width: s.width } : s));
+  await c.db.query(
+    `insert into barn_layouts (farm_id, slots, updated_by, updated_at) values ($1, $2, $3, now())
+     on conflict (farm_id) do update set slots = excluded.slots, updated_by = excluded.updated_by, updated_at = now()`,
+    [fid(c), JSON.stringify(slots), c.user.id]);
+  await audit(c.db, { actor: c.user.id, action: 'barn.layout_saved', resource: 'farm', resourceId: fid(c), farmId: fid(c), ip: c.ip });
+  return barnOf(c);
 }));
 
 // ---------- Nettoyage de la bergerie (paillage / curage) ----------

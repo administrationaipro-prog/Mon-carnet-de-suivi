@@ -93,7 +93,7 @@ export function Herd() {
   const filter = ((['weigh', 'tag', 'watch', 'lambing', 'exited'] as const).find((f) => f === sp.get('f')) ?? 'all') as Filter;
   const setFilter = (f: Filter) => { const p = new URLSearchParams(sp); if (f === 'all') p.delete('f'); else p.set('f', f); setSp(p, { replace: true }); setSel(null); };
   const [cat, setCat] = useState<string>('');
-  const [lot, setLot] = useState('');
+  const [lot, setLot] = useState(sp.get('lot') ?? '');
   const [group, setGroupS] = useState<Group>(() => stored('herd.group', ['category', 'lot'] as const, 'category'));
   const [view, setViewS] = useState<View>(() => stored('herd.view', ['cards', 'compact', 'table'] as const, 'cards'));
   const setGroup = (g: Group) => { setGroupS(g); store('herd.group', g); };

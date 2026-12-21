@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { layout, phaseOf, skyOf, pick, stockView, MAX_SHOWN, type SceneAnimal, type StockItem, type Order, plural, toMin } from './components/sceneLayout';
+import { layout, penPlan, penRects, phaseOf, skyOf, pick, stockView, MAX_SHOWN, type SceneAnimal, type StockItem, type Order, plural, toMin } from './components/sceneLayout';
 
 const mk = (id: string, o: Partial<SceneAnimal> = {}): SceneAnimal => ({ id, label: id, sex: 'F', species: 'ovine', breed_code: 'SUFFOLK', breed_mix: null, birth_date: null, age_days: 900,
   lot_id: 'l1', lot_name: 'Brebis', dam_id: null, place: 'pasture', watch: false, lambing_due: null, lambing_in: null, ...o });
@@ -84,6 +84,43 @@ describe('Scène de l’accueil', () => {
   it('perte de poids : pastille « perte d’énergie » avant la mise bas', () => {
     const L = layout([mk('a', { loss: { kg: 2.1, days: 15 }, lambing_due: '2027-01-01' })], 360, 'day', 'clear');
     expect(L.sprites[0].badge).toBe('loss');
+  });
+});
+
+describe('Bergerie par lots', () => {
+  const barn = (slots: any) => ({ slots, lots: [{ id: 'n', name: 'Nurserie', pasture: false, times: [], foods: ['hay', 'pellets'], items: [] }, { id: 'f', name: 'Femelles', pasture: false, times: [], foods: ['hay'], items: [] }, { id: 'b', name: 'Bélier', pasture: false, times: [], foods: [], items: [] }, { id: 'a', name: 'Agnelles', pasture: true, times: [], foods: [], items: [] }] });
+  const herd = [
+    mk('m1', { lot_id: 'n', lot_name: 'Nurserie', place: 'box' }), mk('l1', { lot_id: 'n', lot_name: 'Nurserie', place: 'box', age_days: 20, dam_id: 'm1' }),
+    mk('f1', { lot_id: 'f', lot_name: 'Femelles', place: 'box' }), mk('f2', { lot_id: 'f', lot_name: 'Femelles', place: 'box' }),
+    mk('r1', { lot_id: 'b', lot_name: 'Bélier', place: 'box', sex: 'M' }), mk('a1', { lot_id: 'a', lot_name: 'Agnelles', place: 'pasture' }),
+    mk('x1', { lot_id: null, lot_name: null, place: 'box' }),
+  ];
+  it('ordre choisi par l’éleveur, lots non placés à droite, « sans lot » au bout, lot au pré dehors', () => {
+    const plan = penPlan(herd, herd, barn([{ kind: 'lot', lot_id: 'b', width: 'narrow' }, { kind: 'empty', label: 'Couloir', width: 'narrow' }, { kind: 'lot', lot_id: 'n', width: 'wide' }, { kind: 'lot', lot_id: 'a', width: 'normal' }]));
+    expect(plan.map((p) => p.key)).toEqual(['b', 'empty1', 'n', 'f', 'none']);
+    expect(plan.find((p) => p.key === 'n')).toMatchObject({ label: 'Nurserie', n: 2, young: 1, width: 'wide', foods: ['hay', 'pellets'] });
+    expect(plan.find((p) => p.key === 'empty1')).toMatchObject({ empty: true, label: 'Couloir' });
+  });
+  it('un seul lot en bergerie : pas de cases ; cases vides au bout retirées', () => {
+    const one = herd.filter((a) => a.lot_id === 'f');
+    expect(penPlan(one, one, barn(null))).toEqual([]);
+    expect(penPlan(one, one, barn([{ kind: 'lot', lot_id: 'f', width: 'normal' }, { kind: 'empty', label: null, width: 'wide' }]))).toEqual([]);
+  });
+  it('largeurs : étroite < normale < large, une case occupée garde sa largeur minimale', () => {
+    const r = penRects([{ width: 'narrow', empty: false }, { width: 'normal', empty: false }, { width: 'wide', empty: false }], 0, 320, 40);
+    expect(r[0].x0).toBe(0); expect(r[2].x1).toBe(320);
+    expect(r[0].x1 - r[0].x0).toBeLessThan(r[1].x1 - r[1].x0);
+    expect(r[1].x1 - r[1].x0).toBeLessThan(r[2].x1 - r[2].x0);
+    const tight = penRects([{ width: 'narrow', empty: false }, { width: 'wide', empty: false }, { width: 'wide', empty: false }], 0, 200, 58);
+    expect(tight[0].x1 - tight[0].x0).toBeGreaterThanOrEqual(57);
+  });
+  it('dans la scène : chaque animal reste dans la case de son lot', () => {
+    const L = layout(herd, 380, 'day', 'clear', { barn: barn([{ kind: 'lot', lot_id: 'n', width: 'wide' }, { kind: 'lot', lot_id: 'f', width: 'normal' }]) });
+    expect(L.pens.map((p) => p.key)).toEqual(['n', 'f', 'b', 'none']);
+    for (const s of L.sprites.filter((x) => x.area === 'box')) {
+      const p = L.pens.find((q) => q.lot_id === (s.a.lot_id ?? null))!;
+      expect(s.x).toBeGreaterThanOrEqual(p.x0); expect(s.x + s.w).toBeLessThanOrEqual(p.x1 + 0.5);
+    }
   });
 });
 

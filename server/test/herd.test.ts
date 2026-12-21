@@ -187,3 +187,26 @@ describe('Scène de l’accueil : pré ou box, à surveiller, mise bas', () => {
     expect([403, 404]).toContain((await G.get(`${base}/animals/scene`)).status);
   });
 });
+
+describe('Bergerie par lots : disposition des cases', () => {
+  it('ordre et largeur enregistrés, lots d’une autre ferme ignorés, aliments de la ration par lot', async () => {
+    const app = await setup(); const admin = await makeAdmin(app); const F = await approvedFarmer(app, admin, 'barn@farm.org'); const base = `/api/farms/${F.farmId}`;
+    const nurs = (await post(F, `${base}/lots`, { name: 'Nurserie' })).body.id;
+    const fem = (await post(F, `${base}/lots`, { name: 'Femelles' })).body.id;
+    await put(F, `${base}/feeding/plans/${nurs}`, { items: [{ food: 'hay', label: 'Foin', qty: 1.5 }, { food: 'pellets', label: 'Granulés', qty: 0.4 }] });
+    let b = (await F.get(`${base}/animals/scene`)).body.barn;
+    expect(b.slots).toBeNull();
+    expect(b.lots.find((l: any) => l.id === nurs)).toMatchObject({ name: 'Nurserie', foods: ['hay', 'pellets'], items: [{ food: 'hay', label: 'Foin', qty: 1.5 }, { food: 'pellets', qty: 0.4 }] });
+    const G = await approvedFarmer(app, admin, 'barn2@farm.org');
+    const other = (await post(G, `/api/farms/${G.farmId}/lots`, { name: 'Ailleurs' })).body.id;
+    const r = await put(F, `${base}/barn-layout`, { slots: [
+      { kind: 'lot', lot_id: fem, width: 'wide' }, { kind: 'empty', label: 'Couloir' }, { kind: 'lot', lot_id: other, width: 'normal' },
+      { kind: 'lot', lot_id: nurs, width: 'narrow' }, { kind: 'lot', lot_id: fem, width: 'normal' } ] });
+    expect(r.status).toBe(200);
+    expect(r.body.slots).toEqual([{ kind: 'lot', lot_id: fem, width: 'wide' }, { kind: 'empty', label: 'Couloir', width: 'narrow' }, { kind: 'lot', lot_id: nurs, width: 'narrow' }]);
+    b = (await F.get(`${base}/animals/scene`)).body.barn;
+    expect(b.slots).toHaveLength(3);
+    expect((await put(F, `${base}/barn-layout`, { slots: [{ kind: 'lot', lot_id: fem, width: 'huge' }] })).status).toBe(400);
+    expect([403, 404]).toContain((await put(G, `${base}/barn-layout`, { slots: [] })).status);
+  });
+});
