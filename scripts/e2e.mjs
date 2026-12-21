@@ -825,6 +825,12 @@ try {
   while (await bdlg.getByRole('button', { name: 'Déplacer « Brebis pleines » vers la gauche' }).isEnabled()) await bdlg.getByRole('button', { name: 'Déplacer « Brebis pleines » vers la gauche' }).click();
   await bdlg.getByRole('button', { name: 'Enregistrer la disposition' }).click();
   await bdlg.waitFor({ state: 'detached' });
+  // disposition enregistrée : le grand bouton laisse la place au crayon dans le coin de la scène
+  await desk.locator('.barn-arrange').waitFor({ state: 'detached' });
+  await desk.locator('.sc-arrange').click();
+  if ((await bdlg.getByLabel('Nom de la case vide').inputValue()) !== 'Couloir') throw new Error('case vide non retrouvée');
+  await desk.keyboard.press('Escape');
+  await bdlg.waitFor({ state: 'detached' });
   const penNames = await desk.locator('.sc-penlbl b').allTextContents();
   if (penNames[0] !== 'Brebis pleines') throw new Error('case « Brebis pleines » pas à gauche : ' + penNames.join(', '));
   const barnLay = await (await desk.request.get(`${BASE}/api/farms/${farmId}/barn-layout`)).json();

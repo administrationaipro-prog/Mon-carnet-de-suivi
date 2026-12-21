@@ -309,7 +309,7 @@ export function Home() {
         <div className="home-grid">
           <div className="home-col">
             <section className="hero hero-scene" aria-label={t('home_herd')}>
-              <HerdScene data={scene.data ?? EMPTY_SCENE} w={zw.w} onLitter={() => setLitterOpen(true)} onPasture={() => setPastureOpen(true)} onPen={setPen} cleaned={cleaned} />
+              <HerdScene data={scene.data ?? EMPTY_SCENE} w={zw.w} onLitter={() => setLitterOpen(true)} onPasture={() => setPastureOpen(true)} onPen={setPen} onArrange={canWrite ? () => setArrange(true) : undefined} cleaned={cleaned} />
               {!zw.zone && zw.geo && !zw.denied && <button type="button" className="sc-locate" onClick={() => zw.locate()}>📍 <span className="long">{t('sc_locate')}</span><span className="short">{t('sc_locate_short')}</span></button>}
               <div className="hero-kpis">
                 <div className="k"><small>{t('v3_herd')}</small><b className="num">{dash.data.animals.active}</b><i>{dash.data.animals.females} ♀ · {dash.data.animals.males} ♂</i></div>
@@ -321,7 +321,7 @@ export function Home() {
               <div className="hero-gap" />
               <HomeTicker zw={zw} />
             </section>
-            {canWrite && (scene.data?.barn?.lots.length ?? 0) >= 2 && (
+            {canWrite && (scene.data?.barn?.lots.length ?? 0) >= 2 && !scene.data?.barn?.slots && (
               <button type="button" className="barn-arrange" onClick={() => setArrange(true)}>✏️ {t('arr_open')}</button>
             )}
 
