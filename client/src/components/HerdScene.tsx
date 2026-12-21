@@ -97,15 +97,28 @@ function Pasture({ L, phase, sky, barnW, sv, moon }: { L: Layout; phase: Phase; 
   );
 }
 
+/** Unité affichée après la quantité : rien si elle n'est pas un mot (ex. « 25 » saisi comme unité). */
+const unitWord = (qty: number, unit: string) => (/\p{L}/u.test(unit ?? '') ? ` ${plural(qty, unit)}` : '');
+
 /** Bottes empilées (4 + 3 + 1), sacs de granulés (G) et de grain (M), pierre à lécher : le stock saisi. */
-function Loft({ sv, className, style }: { sv: StockView; className: string; style?: React.CSSProperties }) {
+function Loft({ sv, className, style, alertOnTag }: { sv: StockView; className: string; style?: React.CSSProperties; alertOnTag?: boolean }) {
   const { t, num } = useApp();
+  // dans la bergerie, l'alerte de stock s'écrit sur l'étiquette de l'aliment (au lieu d'un bandeau devant la fenêtre)
+  const a = alertOnTag ? sv.alert : null;
+  const note = (cat: 'hay' | 'feed' | 'grain') => (!a || a.cat !== cat ? '' : a.kind === 'low_none' ? t('sc_tag_to_order') : a.kind === 'none' ? t('sc_tag_no_order') : t('sc_tag_order', { st: a.order ? t(`sc_order_st.${a.order}`) : '' }));
   const pos: [number, number][] = [[3, 34], [26, 34], [49, 34], [72, 34], [14, 22], [37, 22], [60, 22], [37, 10]];
   const bales = sv.hay?.drawn ?? 0;
   const sacks = sv.feed?.drawn ?? 0, grain = sv.grain?.drawn ?? 0;
-  const tag = (f: Feed | null, icon: string, word: string) => f && (
-    <Link to="/stock" tabIndex={-1} className={`sc-stag${f.status === 'empty' || f.qty <= 0 ? ' err' : f.status === 'order' ? ' warn' : ''}`}>{icon} {num(f.qty, f.qty % 1 ? 1 : 0)} {plural(f.qty, f.unit)}{word ? ` ${word}` : ''}</Link>
-  );
+  const tag = (f: Feed | null, icon: string, cat: 'hay' | 'feed' | 'grain') => {
+    if (!f) return null;
+    const n = note(cat);
+    const lvl = a && a.cat === cat ? a.level : f.status === 'empty' || f.qty <= 0 ? 'err' : f.status === 'order' ? 'warn' : '';
+    return (
+      <Link to={a && a.cat === cat && (a.kind === 'none' || a.kind === 'low_none') ? '/boutique' : '/stock'} tabIndex={-1} className={`sc-stag${lvl ? ` ${lvl}` : ''}`}>
+        {icon} {num(f.qty, f.qty % 1 ? 1 : 0)}{unitWord(f.qty, f.unit)}{n ? <b> · {n}</b> : null}
+      </Link>
+    );
+  };
   return (
     <div className={className} style={style}>
       <svg viewBox="0 0 164 48" preserveAspectRatio="xMinYMax meet">
@@ -119,7 +132,7 @@ function Loft({ sv, className, style }: { sv: StockView; className: string; styl
         {sv.mineral && <g transform="translate(148 36)"><rect width="13" height="10" rx="2" fill="#F1D9D9" /><rect width="13" height="3" rx="1" fill="#fbeeee" /></g>}
       </svg>
       {sv.hay && bales === 0 && <span className="sc-empty">{t('sc_loft_empty')}</span>}
-      <div className="sc-tags">{tag(sv.hay, '🌾', '')}{tag(sv.feed, '🟫', '')}{tag(sv.grain, '🌽', '')}</div>
+      <div className="sc-tags">{tag(sv.hay, '🌾', 'hay')}{tag(sv.feed, '🟫', 'feed')}{tag(sv.grain, '🌽', 'grain')}</div>
     </div>
   );
 }
@@ -232,21 +245,31 @@ function Gate({ x, h, z }: { x: number; h: number; z: number }) {
   );
 }
 /** Mangeoires d'une case selon la ration du lot : râtelier de foin, seau de granulés, pierre à lécher, fourrage vert. */
-function PenFeeders({ p, rack, barn }: { p: Pen; rack: 'full' | 'half' | 'empty' | null; barn: boolean }) {
+/** Bord gauche de la fenêtre de la bergerie (`.sc-door` : right 16px, largeur clamp(112px, 30 %, 250px) + cadre 2 × 7px). */
+const doorLeft = (W: number) => W - 16 - Math.min(250, Math.max(112, W * 0.3)) - 14;
+function PenFeeders({ p, rack, barn, door, corner }: { p: Pen; rack: 'full' | 'half' | 'empty' | null; barn: boolean; door: number; corner: number }) {
   const w = p.x1 - p.x0;
   const f = new Set(p.foods);
   const green = ['banana', 'glyricidia', 'bagasse', 'other'].some((k) => f.has(k));
+  // râtelier au mur, sans passer devant la fenêtre ; sous la fenêtre, une crèche posée au sol
+  const rx0 = p.x0 + Math.max(5, w * 0.1);
+  const rx1 = Math.min(rx0 + Math.min(110, w * 0.8), barn ? door - 6 : Infinity);
+  const wall = rx1 - rx0 >= 44;
+  const cw = Math.min(76, w * 0.62);
+  const right = p.x1 - corner;
   return (
     <>
-      {f.has('hay') && <div className={`sc-prack ${rack ?? 'full'}${barn ? '' : ' cut'}`} style={{ left: p.x0 + Math.max(5, w * 0.1), width: Math.min(110, w * 0.8) }}><div className="hay" /></div>}
+      {f.has('hay') && (wall
+        ? <div className={`sc-prack ${rack ?? 'full'}${barn ? '' : ' cut'}`} style={{ left: rx0, width: rx1 - rx0 }}><div className="hay" /></div>
+        : barn && <div className={`sc-pcrib ${rack ?? 'full'}`} style={{ left: p.x0 + (w - cw) / 2, width: cw }}><div className="hay" /></div>)}
       {/* devant, dans le coin droit de la case (le coin gauche reste aux étiquettes) */}
-      {f.has('pellets') && <div className={`sc-pbucket${barn ? '' : ' cut'}`} style={{ left: p.x1 - 24 }} />}
-      {f.has('lick') && <div className={`sc-plick${barn ? '' : ' cut'}`} style={{ left: p.x1 - (f.has('pellets') ? 42 : 22) }} />}
+      {f.has('pellets') && <div className={`sc-pbucket${barn ? '' : ' cut'}`} style={{ left: right - 24 }} />}
+      {f.has('lick') && <div className={`sc-plick${barn ? '' : ' cut'}`} style={{ left: right - (f.has('pellets') ? 42 : 22) }} />}
       {green && <div className={`sc-pgreen${barn ? '' : ' cut'}`} style={{ left: p.x0 + w * 0.5 - 14 }} />}
     </>
   );
 }
-function Pens({ L, rack, onPen }: { L: Layout; rack: StockView['rack']; onPen?: (p: Pen) => void }) {
+function Pens({ L, W, rack, onPen, pencil }: { L: Layout; W: number; rack: StockView['rack']; onPen?: (p: Pen) => void; pencil: boolean }) {
   const { t } = useApp();
   if (!L.pens.length) return null;
   const barn = L.mode === 'barn';
@@ -255,7 +278,7 @@ function Pens({ L, rack, onPen }: { L: Layout; rack: StockView['rack']; onPen?: 
       {L.pens.map((p, i) => (
         <Fragment key={p.key}>
           {i > 0 && <Gate x={p.x0} h={barn ? 104 : 70} z={barn ? 150 : 140} />}
-          {p.empty ? <div className={`sc-penempty${barn ? '' : ' cut'}`} style={{ left: p.x0 + 6, width: p.x1 - p.x0 - 12 }}>{p.label && p.x1 - p.x0 >= 46 && <span>{p.label}</span>}</div> : <PenFeeders p={p} rack={rack} barn={barn} />}
+          {p.empty ? <div className={`sc-penempty${barn ? '' : ' cut'}`} style={{ left: p.x0 + 6, width: p.x1 - p.x0 - 12 }}>{p.label && p.x1 - p.x0 >= 46 && <span>{p.label}</span>}</div> : <PenFeeders p={p} rack={rack} barn={barn} door={doorLeft(W)} corner={pencil && i === L.pens.length - 1 ? 40 : 0} />}
           {!p.empty && (
             <button type="button" tabIndex={-1} className={`sc-penlbl${barn ? '' : ' cut'}`} style={{ left: p.x0 + 4, maxWidth: p.x1 - p.x0 - 6 }} onClick={() => onPen?.(p)} data-pen={p.key}>
               <b>{p.label ?? t('sc_no_lot')}</b><span>{p.n}{p.young > 0 ? ' 🍼' : ''}</span>
@@ -276,7 +299,7 @@ function BarnInside({ L, phase, sky, sv, moon, min, sun }: { L: Layout; phase: P
       <DoorView phase={phase} sky={sky} moon={moon} min={min} sun={sun} />
       <div className="sc-beam" />
       <div className={`sc-ilamp${lit ? ' lit' : ''}`}><i /></div>
-      {sv.any && <Loft sv={sv} className="sc-loft in" />}
+      {sv.any && <Loft sv={sv} className="sc-loft in" alertOnTag />}
       {!L.pens.length && <div className={`sc-rack ${sv.rack ?? 'full'}`}><div className="hay" /></div>}
       {L.split !== null && <div className="sc-pen" style={{ left: L.split }}><span>🩺 {t('sc_infirmary')}</span></div>}
       <div className="sc-straw" />
@@ -285,7 +308,7 @@ function BarnInside({ L, phase, sky, sv, moon, min, sun }: { L: Layout; phase: P
   );
 }
 
-export function HerdScene({ data, w, onLitter, onPasture, onPen, cleaned }: { data: SceneData; w: any; onLitter?: () => void; onPasture?: () => void; onPen?: (p: Pen) => void; cleaned?: boolean }) {
+export function HerdScene({ data, w, onLitter, onPasture, onPen, onArrange, cleaned }: { data: SceneData; w: any; onLitter?: () => void; onPasture?: () => void; onPen?: (p: Pen) => void; onArrange?: () => void; cleaned?: boolean }) {
   const { t } = useApp();
   const litter = data.litter ?? null;
   // parcelle la plus chargée (celle qu'on montre sur la pastille)
@@ -317,6 +340,8 @@ export function HerdScene({ data, w, onLitter, onPasture, onPen, cleaned }: { da
   const sky = skyOf(w, phase);
   const sv = useMemo(() => stockView(data, data.today ?? new Date().toISOString().slice(0, 10)), [data]);
   const L = useMemo(() => (W ? layout(animals, W, phase, sky, { withBarn: sv.any, hungry: sv.hungry, litter: data.litter, pastures: data.pasture, barn: data.barn }) : null), [animals, W, phase, sky, sv, data.litter, data.pasture, data.barn]);
+  // disposition déjà enregistrée : un crayon discret dans le coin de la scène suffit pour la retoucher
+  const pencil = !!(onArrange && data.barn?.slots && L && L.pens.length);
   const lots = [...new Set(animals.filter((a) => a.place === 'pasture' && !a.watch).map((a) => a.lot_name).filter(Boolean))];
   const boxLots = [...new Set(animals.filter((a) => a.place !== 'pasture' && !a.watch).map((a) => a.lot_name).filter(Boolean))];
   const boxLabel = boxLots.length === 1 ? boxLots[0]! : t('sc_box');
@@ -366,13 +391,13 @@ export function HerdScene({ data, w, onLitter, onPasture, onPen, cleaned }: { da
 
   return (
     <>
-      <div ref={ref} className={`sc ${phase} ${sky} ${L?.mode ?? ''}${litter ? ` litter-${litter.level}` : ''}${cleaned ? ' cleaned' : ''}${off ? ' off' : ''}`} aria-hidden="true" data-testid="herd-scene" data-phase={phase} data-sky={sky} data-mode={L?.mode}>
+      <div ref={ref} className={`sc ${phase} ${sky} ${L?.mode ?? ''}${litter ? ` litter-${litter.level}` : ''}${cleaned ? ' cleaned' : ''}${off ? ' off' : ''}${L?.pens.length ? ' has-pens' : ''}`} aria-hidden="true" data-testid="herd-scene" data-phase={phase} data-sky={sky} data-mode={L?.mode}>
         {L && (L.mode === 'barn' ? <BarnInside L={L} phase={phase} sky={sky} sv={sv} moon={moon} min={min} sun={{ up: w?.today?.sunrise, down: w?.today?.sunset }} /> : <Pasture L={L} phase={phase} sky={sky} barnW={L.mode === 'split' ? W - L.barnX : 0} sv={sv} moon={moon} />)}
         {L?.mode === 'split' && <BarnCutaway L={L} lit={phase !== 'day' || sky === 'rain'} boxLabel={boxLabel} width={W - L.barnX} nIll={animals.filter((a) => a.watch).length} sv={sv} />}
-        {L && L.mode !== 'pasture' && <Pens L={L} rack={sv.rack} onPen={onPen} />}
+        {L && L.mode !== 'pasture' && <Pens L={L} W={W} rack={sv.rack} onPen={onPen} pencil={pencil} />}
         {L?.sprites.map((s) => <SpriteView key={s.a.id} s={s} W={W} />)}
         {L && <Truck sv={sv} x={L.mode === 'split' ? Math.max(4, L.barnX - 124) : 8} />}
-        {L && L.mode !== 'split' && <StockAlert sv={sv} className="sc-alert float" />}
+        {L && L.mode === 'pasture' && <StockAlert sv={sv} className="sc-alert float" />}
         {L && sky === 'rain' && L.mode !== 'barn' && <div className="sc-rain" style={{ right: L.mode === 'split' ? W - L.barnX : 0 }}>{SEQ.slice(0, 34).map((v, i) => <i key={i} style={{ left: `${(i * 3 + v * 2) % 100}%`, animationDelay: `-${(i * 0.37) % 1}s`, animationDuration: `${0.55 + (i % 5) / 20}s` }} />)}</div>}
         <div className="sc-tint" />
         <div className="sc-fade" />
@@ -394,6 +419,7 @@ export function HerdScene({ data, w, onLitter, onPasture, onPen, cleaned }: { da
           {L.hidden > 0 && <span className="sc-zone more">+ {L.hidden}</span>}
         </>}
       </div>
+      {pencil && <button type="button" className="sc-arrange" onClick={onArrange} aria-label={t('arr_open')} title={t('arr_open')}>✏️</button>}
       <p className="sr-only">{t('sc_summary', { p: animals.filter((a) => a.place === 'pasture' && !a.watch).length, b: animals.filter((a) => a.place !== 'pasture' || a.watch).length })}</p>
     </>
   );

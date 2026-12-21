@@ -1389,7 +1389,7 @@ div.fi-op-btn { cursor: default; }
 .sc.litter-dirty .sc-straw::after, .sc.litter-very_dirty .sc-straw::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 12% 70%, rgba(90, 60, 30, .35) 0 6px, transparent 7px), radial-gradient(circle at 46% 40%, rgba(90, 60, 30, .3) 0 8px, transparent 9px), radial-gradient(circle at 78% 80%, rgba(90, 60, 30, .35) 0 7px, transparent 8px), radial-gradient(circle at 30% 88%, rgba(90, 60, 30, .3) 0 5px, transparent 6px); }
 .sc.litter-very_dirty .sc-straw::after { background-size: 50% 100%; }
 .sc-litter { z-index: 411; border: none; min-height: 0; cursor: pointer; font: inherit; font-size: .64rem; font-weight: 900; border-radius: 99px; padding: .14rem .55rem; white-space: nowrap; box-shadow: 0 2px 5px rgba(0, 0, 0, .2); background: #fff; color: #3B0A35; }
-.sc-litter.barn { left: .5rem; bottom: 66px; } .sc-litter.past { left: .5rem; bottom: 66px; } .sc-litter.split { right: .4rem; bottom: 42px; }
+.sc-litter.barn { left: .5rem; bottom: 66px; } .sc.has-pens .sc-litter.barn { bottom: 44px; font-size: .58rem; padding: .1rem .45rem; } .sc-litter.past { left: .5rem; bottom: 66px; } .sc-litter.split { right: .4rem; bottom: 42px; }
 .sc-litter.clean { background: #e3f4dd; color: #2f5a22; } .sc-litter.watch { background: #fff3d1; color: #7a5200; }
 .sc-litter.dirty { background: #ffe0c7; color: #8a3b00; } .sc-litter.very_dirty { background: #ffd2d2; color: #9a1a1a; animation: sc-pulse 2.4s ease-in-out infinite; }
 .sc-sparkle { left: 0; right: 0; bottom: 40px; height: 140px; z-index: 405; pointer-events: none; }
@@ -1688,3 +1688,11 @@ input.inv-unsure { border-color: #E08A2E; background: color-mix(in srgb, #E08A2E
 .arr-moves .icon-btn { width: 40px; height: 40px; }
 .arr-note { background: var(--ok-soft); color: var(--ok); border-radius: 12px; padding: .55rem .75rem; font-size: .85rem; }
 .arr-add { border: 1.5px dashed var(--border); background: transparent; border-radius: 14px; padding: .6rem; font: inherit; font-weight: 700; color: var(--primary); cursor: pointer; min-height: 44px; }
+
+/* Bergerie par lots : crèche au sol sous la fenêtre, crayon « Placer mes lots » */
+.sc-pcrib { bottom: 112px; height: 20px; z-index: 160; border: 3px solid #4a2e18; border-top-width: 4px; border-radius: 3px 3px 6px 6px; background: repeating-linear-gradient(90deg, transparent 0 7px, #4a2e18 7px 10px); box-shadow: 0 3px 4px rgba(0, 0, 0, .25); }
+.sc-pcrib .hay { position: absolute; inset: 2px 0 0; background: repeating-linear-gradient(160deg, #E0C46E 0 2px, #BFA050 2px 4px); z-index: -1; }
+.sc-pcrib.half .hay { top: 9px; } .sc-pcrib.empty .hay { display: none; }
+.sc-stag b { font-weight: 900; }
+.hero.hero-scene > .sc-arrange { position: absolute; right: .6rem; bottom: 46px; z-index: 5; width: 36px; height: 36px; min-height: 0; padding: 0; border: 1px solid rgba(138, 100, 64, .45); border-radius: 50%; background: rgba(255, 249, 238, .95); font-size: 1rem; line-height: 1; cursor: pointer; box-shadow: 0 2px 6px rgba(40, 16, 8, .3); }
+.hero.hero-scene > .sc-arrange:hover, .hero.hero-scene > .sc-arrange:focus-visible { background: #fff; outline: 2px solid #E8792B; }
