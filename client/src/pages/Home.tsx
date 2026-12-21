@@ -12,7 +12,8 @@ import { HomeTicker, useZoneWeather } from './Ticker';
 import { HerdScene } from '../components/HerdScene';
 import { LitterSheet } from '../components/LitterSheet';
 import { PastureSheet } from '../components/PastureSheet';
-import type { SceneData } from '../components/sceneLayout';
+import type { Pen, SceneData } from '../components/sceneLayout';
+import { BarnArrange, PenSheet } from '../components/BarnPens';
 
 export function Invitations() {
   const { t, me, refresh } = useApp();
@@ -267,6 +268,8 @@ export function Home() {
   const [all, setAll] = useState(false);
   const [litterOpen, setLitterOpen] = useState(false);
   const [pastureOpen, setPastureOpen] = useState(false);
+  const [pen, setPen] = useState<Pen | null>(null);
+  const [arrange, setArrange] = useState(false);
   const [cleaned, setCleaned] = useState(false);
   const tasks = useTasks(dash.data?.alerts ?? []);
   const role = me?.user?.platform_role;
@@ -306,7 +309,7 @@ export function Home() {
         <div className="home-grid">
           <div className="home-col">
             <section className="hero hero-scene" aria-label={t('home_herd')}>
-              <HerdScene data={scene.data ?? EMPTY_SCENE} w={zw.w} onLitter={() => setLitterOpen(true)} onPasture={() => setPastureOpen(true)} cleaned={cleaned} />
+              <HerdScene data={scene.data ?? EMPTY_SCENE} w={zw.w} onLitter={() => setLitterOpen(true)} onPasture={() => setPastureOpen(true)} onPen={setPen} cleaned={cleaned} />
               {!zw.zone && zw.geo && !zw.denied && <button type="button" className="sc-locate" onClick={() => zw.locate()}>📍 <span className="long">{t('sc_locate')}</span><span className="short">{t('sc_locate_short')}</span></button>}
               <div className="hero-kpis">
                 <div className="k"><small>{t('v3_herd')}</small><b className="num">{dash.data.animals.active}</b><i>{dash.data.animals.females} ♀ · {dash.data.animals.males} ♂</i></div>
@@ -318,6 +321,9 @@ export function Home() {
               <div className="hero-gap" />
               <HomeTicker zw={zw} />
             </section>
+            {canWrite && (scene.data?.barn?.lots.length ?? 0) >= 2 && (
+              <button type="button" className="barn-arrange" onClick={() => setArrange(true)}>✏️ {t('arr_open')}</button>
+            )}
 
             {scene.data?.litter && (
               <button type="button" className={`litter-cta ${scene.data.litter.level}`} onClick={() => setLitterOpen(true)}>
@@ -341,6 +347,8 @@ export function Home() {
                 rain7={zw.w?.rain_7d ?? null} wet={!!zw.w?.notes?.some((n: any) => n.kind === 'parasites')}
                 onClose={() => setPastureOpen(false)} onChanged={() => { setPastureOpen(false); scene.reload(); dash.reload(); }} />
             )}
+            {pen && scene.data && <PenSheet pen={pen} animals={scene.data.animals} barn={scene.data.barn} canWrite={canWrite} onClose={() => setPen(null)} />}
+            {arrange && scene.data?.barn && <BarnArrange barn={scene.data.barn} animals={scene.data.animals} onClose={() => setArrange(false)} onSaved={() => { setArrange(false); scene.reload(); }} />}
             {litterOpen && scene.data?.litter && (
               <LitterSheet litter={scene.data.litter} farmId={farm.id} canWrite={canWrite} stock={stock.data ?? []} onClose={() => setLitterOpen(false)}
                 onCleaned={() => { setLitterOpen(false); scene.reload(); stock.reload(); setCleaned(true); window.setTimeout(() => setCleaned(false), 4000); }} />

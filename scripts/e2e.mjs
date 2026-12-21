@@ -812,6 +812,29 @@ try {
   await desk.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click();
   await desk.getByRole('button', { name: 'Lot / parcelle', exact: true }).click();
   await desk.locator('.herd-sec', { hasText: 'Brebis pleines' }).locator('.herd-card', { hasText: 'PERE-X' }).waitFor();
+  // Bergerie par lots : une case par lot sur l'accueil, placée par l'éleveur
+  await desk.goto(`${BASE}/`);
+  await desk.locator('.sc-penlbl', { hasText: 'Brebis pleines' }).waitFor();
+  await desk.getByRole('button', { name: /Placer mes lots/ }).click();
+  const bdlg = desk.getByRole('dialog');
+  await bdlg.getByRole('button', { name: /^＋/ }).click();
+  await bdlg.getByLabel('Nom de la case vide').fill('Couloir');
+  await bdlg.getByRole('button', { name: 'Déplacer « Couloir » vers la gauche' }).click();
+  await bdlg.getByRole('group', { name: 'Largeur de la case « Brebis pleines »' }).getByRole('button', { name: 'Large' }).click();
+  // Couloir juste après Brebis pleines si elle est première : on la ramène en tête puis on enregistre
+  while (await bdlg.getByRole('button', { name: 'Déplacer « Brebis pleines » vers la gauche' }).isEnabled()) await bdlg.getByRole('button', { name: 'Déplacer « Brebis pleines » vers la gauche' }).click();
+  await bdlg.getByRole('button', { name: 'Enregistrer la disposition' }).click();
+  await bdlg.waitFor({ state: 'detached' });
+  const penNames = await desk.locator('.sc-penlbl b').allTextContents();
+  if (penNames[0] !== 'Brebis pleines') throw new Error('case « Brebis pleines » pas à gauche : ' + penNames.join(', '));
+  const barnLay = await (await desk.request.get(`${BASE}/api/farms/${farmId}/barn-layout`)).json();
+  if (barnLay.slots[0].width !== 'wide' || !barnLay.slots.some((x) => x.kind === 'empty' && x.label === 'Couloir')) throw new Error('disposition non enregistrée');
+  await desk.locator('.sc-penlbl', { hasText: 'Brebis pleines' }).click();
+  await desk.getByRole('dialog').getByText('PERE-X').waitFor();
+  await desk.getByRole('dialog').getByRole('link', { name: 'Voir dans Mon cheptel' }).click();
+  await desk.waitForURL(/\/herd\?lot=/);
+  await desk.locator('.herd-card', { hasText: 'PERE-X' }).first().waitFor();
+  log('Bergerie par lots : cases dessinées par lot, « Placer mes lots » (ordre, largeur, couloir) enregistré, fiche de la case → Mon cheptel filtré');
   // plusieurs à la fois : 10 brebis achetées, boucles FR 972 0101 → 0110
   await desk.goto(`${BASE}/herd/new`);
   await desk.getByRole('button', { name: /Plusieurs à la fois/ }).click();
@@ -1247,7 +1270,8 @@ try {
   const sc = await scene.evaluate((e) => ({ mode: e.dataset.mode, phase: e.dataset.phase, n: e.querySelectorAll('.sc-sp').length }));
   const nAct = (await asUser(FARMER.email, `select count(*)::int n from animals a join memberships m on m.farm_id = a.farm_id join users u on u.id = m.user_id where u.email = $1 and a.status = 'active'`, [FARMER.email])).rows[0].n;
   if (sc.mode !== 'barn' || sc.n !== Math.min(nAct, 16) || !['dawn', 'day', 'dusk', 'night'].includes(sc.phase)) throw new Error('scène du troupeau : ' + JSON.stringify(sc) + ' / ' + nAct);
-  await scene.getByText(/En box · \d+/).waitFor();
+  // plusieurs lots en bergerie : une case par lot (sinon « En box · N »)
+  await scene.locator('.sc-penlbl').or(scene.getByText(/En box · \d+/)).first().waitFor();
   await desk.getByText(/Scène du troupeau : 0 au pré/).waitFor({ state: 'attached' });
   // stock saisi dans la rubrique Stocks : quantité affichée dans le grenier de la bergerie
   const hayItems = (await asUser(FARMER.email, `select count(*)::int n from stock_items s join memberships m on m.farm_id = s.farm_id join users u on u.id = m.user_id where u.email = $1 and s.active and s.category = 'hay'`, [FARMER.email])).rows[0].n;

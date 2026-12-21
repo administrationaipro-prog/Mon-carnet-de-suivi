@@ -1542,3 +1542,18 @@ drop policy if exists p_finance on invoices;
 create policy p_finance on invoices for all using (app_can_finance(farm_id)) with check (app_can_finance(farm_id));
 alter table finance_entries add column if not exists invoice_id uuid references invoices(id) on delete set null;
 alter table stock_movements add column if not exists invoice_id uuid references invoices(id) on delete set null;
+
+-- ---------- Bergerie par lots : disposition des cases (de gauche à droite) ----------
+-- slots : [{ "kind": "lot", "lot_id": "…", "width": "narrow|normal|wide" } | { "kind": "empty", "label": "Couloir", "width": "…" }]
+create table if not exists barn_layouts (
+  farm_id uuid primary key references farms(id) on delete cascade,
+  slots jsonb not null default '[]',
+  updated_by uuid references users(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+alter table barn_layouts enable row level security;
+alter table barn_layouts force row level security;
+drop policy if exists p_read on barn_layouts;
+drop policy if exists p_write on barn_layouts;
+create policy p_read on barn_layouts for select using (app_can_read(farm_id));
+create policy p_write on barn_layouts for all using (app_can_write(farm_id)) with check (app_can_write(farm_id));
