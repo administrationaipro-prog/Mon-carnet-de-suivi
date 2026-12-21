@@ -95,7 +95,10 @@ export function CreateOwnFarm() {
   );
 }
 
-type Task = { key: string; to: string; icon: IconName; color: string; title: string; sub: string; chip?: ReactNode; action?: string };
+type TaskKind = 'weigh' | 'stock' | 'tag' | 'other';
+type Task = { key: string; to: string; icon: IconName; color: string; title: string; sub: string; chip?: ReactNode; action?: string; keys: string[]; kind: TaskKind; skip: boolean };
+/** Rappels pour lesquels « Je ne l'ai pas fait » a un sens (pas les délais d'attente ni les mises bas). */
+const SKIPPABLE = new Set(['health_followup', 'treatment_recall', 'vet_recommendation', 'lamb_untagged', 'repro_late_feeding', 'repro_parasite_check']);
 
 /** Regroupe les alertes : toutes les pesées en retard = une seule carte « Lancer la tournée ». */
 function useTasks(alerts: any[]): Task[] {
@@ -110,39 +113,128 @@ function useTasks(alerts: any[]): Task[] {
   const out: Task[] = [];
   if (overdue.length) {
     const n = names(overdue);
-    out.push({ key: 'overdue', to: '/weigh?tour=1', icon: 'scale', color: 'red', title: t('v3_overdue_group', { n: n.length }), sub: `${t('overdue_weighings')} : ${overdue.length} · ` + n.slice(0, 4).join(', ') + (n.length > 4 ? '…' : ''), action: t('v3_start') });
+    out.push({ key: 'overdue', to: '/weigh?tour=1', icon: 'scale', color: 'red', title: t('v3_overdue_group', { n: n.length }), sub: `${t('overdue_weighings')} : ${overdue.length} · ` + n.slice(0, 4).join(', ') + (n.length > 4 ? '…' : ''), action: t('v3_start'), keys: overdue.map((a) => a.key), kind: 'weigh', skip: true });
   }
   for (const a of alerts.filter((x) => x.type.startsWith('stock'))) {
-    out.push({ key: `s${a.item_id}`, to: '/stock', icon: 'box', color: 'gold', title: `${t(`alert_t.${a.type}`)} : ${a.animal}`, sub: `${t('stock_left', { qty: num(a.qty, 1), unit: a.unit })} · ${t('stock_rupture', { date: d(a.due_date) })}`, chip: chipFor(a.due_date) });
+    out.push({ key: `s${a.item_id}`, to: '/stock', icon: 'box', color: 'gold', title: `${t(`alert_t.${a.type}`)} : ${a.animal}`, sub: `${t('stock_left', { qty: num(a.qty, 1), unit: a.unit })} · ${t('stock_rupture', { date: d(a.due_date) })}`, chip: chipFor(a.due_date), keys: [a.key], kind: 'stock', skip: false });
   }
   for (const a of alerts.filter((x) => !x.type.startsWith('stock') && !x.type.startsWith('weighing'))) {
-    if (a.type === 'vet_recommendation') { out.push({ key: `vr${a.rec_id}${a.due_date}`, to: '/health', icon: 'health', color: 'blue', title: t('alert_t.vet_recommendation'), sub: `${a.animal} · ${d(a.due_date)}`, chip: chipFor(a.due_date) }); continue; }
+    if (a.type === 'vet_recommendation') { out.push({ key: `vr${a.rec_id}${a.due_date}`, to: '/health', icon: 'health', color: 'blue', title: t('alert_t.vet_recommendation'), sub: `${a.animal} · ${d(a.due_date)}`, chip: chipFor(a.due_date), keys: [a.key], kind: 'other', skip: true }); continue; }
     const repro = a.type.startsWith('repro_') || a.type === 'lambing_expected' || a.type === 'lamb_untagged';
     const icon: IconName = repro ? 'repro' : 'health';
-    out.push({ key: `${a.type}${a.animal_id}${a.due_date}`, to: a.type.startsWith('repro_') ? '/repro/protocole' : a.type === 'lambing_expected' ? `/repro/mise-bas?ewe=${a.animal_id}` : a.type === 'lamb_untagged' ? `/herd/${a.animal_id}/edit` : `/herd/${a.animal_id}`, icon, color: repro ? 'gold' : 'blue', title: t(`alert_t.${a.type}`, { product: a.product ?? '' }), sub: `${a.animal} · ${d(a.due_date)}`, chip: chipFor(a.due_date) });
+    out.push({ key: `${a.type}${a.animal_id}${a.due_date}`, to: a.type.startsWith('repro_') ? '/repro/protocole' : a.type === 'lambing_expected' ? `/repro/mise-bas?ewe=${a.animal_id}` : a.type === 'lamb_untagged' ? `/herd/${a.animal_id}/edit` : `/herd/${a.animal_id}`, icon, color: repro ? 'gold' : 'blue', title: t(`alert_t.${a.type}`, { product: a.product ?? '' }), sub: `${a.animal} · ${d(a.due_date)}`, chip: chipFor(a.due_date), keys: [a.key], kind: a.type === 'lamb_untagged' ? 'tag' : 'other', skip: SKIPPABLE.has(a.type) });
   }
   if (soon.length) {
     const n = names(soon);
-    out.push({ key: 'soon', to: `/weigh`, icon: 'scale', color: '', title: t('v3_due_group', { n: soon.length }), sub: n.slice(0, 5).join(', ') + (n.length > 5 ? '…' : ''), chip: chipFor(soon.map((a) => a.due_date).sort()[0]) });
+    out.push({ key: 'soon', to: `/weigh`, icon: 'scale', color: '', title: t('v3_due_group', { n: soon.length }), sub: n.slice(0, 5).join(', ') + (n.length > 5 ? '…' : ''), chip: chipFor(soon.map((a) => a.due_date).sort()[0]), keys: soon.map((a) => a.key), kind: 'weigh', skip: true });
   }
   return out;
 }
 
-function TaskList({ tasks, limit }: { tasks: Task[]; limit: number }) {
+/** Heures proposées pour « Me le rappeler plus tard », calculées à l'heure de l'appareil. */
+function laterChoices(now = new Date()) {
+  const at = (days: number, h: number) => { const x = new Date(now); x.setDate(x.getDate() + days); x.setHours(h, 0, 0, 0); return x; };
+  const evening = at(0, 18);
+  return [
+    ...(evening.getTime() - now.getTime() > 30 * 60000 ? [{ id: 'evening', at: evening }] : [{ id: 'in2h', at: new Date(now.getTime() + 2 * 3600000) }]),
+    { id: 'tomorrow', at: at(1, 7) }, { id: 'd3', at: at(3, 7) }, { id: 'w1', at: at(7, 7) },
+  ];
+}
+
+function TaskSheet({ task, onClose, onDone }: { task: Task; onClose: () => void; onDone: () => void }) {
+  const { t, farm } = useApp();
+  const nav = useNavigate();
+  const [later, setLater] = useState(false);
+  const s = useSubmit(async (action: string, until?: Date) => {
+    await post(`/farms/${farm!.id}/tasks/respond`, { keys: task.keys, action, until: until?.toISOString() });
+    onDone();
+  });
+  const midnight = () => { const x = new Date(); x.setDate(x.getDate() + 1); x.setHours(0, 5, 0, 0); return x; };
+  const doLabel = task.kind === 'weigh' ? 'task_do_weigh' : task.kind === 'stock' ? 'task_do_order' : task.kind === 'tag' ? 'task_do_tag' : 'task_do_open';
+  return (
+    <>
+      <div className="portrait-backdrop" onClick={onClose} />
+      <div className="portrait-menu task-sheet" role="dialog" aria-modal="true" aria-label={task.title}>
+        <p className="portrait-menu-title">{task.title}<small>{task.sub}</small></p>
+        <button type="button" className="portrait-opt primary" onClick={() => nav(task.to)}><span aria-hidden="true">{task.kind === 'weigh' ? '⚖️' : task.kind === 'stock' ? '🛒' : task.kind === 'tag' ? '🏷️' : '➡️'}</span><span>{t(doLabel)}</span></button>
+        {task.kind === 'stock' && (
+          <button type="button" className="portrait-opt" disabled={s.busy} onClick={() => s.run('ordered')}><span aria-hidden="true">✅</span><span>{t('task_ordered')}<small>{t('task_ordered_hint')}</small></span></button>
+        )}
+        <button type="button" className="portrait-opt" aria-expanded={later} onClick={() => setLater(!later)}><span aria-hidden="true">⏰</span><span>{t('task_later')}<small>{t('task_later_hint')}</small></span></button>
+        {later && (
+          <div className="task-later" role="group" aria-label={t('task_later')}>
+            {laterChoices().map((c) => <button key={c.id} type="button" className="chip-btn" disabled={s.busy} onClick={() => s.run('snooze', c.at)}>{t(`task_at.${c.id}`)}</button>)}
+          </div>
+        )}
+        <button type="button" className="portrait-opt" disabled={s.busy} onClick={() => s.run('ack', midnight())}><span aria-hidden="true">👍</span><span>{t('task_ack')}<small>{t(task.kind === 'stock' ? 'task_ack_hint_stock' : 'task_ack_hint')}</small></span></button>
+        {task.skip && (
+          <button type="button" className="portrait-opt" disabled={s.busy} onClick={() => s.run('skip')}><span aria-hidden="true">✖️</span><span>{t('task_skip')}<small>{t(task.kind === 'weigh' ? 'task_skip_hint_weigh' : 'task_skip_hint')}</small></span></button>
+        )}
+        <ErrorMsg error={s.error} />
+        <button type="button" className="portrait-cancel" onClick={onClose}>{t('close')}</button>
+      </div>
+    </>
+  );
+}
+
+function TaskList({ tasks, limit, canWrite, onChange }: { tasks: Task[]; limit: number; canWrite: boolean; onChange: () => void }) {
   const { t } = useApp();
+  const [open, setOpen] = useState<Task | null>(null);
   if (!tasks.length) return <p className="muted" style={{ margin: 0 }}>{t('home_no_alerts')}</p>;
   return (
-    <ul className="tasks">
-      {tasks.slice(0, limit).map((x) => (
-        <li key={x.key}>
-          <Link to={x.to} className="task">
-            <span className={`ic ${x.color}`}><Icon name={x.icon} /></span>
-            <span className="t"><b>{x.title}</b><small>{x.sub}</small></span>
-            {x.action ? <span className="btn primary small">{x.action}</span> : x.chip}
-          </Link>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="tasks">
+        {tasks.slice(0, limit).map((x) => (
+          <li key={x.key} className="task-row">
+            <Link to={x.to} className="task">
+              <span className={`ic ${x.color}`}><Icon name={x.icon} /></span>
+              <span className="t"><b>{x.title}</b><small>{x.sub}</small></span>
+              {x.action ? <span className="btn primary small">{x.action}</span> : x.chip}
+            </Link>
+            {canWrite && <button type="button" className="task-more" aria-label={t('task_choices', { title: x.title })} aria-haspopup="dialog" onClick={() => setOpen(x)}>⋯</button>}
+          </li>
+        ))}
+      </ul>
+      {open && <TaskSheet task={open} onClose={() => setOpen(null)} onDone={() => { setOpen(null); onChange(); }} />}
+    </>
+  );
+}
+
+/** Rappels mis de côté (plus tard, compris, commande validée, pas fait) : visibles et réversibles. */
+function SetAside({ items, canWrite, onChange }: { items: any[]; canWrite: boolean; onChange: () => void }) {
+  const { t, farm, d, dt } = useApp();
+  const [open, setOpen] = useState(false);
+  const s = useSubmit(async (keys: string[]) => { await post(`/farms/${farm!.id}/tasks/respond`, { keys, action: 'clear' }); onChange(); });
+  if (!items.length) return null;
+  // les pesées mises de côté ensemble (même choix, même heure) forment une seule ligne
+  const groups: { key: string; keys: string[]; label: string; x: any }[] = [];
+  for (const x of items) {
+    const a = x.alert;
+    if (a.type.startsWith('weighing')) {
+      const g = groups.find((y) => y.x.alert.type.startsWith('weighing') && y.x.action === x.action && y.x.until === x.until);
+      if (g) { g.keys.push(x.key); if (!g.label.includes(a.animal)) g.label += `, ${a.animal}`; continue; }
+      groups.push({ key: x.key, keys: [x.key], label: a.animal, x });
+    } else groups.push({ key: x.key, keys: [x.key], x, label: a.type.startsWith('stock') ? `${t(`alert_t.${a.type}`)} : ${a.animal}` : `${t(`alert_t.${a.type}`, { product: a.product ?? '' })} · ${a.animal}` });
+  }
+  for (const g of groups) if (g.x.alert.type.startsWith('weighing')) g.label = t('task_weigh_of', { animal: g.label, n: g.keys.length });
+  const state = (x: any) => x.action === 'skip' ? t('task_state.skip') : x.action === 'ordered' ? (x.auto ? t('task_state.shop') : t('task_state.ordered', { date: d(x.until) })) : x.action === 'ack' ? t('task_state.ack') : t('task_state.snooze', { date: dt(x.until) });
+  return (
+    <div className="set-aside">
+      <button type="button" className="set-aside-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <b>⏰ {t('task_set_aside', { n: groups.length })}</b><span>{open ? t('close') : t('task_see')}</span>
+      </button>
+      {open && (
+        <ul>
+          {groups.map((g) => (
+            <li key={g.key}>
+              <span><b>{g.label}</b><small>{state(g.x)}</small></span>
+              {canWrite && !g.x.auto && <button type="button" className="btn ghost small" disabled={s.busy} onClick={() => s.run(g.keys)}>{t('task_restore')}</button>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <ErrorMsg error={s.error} />
+    </div>
   );
 }
 
@@ -266,7 +358,8 @@ export function Home() {
 
             <section className="stack-sm">
               <div className="sec-head"><h2>{t('v3_today_tasks')}</h2>{tasks.length > LIMIT && <button className="btn ghost small" onClick={() => setAll(!all)}>{all ? t('close') : t('v3_more_tasks', { n: tasks.length - LIMIT })}</button>}</div>
-              <TaskList tasks={tasks} limit={all ? 100 : LIMIT} />
+              <TaskList tasks={tasks} limit={all ? 100 : LIMIT} canWrite={canWrite} onChange={dash.reload} />
+              <SetAside items={dash.data?.set_aside ?? []} canWrite={canWrite} onChange={dash.reload} />
             </section>
 
             {lots.length > 0 && (

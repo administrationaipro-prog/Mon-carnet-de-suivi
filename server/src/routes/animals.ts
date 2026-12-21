@@ -226,14 +226,20 @@ animalsRouter.get('/animals/:id', h(async (c) => {
       limit_percent: lim.max, warn_percent: lim.warn, generations_known: ped.depth(a.id), completeness: round(ped.completeness(a.id, 3), 2),
     };
   } catch { inbreeding = null; }
+  // Pesées marquées « Je ne l'ai pas fait » depuis l'accueil : notées sur la fiche, retirées des retards
+  const skipped = (await c.db.query(
+    `select split_part(task_key, ':', 3)::int as day, created_at::date::text as on_date from task_responses
+      where farm_id = $1 and action = 'skip' and task_key like $2 order by 1`, [a.farm_id, `w:${a.id}:%`])).rows;
+  const schedule = weighingStatus(a.status === 'active' ? a.birth_date : null, // vendu, mort, réformé : plus de pesée attendue
+    // le poids de naissance vaut pesée J0 pour le calendrier (pas pour le GMQ)
+    birth.rows[0]?.birth_weight_kg && a.birth_date ? [...ws.rows, { date: a.birth_date, weight_kg: birth.rows[0].birth_weight_kg }] : ws.rows,
+    protocol, tol, today());
+  if (skipped.length) schedule.overdue = schedule.overdue.filter((o) => !skipped.some((k) => k.day === o.day));
   return {
     ...a, inbreeding, breed: breed.rows[0] ?? null, birth: birth.rows[0] ?? null, lot: lot.rows[0] ?? null,
     sire: parents.rows.find((p) => p.id === a.sire_id) ?? null, dam: parents.rows.find((p) => p.id === a.dam_id) ?? null,
     grandparents: gp.rows, offspring: offspring.rows,
-    weighings: ws.rows, growth: { ...series, standard_weights: std, schedule: weighingStatus(a.status === 'active' ? a.birth_date : null, // vendu, mort, réformé : plus de pesée attendue
-      // le poids de naissance vaut pesée J0 pour le calendrier (pas pour le GMQ)
-      birth.rows[0]?.birth_weight_kg && a.birth_date ? [...ws.rows, { date: a.birth_date, weight_kg: birth.rows[0].birth_weight_kg }] : ws.rows,
-      protocol, tol, today()) },
+    weighings: ws.rows, growth: { ...series, standard_weights: std, schedule, skipped_weighings: skipped },
     completeness: round(filled / (expected.length + 2), 2),
     health: health.rows, feeding: feeding.rows, repro: repro.rows, withdrawal: withdrawalOf(health.rows, today()),
   };
