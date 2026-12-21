@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { patch } from '../api';
+import { patch, post } from '../api';
 import { useApp } from '../state';
 import { ErrorMsg, Loading, Modal, Notice, useLoad, useSubmit, downloadUrl } from '../components/ui';
 import { AnimalPortrait } from '../components/AnimalPortrait';
@@ -286,7 +286,7 @@ export function Herd() {
           <button type="button" disabled={!ids.length} onClick={() => nav(`/herd/sortie?ids=${ids.join(',')}`)}><span>🚪</span>{t('ch_exit')}</button>
         </div>
       </div>}
-      {lotOpen && <LotModal ids={ids} animals={h.data?.animals ?? []} lots={lots.data ?? []} onClose={() => setLotOpen(false)} onDone={() => { setLotOpen(false); setSel(null); h.reload(); }} onUndone={() => h.reload()} />}
+      {lotOpen && <LotModal ids={ids} animals={h.data?.animals ?? []} lots={lots.data ?? []} onClose={() => { setLotOpen(false); lots.reload(); }} onDone={() => { setLotOpen(false); setSel(null); h.reload(); lots.reload(); }} onUndone={() => h.reload()} />}
     </div>
   );
 }
@@ -295,13 +295,23 @@ function LotModal({ ids, animals, lots, onClose, onDone, onUndone }: { ids: stri
   const { t, farm } = useApp();
   const undo = useUndo();
   const [lot, setLot] = useState('');
+  const [added, setAdded] = useState<any[]>([]); // lots créés depuis cette fenêtre
+  const [newName, setNewName] = useState<string | null>(null);
+  const all = [...lots, ...added.filter((a) => !lots.some((l) => l.id === a.id))];
+  const create = useSubmit(async () => {
+    const name = (newName ?? '').trim();
+    const same = all.find((l) => l.name.toLowerCase() === name.toLowerCase());
+    if (same) { setLot(same.id); setNewName(null); return; }
+    const l = await post<any>(`/farms/${farm!.id}/lots`, { name });
+    setAdded((x) => [...x, l]); setLot(l.id); setNewName(null);
+  });
   const s = useSubmit(async () => {
     const fid = farm!.id;
     // lot d'origine de chaque animal, pour « Annuler »
     const before = new Map<string | null, string[]>();
     for (const id of ids) { const k = animals.find((a) => a.id === id)?.lot_id ?? null; before.set(k, [...(before.get(k) ?? []), id]); }
     await patch(`/farms/${fid}/animals/lot`, { ids, lot_id: lot === 'none' ? null : lot });
-    const name = lot === 'none' ? t('no_lot') : lots.find((l) => l.id === lot)?.name ?? '';
+    const name = lot === 'none' ? t('no_lot') : all.find((l) => l.id === lot)?.name ?? '';
     undo({ title: t('ch_lot_done', { n: ids.length }), sub: name, undo: async () => { for (const [k, xs] of before) await patch(`/farms/${fid}/animals/lot`, { ids: xs, lot_id: k }); onUndone(); } });
     onDone();
   });
@@ -309,10 +319,19 @@ function LotModal({ ids, animals, lots, onClose, onDone, onUndone }: { ids: stri
     <div className="stack-sm">
       <p className="small muted" style={{ margin: 0 }}>{t('ch_lot_for', { n: ids.length })}</p>
       <div className="pick-cards">
-        {lots.map((l) => <button key={l.id} type="button" className={`pick-card${lot === l.id ? ' on' : ''}`} onClick={() => setLot(l.id)}><span aria-hidden>📁</span>{l.name}</button>)}
+        {all.map((l) => <button key={l.id} type="button" className={`pick-card${lot === l.id ? ' on' : ''}`} onClick={() => setLot(l.id)}><span aria-hidden>📁</span>{l.name}</button>)}
         <button type="button" className={`pick-card${lot === 'none' ? ' on' : ''}`} onClick={() => setLot('none')}><span aria-hidden>❔</span>{t('ch_no_lot')}</button>
+        {newName === null && <button type="button" className="pick-card pick-card-new" onClick={() => setNewName('')}><span aria-hidden>＋</span>{t('ch_new_lot')}</button>}
       </div>
-      {!lots.length && <p className="small muted">{t('ch_no_lots')} <Link to="/parcels">{t('nav_parcels')} →</Link></p>}
+      {newName !== null && (
+        <form className="row nowrap lot-new" onSubmit={(e) => { e.preventDefault(); if (newName.trim()) create.run(); }}>
+          <input autoFocus maxLength={100} placeholder={t('ch_new_lot_ph')} aria-label={t('ch_new_lot_name')} value={newName} onChange={(e) => setNewName(e.target.value)} style={{ flex: 1, minWidth: 0 }} />
+          <button type="submit" className="btn small primary" disabled={!newName.trim() || create.busy}>{t('ch_new_lot_create')}</button>
+          <button type="button" className="btn small ghost" aria-label={t('close')} onClick={() => setNewName(null)}>✕</button>
+        </form>
+      )}
+      <ErrorMsg error={create.error} />
+      {!all.length && newName === null && <p className="small muted">{t('ch_no_lots_new')}</p>}
       <ErrorMsg error={s.error} />
       <button className="btn primary" disabled={!lot || s.busy} onClick={() => s.run()}>{t('save')}</button>
     </div>

@@ -794,6 +794,11 @@ try {
   await expectText(desk, '2 choisi(s)');
   await shot(desk, '13a-cheptel-actions-groupees');
   await desk.locator('.sel-bar').getByRole('button', { name: /Changer de lot/ }).click();
+  // « + Nouveau lot » sans quitter la fenêtre : créé puis choisi d'office
+  await desk.getByRole('dialog').getByRole('button', { name: /Nouveau lot/ }).click();
+  await desk.getByLabel('Nom du nouveau lot').fill('Agnelles e2e');
+  await desk.getByRole('dialog').getByRole('button', { name: 'Créer', exact: true }).click();
+  await desk.getByRole('dialog').locator('.pick-card.on', { hasText: 'Agnelles e2e' }).waitFor();
   await desk.getByRole('dialog').getByRole('button', { name: /Brebis pleines/ }).click();
   await desk.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click();
   await desk.getByRole('button', { name: 'Lot / parcelle', exact: true }).click();
