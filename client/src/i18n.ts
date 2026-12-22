@@ -1908,9 +1908,9 @@ const fr = {
   "rc_gest_due": "mise bas prévue le {date} (dans {n} j)",
   "rc_gest_unconfirmed": "pas encore confirmée par échographie",
   "rc_gest_extra": "Besoin de gestation ajouté : ≈ +{u} UFL par jour.",
-  "rc_gest_none": "Besoins encore proches de l’entretien : ils augmentent surtout à partir du 4e mois.",
+  "rc_gest_none": "Les besoins augmentent surtout à partir du 4e mois.",
   "rc_gest_litter_unknown": "Nombre d’agneaux inconnu : compté pour un (à préciser à l’échographie).",
-  "rc_disclaimer_gest": "Estimation d’après les références publiées (appétit, besoins des tables INRA, croissance selon le repère de la race, supplément de gestation selon le stade et le nombre d’agneaux, ordres de grandeur). Ce n’est pas un conseil.",
+  "rc_disclaimer_gest": "Estimation d’après les références publiées (appétit, besoins des tables INRA, croissance selon le repère de la race, supplément de gestation selon le stade et le nombre d’agneaux, total calé sur INRAE 2021). Ce n’est pas un conseil.",
   'err.end_before_start': 'La fin précède le début.', 'err.mail_not_configured': 'Envoi des courriels non configuré.', 'err.followup_before_date': 'Le suivi précède la date de l’événement.', 'err.account_suspended': 'Compte suspendu.',
 };
 
@@ -3803,9 +3803,9 @@ const en: Record<keyof typeof fr, string> = {
   "rc_gest_due": "due on {date} (in {n} d)",
   "rc_gest_unconfirmed": "not yet confirmed by scan",
   "rc_gest_extra": "Pregnancy need added: ≈ +{u} UFL per day.",
-  "rc_gest_none": "Needs still close to maintenance: they rise mainly from the 4th month.",
+  "rc_gest_none": "Needs rise mainly from the 4th month.",
   "rc_gest_litter_unknown": "Number of lambs unknown: counted as one (to set at the scan).",
-  "rc_disclaimer_gest": "Estimate from published references (appetite, INRA table needs, growth from the breed reference, pregnancy supplement by stage and number of lambs, orders of magnitude). This is not advice.",
+  "rc_disclaimer_gest": "Estimate from published references (appetite, INRA table needs, growth from the breed reference, pregnancy supplement by stage and number of lambs, total matched to INRAE 2021). This is not advice.",
   'err.end_before_start': 'End is before start.', 'err.mail_not_configured': 'Email sending not configured.', 'err.followup_before_date': 'Follow-up is before the event date.', 'err.account_suspended': 'Account suspended.',
 };
 

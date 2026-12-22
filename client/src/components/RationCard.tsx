@@ -41,7 +41,7 @@ export function RationCard({ animalId, canWrite }: { animalId: string; canWrite:
           <div className={`rc-gest ${gs.phase}`}>
             <b>🤰 {t(`rc_gest.${gs.phase}`)}{gs.litter ? ` · ${t(gs.litter >= 3 ? 'rh_litter_3' : 'rh_litter_n', { n: gs.litter })}` : ''}</b>
             <span>{t('rc_gest_due', { date: d(gs.expected), n: gs.days_left })}{gs.confirmed ? '' : ` · ${t('rc_gest_unconfirmed')}`}</span>
-            <small>{gs.extra_ufl > 0 ? t('rc_gest_extra', { u: num(gs.extra_ufl, 2) }) : t('rc_gest_none')}{gs.litter ? '' : ` ${t('rc_gest_litter_unknown')}`}</small>
+            <small>{t('rc_gest_extra', { u: num(gs.extra_ufl, 2) })}{gs.phase === 'early' ? ` ${t('rc_gest_none')}` : ''}{gs.litter ? '' : ` ${t('rc_gest_litter_unknown')}`}</small>
           </div>
         )}
         <ul className="rc-items">

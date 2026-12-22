@@ -28,12 +28,14 @@ export type RefOpts = { overrides?: Map<string, Override>; activity?: number; ge
 
 /**
  * Gestation : supplément d'énergie en part de l'entretien, selon le stade et le nombre d'agneaux portés (1, 2, 3 et plus).
- * Le fœtus grandit surtout pendant les 6 dernières semaines : avant le 4e mois le besoin reste proche de l'entretien.
- * Ordres de grandeur des repères INRA repris par les chambres d'agriculture (≈ +40 % en fin de gestation pour un agneau,
- * environ 14 % d'énergie et 28 % d'azote de plus pour des jumeaux que pour un simple). Nombre inconnu : compté pour un.
+ * Total sur la gestation calé sur Benoit et Veysset, INRAE Productions Animales 2021 (34-2), équation (8), reprenant
+ * le GIEC 2019 (éq. 10.13) : par mise bas, entretien annuel × (0,049 × agneaux + 0,028), soit ≈ 28, 46 et 64 jours
+ * d'entretien en plus pour 1, 2 et 3 agneaux. Répartition (ordre de grandeur) : l'essentiel pendant les 6 dernières
+ * semaines, quand le fœtus grandit ; un peu dès le début (les besoins de début de gestation de l'INRA 2018 étaient
+ * jugés un peu sous-estimés). Nombre inconnu : compté pour un.
  */
 export type GestPhase = 'early' | 'month4' | 'late';
-export const GEST_EXTRA: Record<GestPhase, [number, number, number]> = { early: [0, 0, 0], month4: [0.1, 0.15, 0.2], late: [0.4, 0.6, 0.75] };
+export const GEST_EXTRA: Record<GestPhase, [number, number, number]> = { early: [0.05, 0.05, 0.05], month4: [0.15, 0.25, 0.35], late: [0.5, 0.88, 1.27] };
 export const GEST_MAT: Record<GestPhase, [number, number, number]> = { early: [10, 10, 10], month4: [11, 12, 12], late: [12, 14, 15] };
 export function gestPhase(daysLeft: number): GestPhase { return daysLeft <= 42 ? 'late' : daysLeft <= 60 ? 'month4' : 'early'; }
 export type Nutri = { ref: string | null; ms: number; ufl: number; mat: number };

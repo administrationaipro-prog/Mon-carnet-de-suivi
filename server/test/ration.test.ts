@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { pool } from '../src/db.js';
 import { addDays } from '../src/lib/indicators.js';
-import { profile, type Beast } from '../src/lib/ration.js';
+import { profile, GEST_EXTRA, type Beast } from '../src/lib/ration.js';
 import { setup, makeAdmin, approvedFarmer, post, put } from './helpers.js';
 
 const today = new Date().toISOString().slice(0, 10);
@@ -31,26 +31,33 @@ describe('Gestation : besoin selon le stade et le nombre d’agneaux', () => {
   const at = (daysLeft: number, litter: number | null, confirmed: boolean | null = true) =>
     profile(ewe, [ewe], today, { gest: new Map([['g', { expected: addDays(today, daysLeft), litter, confirmed }]]) });
   it('début de gestation : proche de l’entretien ; 4e mois puis 6 dernières semaines : en hausse', () => {
-    expect(at(100, 1)).toMatchObject({ stage: 'pregnant', gestation: { phase: 'early', extra_ufl: 0, days_left: 100 } });
-    expect(at(100, 1).need_ufl).toBeCloseTo(maint, 2);
+    expect(at(100, 1)).toMatchObject({ stage: 'pregnant', gestation: { phase: 'early', days_left: 100 } });
+    expect(at(100, 1).need_ufl).toBeCloseTo(maint * 1.05, 2);
     expect(at(50, 1).gestation).toMatchObject({ phase: 'month4' });
-    expect(at(50, 1).need_ufl).toBeCloseTo(maint * 1.1, 2);
-    expect(at(30, 1).need_ufl).toBeCloseTo(maint * 1.4, 2);
+    expect(at(50, 1).need_ufl).toBeCloseTo(maint * 1.15, 2);
+    expect(at(30, 1).need_ufl).toBeCloseTo(maint * 1.5, 2);
     expect(at(30, 1).mat_ref_pct).toBe(12);
   });
+  it('total sur la gestation ≈ entretien annuel × (0,049 × agneaux + 0,028) (INRAE 2021, éq. 8)', () => {
+    for (const n of [1, 2, 3] as const) {
+      const days = [[90, 'early'], [18, 'month4'], [42, 'late']] as const;
+      const total = days.reduce((s, [d, ph]) => s + d * GEST_EXTRA[ph][n - 1], 0);
+      expect(Math.abs(total / 365 - (0.049 * n + 0.028))).toBeLessThan(0.003);
+    }
+  });
   it('jumeaux : besoin plus élevé, appétit un peu plus faible ; nombre inconnu compté pour un', () => {
-    expect(at(30, 2).need_ufl).toBeCloseTo(maint * 1.6, 2);
+    expect(at(30, 2).need_ufl).toBeCloseTo(maint * 1.88, 2);
     expect(at(30, 2)).toMatchObject({ appetite_pct: 1.8, mat_ref_pct: 14 });
-    expect(at(30, 3).need_ufl).toBeCloseTo(maint * 1.75, 2);
+    expect(at(30, 3).need_ufl).toBeCloseTo(maint * 2.27, 2);
     expect(at(30, null, null)).toMatchObject({ appetite_pct: 2, gestation: { litter: null, confirmed: null } });
-    expect(at(30, null).need_ufl).toBeCloseTo(maint * 1.4, 2);
+    expect(at(30, null).need_ufl).toBeCloseTo(maint * 1.5, 2);
   });
   it('agnelle gestante : croissance + gestation', () => {
     const ag = beast({ id: 'a', weight: 30, birth_date: addDays(today, -330) });
     const base = profile(ag, [ag], today);
     const g = profile(ag, [ag], today, { gest: new Map([['a', { expected: addDays(today, 20), litter: 1, confirmed: true }]]) });
     expect(g.stage).toBe('growing');
-    expect(g.need_ufl).toBeCloseTo(base.need_ufl + 0.0345 * 30 ** 0.75 * 0.4, 1);
+    expect(g.need_ufl).toBeCloseTo(base.need_ufl + 0.0345 * 30 ** 0.75 * 0.5, 1);
     expect(g.mat_ref_pct).toBe(15);
   });
 });
