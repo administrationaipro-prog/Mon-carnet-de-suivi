@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { ProtocolsCard } from './Nutrition';
 import { AlimTabs } from '../components/AlimTabs';
 import { Link, useSearchParams } from 'react-router-dom';
 import { del, post, put, todayIso } from '../api';
@@ -87,6 +88,7 @@ export function Feeding() {
           <button role="tab" className={tab === 'week' ? 'active' : ''} aria-selected={tab === 'week'} onClick={() => setParams({ tab: 'week' })}>{t('fd_week')}</button>
         </div>
       </div>
+      {tab === 'today' && <ProtocolsCard />}
       {tab === 'today' ? <TodayTab /> : <WeekTab />}
     </div>
   );

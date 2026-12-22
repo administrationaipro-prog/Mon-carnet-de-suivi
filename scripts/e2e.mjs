@@ -1121,9 +1121,70 @@ try {
     await rm.getByText(/du besoin estimé/).waitFor();
     await rm.scrollIntoViewIfNeeded();
     await shot(desk, '16h-fiche-ration-mere');
+    // ---------- Poids, race et protocole du vétérinaire ----------
+    const d30 = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+    await post(`/farms/${farmId}/animals/${lambIds[0]}/weighings`, { date: d30, weight_kg: 12.5 });
+    await desk.goto(`${BASE}/herd/${lambIds[0]}`);
+    const wt = desk.locator('.card', { has: desk.getByRole('heading', { name: 'Tendance de poids' }) });
+    await wt.getByText('83 g/j').waitFor();
+    await wt.getByText(/Sous la mère : le lait complète/).waitFor();
+    await wt.getByRole('img', { name: /Pesées de l’animal/ }).waitFor();
+    await wt.scrollIntoViewIfNeeded();
+    await shot(desk, '16i-tendance-poids');
+    if (await wt.getByRole('button', { name: 'Demander un protocole' }).isDisabled()) throw new Error('demande de protocole indisponible');
+    await wt.getByRole('link', { name: 'Repères de la race' }).click();
+    await desk.waitForURL(/\/feeding\/races$/);
+    await desk.locator('.br-table tr', { hasText: 'Blackbelly' }).getByText('≈ 40 kg').waitFor();
+    await desk.getByRole('button', { name: 'Agneau' }).click();
+    await desk.locator('.br-table tr', { hasText: 'Martinik' }).getByText('150–180 g/j').waitFor();
+    if (await desk.locator('.br-table button', { hasText: 'Modifier' }).count()) throw new Error('l’éleveur ne doit pas modifier les repères');
+    await shot(desk, '16j-reperes-race');
+    // sans vétérinaire « Alimentation », la demande est refusée ; on lui ouvre l'accès
+    const k = await post(`/farms/${farmId}/vet-access/code`, { scopes: ['herd', 'feeding'], hours: 24 });
+    await vetP.evaluate(async (code) => { await fetch('/api/vet/redeem', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-requested-with': 'carnet' }, body: JSON.stringify({ code }) }); }, k.body.code);
+    await desk.goto(`${BASE}/herd/${lambIds[0]}`);
+    await wt.getByRole('button', { name: 'Demander un protocole' }).click();
+    const rq = desk.getByRole('dialog');
+    await rq.getByRole('button', { name: 'Tout un lot' }).click();
+    await rq.getByLabel(/^Lot/).selectOption({ label: 'Nursery E2E' });
+    await rq.getByLabel(/^Message au vétérinaire/).fill('Agneaux à finir avant la vente.');
+    await rq.getByRole('button', { name: 'Envoyer la demande' }).click();
+    await rq.getByText('Demande envoyée à votre vétérinaire.').waitFor();
+    await rq.getByRole('button', { name: 'Fermer' }).last().click();
+    // le vétérinaire rédige et signe le protocole
+    await vetP.setViewportSize({ width: 390, height: 860 });
+    await vetP.goto(`${BASE}/feeding`);
+    await vetP.getByRole('link', { name: 'Rédiger le protocole' }).click();
+    await expectText(vetP, 'Agneaux à finir avant la vente.');
+    await vetP.locator('.pr-step').first().getByLabel('Nom de l’étape').fill('Transition');
+    await vetP.getByRole('textbox', { name: 'kg par tête et par jour', exact: true }).first().fill('0.6');
+    await vetP.getByRole('button', { name: 'Ajouter une étape' }).click();
+    const s1 = vetP.locator('.pr-step').first();
+    await s1.getByRole('textbox', { name: 'à', exact: true }).fill('3');
+    const s2 = vetP.locator('.pr-step').nth(1);
+    await s2.getByRole('textbox', { name: 'Semaine', exact: true }).fill('4');
+    await s2.getByLabel('Nom de l’étape').fill('Finition');
+    await s2.getByRole('combobox', { name: 'Aliment', exact: true }).selectOption({ label: 'Granulé' });
+    await s2.getByRole('textbox', { name: 'kg par tête et par jour', exact: true }).fill('0.2');
+    await s2.getByRole('textbox', { name: 'jusqu’à (kg/j)' }).fill('0.4');
+    await vetP.getByLabel(/Poids visé/).fill('28');
+    await shot(vetP, '16k-protocole-redaction');
+    await vetP.getByRole('button', { name: 'Signer et envoyer à l’éleveur' }).click();
+    await vetP.waitForURL(/\/feeding\/protocoles\/[0-9a-f-]{36}$/);
+    await expectText(vetP, 'Protocole signé par Dr Marie Laurent (n° 27345)');
+    // l'éleveur suit le protocole et l'applique au lot
+    await desk.goto(`${BASE}/feeding`);
+    await desk.locator('.pr-row', { hasText: 'Nursery E2E' }).click();
+    await expectText(desk, 'Semaine 1 sur 8');
+    await expectText(desk, 'Foin 0,6 kg');
+    await desk.getByRole('button', { name: 'Appliquer cette ration au lot Nursery E2E' }).click();
+    await expectText(desk, 'Cette ration remplace la ration habituelle du lot.');
+    await shot(desk, '16l-protocole-suivi');
+    await desk.goto(`${BASE}/feeding`);
+    await desk.locator('.fd-lot', { hasText: 'Nursery E2E' }).getByText(/Foin/).first().waitFor();
   }
   await desk.setViewportSize({ width: 1366, height: 900 });
-  log('Ration par adulte et par jeune : foin pour tout le lot partagé selon l’appétit (brebis qui allaite / agneau sous la mère), granulés 500 g par adulte et 250 g pour les 2 jeunes, valeur nutritive (foin de luzerne, orge) ; fiche de l’agneau et de la mère');
+  log('Ration par adulte et par jeune : foin pour tout le lot partagé selon l’appétit (brebis qui allaite / agneau sous la mère), granulés 500 g par adulte et 250 g pour les 2 jeunes, valeur nutritive (foin de luzerne, orge) ; fiche de l’agneau et de la mère ; tendance de poids (83 g/j), repères de la race, demande de protocole, protocole rédigé et signé par le vétérinaire, appliqué au lot');
 
   // ---------- Fiche de cession : vente puis fiche pour l'acheteur depuis le registre et la fiche ----------
   await desk.setViewportSize({ width: 390, height: 860 });

@@ -7,6 +7,7 @@ import { recordHistory } from '../lib/audit.js';
 import { addDays, daysBetween, round } from '../lib/indicators.js';
 import { checkStockAlert, itemEstimate } from '../lib/stockAlerts.js';
 import { animalRation, composition, itemTotalKg, lotShares, type Beast } from '../lib/ration.js';
+import { loadRefSettings } from '../lib/breedRefs.js';
 
 /**
  * Alimentation au quotidien : une ration habituelle par lot, « Donné » en un toucher.
@@ -55,10 +56,10 @@ async function headsByLot(c: Ctx): Promise<Map<string, number>> {
   return new Map(r.rows.map((x) => [x.lot_id, x.n]));
 }
 /** Animaux présents, avec leur dernière pesée (pour la part de chacun). */
-async function herdBeasts(c: Ctx): Promise<Beast[]> {
+export async function herdBeasts(c: Ctx): Promise<Beast[]> {
   return (await c.db.query(
-    `select a.id, a.internal_id, a.name, a.sex, a.species, a.birth_date, a.dam_id, a.lot_id, b.birth_weight_kg as birth_weight,
-            (select w.weight_kg from weighings w where w.animal_id = a.id order by w.date desc, w.created_at desc limit 1) as weight
+    `select a.id, a.internal_id, a.name, a.sex, a.species, a.birth_date, a.dam_id, a.lot_id, a.breed_code, a.breed_mix, b.birth_weight_kg::float as birth_weight,
+            (select w.weight_kg::float from weighings w where w.animal_id = a.id order by w.date desc, w.created_at desc limit 1) as weight
        from animals a left join births b on b.animal_id = a.id
       where a.farm_id = $1 and a.status = 'active'`, [fid(c)])).rows;
 }
@@ -126,6 +127,7 @@ feedingRouter.get('/feeding/today', h(async (c) => {
     () => stockSummary(c),
   );
   const herd = await herdBeasts(c);
+  const refs = await loadRefSettings(c.db, fid(c));
   const { by } = compoByLot(herd, date);
   const planBy = new Map(plans.rows.map((p) => [p.lot_id, p]));
   const noLot = (await c.db.query(`select count(*)::int n from animals where farm_id = $1 and status = 'active' and lot_id is null`, [fid(c)])).rows[0].n;
@@ -134,7 +136,7 @@ feedingRouter.get('/feeding/today', h(async (c) => {
     const ev = given.rows.filter((g) => g.lot_id === l.id);
     const batch = ev.find((g) => g.batch_id)?.batch_id ?? null;
     return {
-      id: l.id, name: l.name, heads: heads.get(l.id) ?? 0, shares: lotShares(by.get(l.id) ?? [], herd, date),
+      id: l.id, name: l.name, heads: heads.get(l.id) ?? 0, shares: lotShares(by.get(l.id) ?? [], herd, date, refs),
       plan: p ? { items: p.items, times: p.times, water: p.water, end_date: p.end_date, ended: !!p.end_date && p.end_date < date } : null,
       pasture: p?.pasture ? { since: p.pasture_since, day: p.pasture_since ? daysBetween(p.pasture_since, date) + 1 : null, parcel_id: p.parcel_id, parcel_name: p.parcel_name } : null,
       given: ev.length ? { batch_id: batch, source: ev[0].source ?? 'manual', at: ev[0].created_at, items: ev.map((g) => ({ feed: g.feed, quantity_kg: g.quantity_kg, cost_eur: g.cost_eur, from_stock: !!g.stock_movement_id })) } : null,
@@ -358,11 +360,12 @@ feedingRouter.get('/animals/:animalId/ration', h(async (c) => {
   if (!plan || !(plan.items as any[]).length) return { status: 'no_plan', ...base };
   if (plan.end_date && plan.end_date < d) return { status: 'ended', ...base };
   const mates = herd.filter((b) => b.lot_id === me.lot_id);
-  const out = animalRation(me, mates, herd, plan.items, d);
+  const refs = await loadRefSettings(c.db, fid(c));
+  const out = animalRation(me, mates, herd, plan.items, d, refs);
   const damId = out.profile.dam_id;
   const dam = damId ? herd.find((b) => b.id === damId)! : null;
   return {
     status: 'ok', ...base, ...out,
-    dam: dam ? { id: dam.id, internal_id: dam.internal_id, items: animalRation(dam, mates, herd, plan.items, d).items.map((x) => ({ label: x.label, kg: x.kg, free: x.free })) } : null,
+    dam: dam ? { id: dam.id, internal_id: dam.internal_id, items: animalRation(dam, mates, herd, plan.items, d, refs).items.map((x) => ({ label: x.label, kg: x.kg, free: x.free })) } : null,
   };
 }));

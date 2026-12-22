@@ -1696,3 +1696,65 @@ input.inv-unsure { border-color: #E08A2E; background: color-mix(in srgb, #E08A2E
 .sc-stag b { font-weight: 900; }
 .hero.hero-scene > .sc-arrange { position: absolute; right: .6rem; bottom: 46px; z-index: 5; width: 36px; height: 36px; min-height: 0; padding: 0; border: 1px solid rgba(138, 100, 64, .45); border-radius: 50%; background: rgba(255, 249, 238, .95); font-size: 1rem; line-height: 1; cursor: pointer; box-shadow: 0 2px 6px rgba(40, 16, 8, .3); }
 .hero.hero-scene > .sc-arrange:hover, .hero.hero-scene > .sc-arrange:focus-visible { background: #fff; outline: 2px solid #E8792B; }
+
+/* ---------- Poids, race et protocole du vétérinaire ---------- */
+.wt .chip { font-size: .75rem; }
+.wt-verdict { display: flex; gap: .7rem; align-items: center; padding: .7rem .8rem; border-radius: 14px; margin-bottom: .7rem; }
+.wt-verdict > div { display: grid; gap: .1rem; }
+.wt-verdict.warn { background: var(--mango-soft); color: var(--mango-ink); }
+.wt-verdict.ok { background: var(--ok-soft); color: var(--ok); }
+.wt-verdict.info { background: var(--info-soft); color: var(--info); }
+.wt-verdict.muted { background: var(--surface-2); color: var(--muted); }
+.wt-verdict .small { color: var(--text); opacity: .85; }
+.wt-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; margin-bottom: .6rem; }
+.wt-tiles > div { display: grid; gap: .15rem; align-content: start; background: var(--surface-2); border-radius: 12px; padding: .6rem .7rem; }
+.wt-tiles b { font-size: 1.35rem; }
+.wt-k { font-size: .68rem; font-weight: 800; letter-spacing: .04em; color: var(--muted); }
+.wt-chart { margin: 0 0 .5rem; }
+.wt-chart svg { display: block; overflow: visible; }
+.wt-chart text { font-size: 10px; fill: var(--muted); font-family: inherit; }
+.wt-chart .g { stroke: var(--border); }
+.wt-chart .zone { fill: var(--ok-soft); }
+.wt-chart .line { fill: none; stroke: var(--primary); stroke-width: 2.5; }
+.wt-chart .dot { fill: var(--primary); }
+.wt-chart .proj { stroke: var(--mango-ink); stroke-width: 2.5; stroke-dasharray: 5 4; }
+.wt-chart .target { stroke: var(--ok); stroke-width: 1.5; stroke-dasharray: 4 4; }
+.wt-chart .projdot { fill: var(--surface); stroke: var(--mango-ink); stroke-width: 2; }
+.wt-chart text.projtxt { fill: var(--mango-ink); font-weight: 700; }
+.wt-chart figcaption { display: flex; gap: .9rem; flex-wrap: wrap; margin-top: .2rem; }
+.wt-chart figcaption i { display: inline-block; width: 14px; height: 8px; border-radius: 3px; vertical-align: middle; margin-right: .2rem; }
+.k-dot { background: var(--primary); } .k-proj { background: repeating-linear-gradient(90deg, var(--mango-ink) 0 4px, transparent 4px 7px); } .k-zone { background: var(--ok-soft); border: 1px solid var(--ok); }
+.wt-why summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+.wt-why ul { margin: .3rem 0 .5rem; padding-left: 1.1rem; display: grid; gap: .2rem; }
+.wt-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: .5rem; margin-top: .7rem; }
+.seg-tabs.nt-seg { background: var(--surface-2); margin-top: 0; }
+.seg-tabs.nt-seg button { color: var(--muted); opacity: 1; }
+.seg-tabs.nt-seg button.on { background: var(--surface); color: var(--text); box-shadow: 0 2px 6px rgba(0, 0, 0, .08); }
+.br-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.br-table th, .br-table td { padding: .55rem .4rem; text-align: left; border-top: 1px solid var(--border); vertical-align: middle; }
+.br-table thead th { border-top: none; font-size: .7rem; letter-spacing: .04em; color: var(--muted); text-transform: uppercase; }
+.br-table tr.mine th[scope=row] { color: var(--primary); }
+.br-table .chip { margin-left: .3rem; }
+.pr-who { display: grid; gap: .15rem; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: .6rem .8rem; }
+.pr-step { display: flex; gap: .6rem; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: .7rem; }
+.pr-num { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--primary); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: .85rem; }
+.pr-step-head { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; }
+.pr-step-head label { display: grid; gap: .2rem; font-size: .75rem; font-weight: 700; color: var(--muted); }
+.pr-step-head label.pr-title { grid-column: 1 / -1; order: -1; }
+.pr-item { position: relative; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, .9fr); gap: .3rem; align-items: center; background: var(--surface-2); border-radius: 12px; padding: .45rem; }
+.pr-item .pr-del { position: absolute; top: -10px; right: -10px; min-height: 30px; width: 30px; padding: 0; border-radius: 50%; background: var(--surface); border: 1px solid var(--border); }
+@media (max-width: 520px) { .pr-item { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pr-add { border-style: dashed; }
+.pr-week { font-size: .78rem; font-weight: 800; letter-spacing: .04em; color: var(--muted); text-transform: uppercase; }
+.pr-bar { display: block; height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.pr-bar i { display: block; height: 100%; background: var(--primary); border-radius: 4px; }
+.pr-ration { background: var(--primary-softer); border-radius: 12px; padding: .6rem .75rem; font-size: .92rem; line-height: 1.45; }
+.pr-applied { display: flex; gap: .4rem; align-items: center; color: var(--ok); margin: 0; font-weight: 600; }
+.pr-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; text-align: center; }
+.pr-stats > div { background: var(--surface-2); border-radius: 10px; padding: .45rem .25rem; display: grid; }
+.pr-stats b { font-size: 1.05rem; } .pr-stats span { font-size: .72rem; color: var(--muted); }
+.pr-steps { margin: 0; padding-left: 1.2rem; display: grid; gap: .45rem; }
+.pr-steps li { display: grid; gap: .1rem; } .pr-steps li.on b { color: var(--primary); }
+.pr-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: .5rem; }
+.pr-row { display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding: .55rem .7rem; border: 1px solid var(--border); border-radius: 12px; color: var(--text); text-decoration: none; }
+.pr-row > span:first-child { display: grid; gap: .1rem; min-width: 0; }
