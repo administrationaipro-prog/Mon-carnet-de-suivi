@@ -533,21 +533,29 @@ function checkObserved(observed: string, start: string, end: string | null) {
 animalsRouter.patch('/repro/:id', h(async (c) => {
   await farmAccess(c, fid(c), 'write');
   if (!isUuid(c.req.params.id)) throw notFound();
-  const b = parse(z.object({ observed_date: zDate.nullable().optional(), end_date: zDate.nullable().optional() }), c.req.body);
+  const b = parse(z.object({ observed_date: zDate.nullable().optional(), end_date: zDate.nullable().optional(), adjust_span: z.boolean().optional() }), c.req.body);
   const cur = await c.db.query('select * from repro_events where id = $1 and farm_id = $2', [c.req.params.id, fid(c)]);
   const r = cur.rows[0];
   if (!r) throw notFound();
   if (r.type !== 'mating') throw bad('not_a_mating');
   const span = (await c.db.query('select date::text as d, end_date::text as e, observed_date::text as o from repro_events where id = $1', [r.id])).rows[0];
-  const end = b.end_date !== undefined ? b.end_date : span.e;
+  let start: string = span.d;
+  let end = b.end_date !== undefined ? b.end_date : span.e;
   const observed = b.observed_date !== undefined ? b.observed_date : span.o;
+  // Saillie vue hors de la période notée (lutte mal datée) : l'éleveur accepte d'ajuster la période pour l'englober.
+  if (b.adjust_span && observed) {
+    if (observed > today()) throw bad('date_in_future');
+    if (observed < start) start = observed;
+    if (end && observed > end) end = observed;
+    if (end && Date.parse(end) - Date.parse(start) > 120 * 86400000) throw bad('mating_too_long');
+  }
   if (b.end_date) {
     if (b.end_date > today()) throw bad('date_in_future');
-    if (b.end_date < span.d) throw bad('end_before_start');
-    if (Date.parse(b.end_date) - Date.parse(span.d) > 120 * 86400000) throw bad('mating_too_long');
+    if (b.end_date < start) throw bad('end_before_start');
+    if (Date.parse(b.end_date) - Date.parse(start) > 120 * 86400000) throw bad('mating_too_long');
   }
-  if (observed) checkObserved(observed, span.d, end);
-  const { rows } = await c.db.query('update repro_events set observed_date = $2, end_date = $3 where id = $1 returning *', [r.id, observed, end]);
+  if (observed) checkObserved(observed, start, end);
+  const { rows } = await c.db.query('update repro_events set observed_date = $2, end_date = $3, date = $4 where id = $1 returning *', [r.id, observed, end, start]);
   await recordHistory(c.db, { farmId: fid(c), table: 'repro_events', recordId: r.id, actor: c.user.id, action: 'update', before: r, after: rows[0] });
   return rows[0];
 }));

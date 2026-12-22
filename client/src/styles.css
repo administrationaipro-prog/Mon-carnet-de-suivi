@@ -1938,3 +1938,7 @@ input.pm-switch:checked { background: var(--primary); }
 .mg-done-row svg { color: var(--ok); flex: none; }
 .mg-done-row small { display: block; color: var(--muted); font-size: .8rem; }
 .pm-crit-val select { min-height: 44px; width: auto; }
+
+/* Saillie vue hors de la période de lutte notée : proposition d'ajuster */
+.seen-adjust { display: grid; gap: .5rem; background: var(--warn-soft); border-radius: 12px; padding: .65rem .75rem; }
+.gest-row .link-btn.small { font-size: .85rem; min-height: 40px; }
