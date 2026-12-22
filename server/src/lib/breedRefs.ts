@@ -6,6 +6,7 @@
  * OSON et Institut de l'Élevage (Île-de-France, contrôle de performances en métropole).
  * Ces repères peuvent être remplacés, élevage par élevage, par le vétérinaire.
  */
+import { gestation } from './gestation.js';
 import { partsOf } from './breeds.js';
 
 export type Range = [number, number]; // g/jour
@@ -87,5 +88,30 @@ type Q = { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }> 
 export async function loadRefSettings(db: Q, farmId: string) {
   const o = (await db.query('select breed_code, adult_kg_f::float, adult_kg_m::float, gain_min, gain_max from breed_refs where farm_id = $1', [farmId])).rows as Override[];
   const s = (await db.query('select grazing_pct from feeding_settings where farm_id = $1', [farmId])).rows[0];
-  return { overrides: new Map(o.map((x) => [x.breed_code, x])), grazing_pct: (s?.grazing_pct ?? null) as number | null };
+  return { overrides: new Map(o.map((x) => [x.breed_code, x])), grazing_pct: (s?.grazing_pct ?? null) as number | null, gest: await loadGestations(db, farmId) };
+}
+
+/**
+ * Gestations en cours (même règle que la carte Gestations : dernière lutte sans mise bas ni avortement depuis,
+ * pas d'échographie « vide ») → date de mise bas estimée et nombre d'agneaux annoncé par l'échographie.
+ */
+export type GestFeed = { expected: string; litter: number | null; confirmed: boolean | null };
+export async function loadGestations(db: Q, farmId: string, date = new Date().toISOString().slice(0, 10)) {
+  const { rows } = await db.query(
+    `select r.ewe_id, r.date::text as start, r.end_date::text as "end", r.observed_date::text as observed,
+            (select x.result from repro_events x where x.ewe_id = r.ewe_id and x.type = 'pregnancy_check' and x.date > r.date order by x.date desc limit 1) as check_result
+       from repro_events r join animals e on e.id = r.ewe_id
+      where r.farm_id = $1 and r.type = 'mating' and e.status = 'active' and coalesce(r.end_date, r.date) > $2::date - 200
+        and not exists (select 1 from repro_events x where x.ewe_id = r.ewe_id and x.type in ('lambing','abortion') and x.date > r.date)
+        and not exists (select 1 from repro_events m where m.ewe_id = r.ewe_id and m.type = 'mating' and m.date > r.date)`, [farmId, date]);
+  const out = new Map<string, GestFeed>();
+  for (const r of rows) {
+    const res = String(r.check_result ?? '').trim();
+    if (/^(n[ée]g|vide|non|-|empty|negative)/i.test(res)) continue;
+    const g = gestation(r.start, r.end, date, r.observed);
+    if (g.status === 'mating') continue; // bélier encore présent : gestation pas encore établie
+    const n = /(\d)/.exec(res);
+    out.set(r.ewe_id, { expected: g.expected, litter: n ? Math.min(3, Number(n[1])) : null, confirmed: res ? /^(pos|plein|gest|oui|\+)/i.test(res) : null });
+  }
+  return out;
 }

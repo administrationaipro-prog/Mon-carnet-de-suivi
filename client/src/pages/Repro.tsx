@@ -153,7 +153,7 @@ function GestationRow({ g, writer, onChange }: { g: any; writer: boolean; onChan
         {g.check_due ? <span className="pill r">{t('rh_to_confirm')}</span> : <span className={`chip ${CHIP[g.status]}`}>{t(`gst.${g.status}`, { n: g.days_left })}</span>}
       </div>
       <div className="gest-bar" role="progressbar" aria-valuemin={0} aria-valuemax={GESTATION_DAYS} aria-valuenow={g.day} aria-label={t('gest_day', { n: g.day })}><i style={{ width: `${g.progress}%` }} /></div>
-      <div className="small muted">{g.observed ? t('rh_seen_line', { date: d(g.observed) }) + ' · ' : ''}{t('rh_due_on', { date: d(g.expected) })}{g.confirmed ? ` · ✓ ${t('gest_confirmed')}` : ''}</div>
+      <div className="small muted">{g.observed ? t('rh_seen_line', { date: d(g.observed) }) + ' · ' : ''}{t('rh_due_on', { date: d(g.expected) })}{g.confirmed ? ` · ✓ ${t('gest_confirmed')}` : ''}{g.confirmed && /\d/.test(g.check_result ?? '') ? ` · ${t('rh_litter_n', { n: /(\d)/.exec(g.check_result)![1] })}` : ''}</div>
       {g.check_due && <div className="small warn-ink">{t('rh_echo_now')}</div>}
       {writer && (seeing
         ? <SeenForm id={g.id} start={g.start} end={g.end} observed={g.observed} name={name} onDone={() => { setSeeing(false); onChange(); }} onCancel={() => setSeeing(false)} />
@@ -170,8 +170,9 @@ function EchoButtons({ g, onChange, compact }: { g: any; onChange: () => void; c
   const [date, setDate] = useState(todayIso());
   const [open, setOpen] = useState(!compact);
   const [empty, setEmpty] = useState(false);
+  const [full, setFull] = useState(false);
   const name = g.ewe_name ?? g.ewe_internal_id;
-  const save = useSubmit(async (result: 'positive' | 'negative') => {
+  const save = useSubmit(async (result: string) => {
     await post(`/farms/${farm!.id}/repro`, { ewe_id: g.ewe_id, type: 'pregnancy_check', date, result });
     if (result === 'negative') setEmpty(true); else onChange();
   });
@@ -191,9 +192,21 @@ function EchoButtons({ g, onChange, compact }: { g: any; onChange: () => void; c
     </div>
   );
   if (!open) return <button type="button" className="btn ghost small" onClick={() => setOpen(true)}>🩻 {t('rh_echo_note')}</button>;
+  // le nombre d'agneaux annoncé par l'échographie compte pour la ration de fin de gestation
+  if (full) return (
+    <div className="sheet-card" role="group" aria-label={t('rh_litter_q', { name })}>
+      <b>🤰 {t('rh_litter_q', { name })}</b>
+      <div className="row wrap" style={{ marginTop: '.4rem' }}>
+        {['1', '2', '3'].map((n) => <button key={n} type="button" className="btn small" disabled={save.busy} onClick={() => save.run(`positive:${n}`)}>{n === '3' ? t('rh_litter_3') : t('rh_litter_n', { n })}</button>)}
+        <button type="button" className="btn ghost small" disabled={save.busy} onClick={() => save.run('positive')}>{t('rh_litter_unknown')}</button>
+      </div>
+      <p className="small muted" style={{ margin: '.4rem 0 0' }}>{t('rh_litter_hint')}</p>
+      <ErrorMsg error={save.error} />
+    </div>
+  );
   return (
     <div className="row wrap echo-row">
-      <button type="button" className="btn small ok-btn" disabled={save.busy} onClick={() => save.run('positive')} aria-label={t('rh_full_for', { name })}>🤰 {t('rh_full')}</button>
+      <button type="button" className="btn small ok-btn" disabled={save.busy} onClick={() => setFull(true)} aria-label={t('rh_full_for', { name })}>🤰 {t('rh_full')}</button>
       <button type="button" className="btn small danger" disabled={save.busy} onClick={() => save.run('negative')} aria-label={t('rh_empty_for', { name })}>⭕ {t('rh_empty')}</button>
       <input type="date" aria-label={t('rh_echo_date')} max={todayIso()} min={g.start} value={date} onChange={(e) => setDate(e.target.value)} style={{ maxWidth: '10.5rem' }} />
       <ErrorMsg error={save.error} />
