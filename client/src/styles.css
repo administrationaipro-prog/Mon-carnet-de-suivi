@@ -1949,3 +1949,21 @@ input.pm-switch:checked { background: var(--primary); }
 /* Saillie vue hors de la période de lutte notée : proposition d'ajuster */
 .seen-adjust { display: grid; gap: .5rem; background: var(--warn-soft); border-radius: 12px; padding: .65rem .75rem; }
 .gest-row .link-btn.small { font-size: .85rem; min-height: 40px; }
+
+/* Changer de lot ou de parcelle */
+.chip-btn { cursor: pointer; border: 1px solid rgba(255,255,255,.35); font: inherit; color: inherit; }
+.chip-btn:hover { background: rgba(255,255,255,.28); }
+.lot-picker .lp-h { margin: .4rem 0 0; font-size: .95rem; }
+.lp-card { text-align: left; align-items: center; }
+.lp-txt { display: grid; gap: .1rem; min-width: 0; }
+.lp-txt small { color: var(--muted); font-weight: 400; }
+.lp-rest { opacity: .55; cursor: not-allowed; }
+.lp-note { margin: 0; padding: .5rem .7rem; border-radius: 10px; background: var(--primary-soft); }
+.lp-list { max-height: 50vh; overflow-y: auto; display: grid; gap: .5rem; }
+.lp-group { border: 1px solid var(--border); border-radius: 12px; padding: .3rem .7rem .5rem; margin: 0; }
+.lp-group legend { font-weight: 600; padding: 0 .3rem; }
+.lp-row { display: flex; gap: .5rem; align-items: center; padding: .35rem 0; min-height: 44px; }
+.lp-row input { width: 1.2rem; height: 1.2rem; }
+.fd-nolot { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; padding: .6rem .8rem; border-radius: 12px; background: var(--surface-2); border: 1px dashed var(--border); }
+.lot-picker .pick-cards { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.lot-picker .lp-card b { overflow-wrap: anywhere; }

@@ -1,3 +1,4 @@
+import { AddToLot } from '../components/LotPicker';
 import { useMemo, useState } from 'react';
 import { ProtocolsCard } from './Nutrition';
 import { AlimTabs } from '../components/AlimTabs';
@@ -104,6 +105,7 @@ function TodayTab() {
   const [manual, setManual] = useState(false);
   const [moveFor, setMoveFor] = useState<string | null>(null);
   const [moveTo, setMoveTo] = useState('');
+  const [adding, setAdding] = useState<Lot | 'nolot' | null>(null);
   const parcels = useLoad<any[]>(`/farms/${farm!.id}/parcels`);
   const write = canWrite(farm!.role);
   const stock = day.data?.stock ?? [];
@@ -134,6 +136,13 @@ function TodayTab() {
       </div>
       <ErrorMsg error={give.error || pasture.error || cancel.error || move.error} />
       {!lots.length && <Notice>{t('fd_no_lots')} <Link to="/herd">{t('fd_make_lots')} →</Link></Notice>}
+      {day.data.no_lot > 0 && (
+        <div className="fd-nolot" role="status">
+          <span>📁 {t('lp_nolot_banner', { n: day.data.no_lot })}</span>
+          {write && <button type="button" className="btn small" onClick={() => setAdding('nolot')}>{t('lp_assign')}</button>}
+        </div>
+      )}
+      {adding && <AddToLot lot={adding === 'nolot' ? null : adding} noLotOnly={adding === 'nolot'} onClose={() => setAdding(null)} onDone={() => { setAdding(null); day.reload(); parcels.reload(); }} />}
       {lots.map((l) => {
         const status = l.pasture ? 'pasture' : l.given ? 'given' : !l.plan?.items.length ? 'noplan' : 'todo';
         return (
@@ -173,12 +182,12 @@ function TodayTab() {
                   </span>
                 )}
                 {status !== 'noplan' && <button className="btn fd-edit-plan" onClick={() => setEdit(l)}>✏️ {t('fd_plan_link')}</button>}
+                <button className="btn ghost small" onClick={() => setAdding(l)} aria-label={t('lp_add_to', { lot: l.name })}>＋ {t('lp_add_btn')}</button>
               </div>
             )}
           </section>
         );
       })}
-      {day.data.no_lot > 0 && <p className="small muted">{t('fd_no_lot_animals', { n: day.data.no_lot })}</p>}
       {shown.length > 0 && (
         <div className="fd-stock">
           {shown.map((s) => (

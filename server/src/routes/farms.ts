@@ -314,7 +314,9 @@ invitationsRouter.post('/:id/decline', h(async (c) => {
 farmsRouter.get('/:farmId/lots', h(async (c) => {
   await farmAccess(c, fid(c), 'read');
   const { rows } = await c.db.query(
-    `select l.*, (select count(*)::int from animals a where a.lot_id = l.id and a.status = 'active') as animals from lots l where l.farm_id = $1 order by l.name`, [fid(c)]);
+    `select l.*, (select count(*)::int from animals a where a.lot_id = l.id and a.status = 'active') as animals,
+            coalesce((select f.pasture from feeding_plans f where f.farm_id = l.farm_id and f.lot_id = l.id), false) as pasture
+       from lots l where l.farm_id = $1 order by l.name`, [fid(c)]);
   return rows;
 }));
 farmsRouter.post('/:farmId/lots', h(async (c) => {
