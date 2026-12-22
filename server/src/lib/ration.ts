@@ -6,20 +6,25 @@
  *  - brebis / chèvre qui allaite : 3 % ; autre adulte : 2 %
  *  - jeune < 3 semaines : 0 (lait) ; 3–6 semaines : 1 % ; 6 semaines–3 mois sous la mère : 2,5 %
  *  - jeune sevré ou de plus de 3 mois : 4 % (3 % entre 6 et 12 mois)
- * Besoin en énergie (UFL/jour) : entretien 0,033 × PV^0,75 ; + 0,71 UFL par kg de lait
- * (1,5 kg/j pour un petit, 2,2 kg/j pour deux et plus) ; + croissance de référence 150 g/j avant 1 an.
+ * Besoin en énergie (UFL/jour) : entretien 0,0345 × PV^0,75 (INRA 2018), multiplié par le coefficient d'activité
+ * au pâturage s'il est fixé par le vétérinaire ; + 0,71 UFL par kg de lait (1,5 kg/j pour un petit, 2,2 kg/j pour deux et plus) ;
+ * + croissance avant 1 an, au repère de la race (milieu de la fourchette ; 150 g/j si la race est inconnue).
+ * Poids adulte (pour un animal jamais pesé) : repère de la race (moyenne des races pour un croisé).
  */
 import { daysBetween } from './indicators.js';
+import { animalRef, type Override } from './breedRefs.js';
 
 export const YOUNG_DAYS = 183; // « jeune » = moins de 6 mois
 const SUCKLE_DAYS = 90;
 const LACT_DAYS = 120;
-const REF_GAIN = 0.15; // kg/jour
+export const MAINT = 0.0345; // UFL par kg de poids métabolique (INRA 2018)
 
 export type Beast = {
   id: string; internal_id?: string; sex: 'M' | 'F'; species: string; birth_date: string | null; dam_id: string | null;
   lot_id: string | null; weight: number | null; birth_weight: number | null;
+  breed_code?: string | null; breed_mix?: string[] | null;
 };
+export type RefOpts = { overrides?: Map<string, Override>; activity?: number };
 export type Nutri = { ref: string | null; ms: number; ufl: number; mat: number };
 export type PlanItem = {
   food: string; label: string; stock_item_id?: string | null; qty?: number | null; from_stock?: boolean;
@@ -42,13 +47,15 @@ export function itemTotalKg(it: PlanItem, c: { heads: number; adults: number; yo
   return (it.qty ?? 0) * c.heads;
 }
 
-export function profile(b: Beast, herd: Beast[], date: string) {
+export function profile(b: Beast, herd: Beast[], date: string, opts: RefOpts = {}) {
   const age = ageDays(b, date);
-  const adultKg = (b.species === 'caprine' ? 45 : 50) * (b.sex === 'M' ? 1.3 : 1);
+  const ref = animalRef(b, age, opts.overrides);
+  const adultKg = ref.adult_kg;
+  const refGain = (ref.gain[0] + ref.gain[1]) / 2000; // kg/jour
   let weight = b.weight, estimated = false;
   if (!weight) {
     estimated = true;
-    weight = age !== null && age < 365 ? Math.min(adultKg, (b.birth_weight ?? 3.5) + REF_GAIN * Math.max(0, age)) : adultKg;
+    weight = age !== null && age < 365 ? Math.min(adultKg, (b.birth_weight ?? 3.5) + refGain * Math.max(0, age)) : adultKg;
   }
   const young = herd.filter((y) => y.dam_id === b.id && (ageDays(y, date) ?? 999) < LACT_DAYS && (ageDays(y, date) ?? -1) >= 0).length;
   const dam = b.dam_id ? herd.find((x) => x.id === b.dam_id && x.lot_id && x.lot_id === b.lot_id) : undefined;
@@ -59,21 +66,24 @@ export function profile(b: Beast, herd: Beast[], date: string) {
   else if (age !== null && age < 365) { stage = 'growing'; pct = age < YOUNG_DAYS ? 4 : 3; }
   else if (b.sex === 'F' && young > 0) { stage = 'lactating'; pct = 3; }
   else { stage = 'adult'; pct = 2; }
-  let need = 0.033 * weight ** 0.75;
+  const maint = MAINT * weight ** 0.75 * (opts.activity ?? 1);
+  let need = maint;
   if (stage === 'lactating') need += (young >= 2 ? 2.2 : 1.5) * 0.71;
-  if (age !== null && age < 365) need += REF_GAIN * (1.5 + 0.05 * weight);
+  const growing = age !== null && age < 365 && adultKg > weight;
+  if (growing) need += refGain * (1.5 + 0.05 * weight);
   const matRef = stage === 'lactating' ? 14 : age !== null && age < 365 ? 15 : 10;
   return {
     stage, age_days: age, weight: r(weight, 1), weight_estimated: estimated, appetite_pct: pct,
     appetite_kg_dm: r((weight * pct) / 100, 3), need_ufl: r(need, 2), mat_ref_pct: matRef,
     lactating_young: stage === 'lactating' ? young : 0, dam_id: dam?.id ?? null,
+    maint_ufl: r(maint, 2), ref: { adult_kg: adultKg, gain: ref.gain, gain_known: ref.gain_known, adult_known: ref.adult_known, parts: ref.parts, custom: ref.custom, weaned: ref.weaned },
   };
 }
 const r = (v: number, d: number) => Math.round(v * 10 ** d) / 10 ** d;
 
 /** Part de chaque article pour un animal du lot, puis valeur nutritive si elle est connue. */
-export function animalRation(target: Beast, lot: Beast[], herd: Beast[], items: PlanItem[], date: string) {
-  const profs = new Map(lot.map((b) => [b.id, profile(b, herd, date)]));
+export function animalRation(target: Beast, lot: Beast[], herd: Beast[], items: PlanItem[], date: string, opts: RefOpts = {}) {
+  const profs = new Map(lot.map((b) => [b.id, profile(b, herd, date, opts)]));
   const me = profs.get(target.id)!;
   const sumApp = [...profs.values()].reduce((s, p) => s + p.appetite_kg_dm, 0);
   const c = composition(lot, date);
@@ -115,9 +125,9 @@ export function animalRation(target: Beast, lot: Beast[], herd: Beast[], items: 
 }
 
 /** Appétit moyen d'un adulte et d'un jeune du lot (pour l'aperçu dans l'éditeur de ration). */
-export function lotShares(lot: Beast[], herd: Beast[], date: string) {
+export function lotShares(lot: Beast[], herd: Beast[], date: string, opts: RefOpts = {}) {
   const ad: number[] = [], yg: number[] = [];
-  for (const b of lot) (isYoung(b, date) ? yg : ad).push(profile(b, herd, date).appetite_kg_dm);
+  for (const b of lot) (isYoung(b, date) ? yg : ad).push(profile(b, herd, date, opts).appetite_kg_dm);
   const avg = (a: number[]) => (a.length ? r(a.reduce((s, x) => s + x, 0) / a.length, 3) : null);
   return { adults: ad.length, young: yg.length, app_adult: avg(ad), app_young: avg(yg) };
 }

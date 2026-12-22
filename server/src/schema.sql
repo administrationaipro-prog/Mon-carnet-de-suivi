@@ -1557,3 +1557,74 @@ drop policy if exists p_read on barn_layouts;
 drop policy if exists p_write on barn_layouts;
 create policy p_read on barn_layouts for select using (app_can_read(farm_id));
 create policy p_write on barn_layouts for all using (app_can_write(farm_id)) with check (app_can_write(farm_id));
+
+-- ---------- Repères de race et protocoles d'alimentation (vétérinaire) ----------
+-- Repères par race propres à l'élevage (remplacent les repères publiés), fixés par le vétérinaire.
+create table if not exists breed_refs (
+  farm_id uuid not null references farms(id) on delete cascade,
+  breed_code text not null references breeds(code),
+  adult_kg_f numeric(5,1) check (adult_kg_f between 10 and 250),
+  adult_kg_m numeric(5,1) check (adult_kg_m between 10 and 250),
+  gain_min integer check (gain_min between 0 and 800),
+  gain_max integer check (gain_max between 0 and 800),
+  updated_by uuid references users(id) on delete set null,
+  updated_at timestamptz not null default now(),
+  primary key (farm_id, breed_code)
+);
+-- Réglages d'alimentation de l'élevage fixés par le vétérinaire (coefficient d'activité au pâturage, en %).
+create table if not exists feeding_settings (
+  farm_id uuid primary key references farms(id) on delete cascade,
+  grazing_pct integer check (grazing_pct between 0 and 100),
+  updated_by uuid references users(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+-- Demande de protocole envoyée par l'éleveur à son vétérinaire.
+create table if not exists feeding_protocol_requests (
+  id uuid primary key default gen_random_uuid(),
+  farm_id uuid not null references farms(id) on delete cascade,
+  lot_id uuid references lots(id) on delete set null,
+  animal_ids uuid[] not null default '{}',
+  objective text not null check (objective in ('fattening','production','maintenance')),
+  note text,
+  status text not null default 'open' check (status in ('open','answered','cancelled')),
+  protocol_id uuid,
+  created_by uuid references users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+-- Protocole rédigé et signé par le vétérinaire ; steps : [{ "week_from": 1, "week_to": 2, "title": "…",
+--   "items": [{ "food": "pellets", "label": "Granulés", "qty": 0.2, "qty_to": 0.4 }] }] (qty vide = à volonté)
+create table if not exists feeding_protocols (
+  id uuid primary key default gen_random_uuid(),
+  farm_id uuid not null references farms(id) on delete cascade,
+  request_id uuid references feeding_protocol_requests(id) on delete set null,
+  lot_id uuid references lots(id) on delete set null,
+  animal_ids uuid[] not null,
+  objective text not null check (objective in ('fattening','production','maintenance')),
+  start_date date not null,
+  weeks integer not null check (weeks between 1 and 52),
+  steps jsonb not null default '[]',
+  target_kg numeric(6,1) check (target_kg > 0),
+  weigh_days integer[] not null default '{}',
+  note text,
+  status text not null default 'active' check (status in ('active','done','cancelled')),
+  applied_step integer,
+  vet_id uuid references users(id),
+  vet_name text,
+  vet_ordinal text,
+  created_at timestamptz not null default now(),
+  closed_at timestamptz
+);
+create index if not exists feeding_protocols_farm on feeding_protocols(farm_id, status);
+do $$
+declare t text;
+begin
+  foreach t in array array['breed_refs','feeding_settings','feeding_protocol_requests','feeding_protocols']
+  loop
+    execute format('alter table %I enable row level security', t);
+    execute format('alter table %I force row level security', t);
+    execute format('drop policy if exists p_read on %I', t);
+    execute format('drop policy if exists p_write on %I', t);
+    execute format('create policy p_read on %I for select using (app_can_read(farm_id))', t);
+    execute format('create policy p_write on %I for all using (app_can_write(farm_id) or app_vet_can(farm_id)) with check (app_can_write(farm_id) or app_vet_can(farm_id))', t);
+  end loop;
+end $$;

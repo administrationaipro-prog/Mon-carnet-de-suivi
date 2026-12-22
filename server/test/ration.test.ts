@@ -20,7 +20,7 @@ describe('Appétit et besoins selon le stade (références publiées)', () => {
     expect(profile(lamb(85, false), herd, today)).toMatchObject({ stage: 'growing', appetite_kg_dm: 0.6 });
     // besoin d'énergie : entretien + lait (2 petits) ; sans pesée, poids estimé
     const twins = [ewe, lamb(40), { ...lamb(41), id: 'l2' }];
-    expect(profile(ewe, twins, today).need_ufl).toBeCloseTo(0.033 * 45 ** 0.75 + 2.2 * 0.71, 2);
+    expect(profile(ewe, twins, today).need_ufl).toBeCloseTo(0.0345 * 45 ** 0.75 + 2.2 * 0.71, 2);
     expect(profile(beast({ id: 'n' }), [], today)).toMatchObject({ weight: 50, weight_estimated: true, stage: 'adult' });
   });
 });

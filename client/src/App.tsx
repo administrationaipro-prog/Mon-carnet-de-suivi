@@ -17,6 +17,7 @@ import { AnimalDetail } from './pages/AnimalDetail';
 import { Weigh } from './pages/Weigh';
 import { Repro, Parcels } from './pages/Journals';
 import { Feeding } from './pages/Feeding';
+import { BreedRefsPage, ProtocolFormPage, ProtocolPage } from './pages/Nutrition';
 import { Health } from './pages/Health';
 import { Deworm } from './pages/Deworm';
 import { Observe } from './pages/Observe';
@@ -79,6 +80,9 @@ function Routed() {
         <Route path="/weigh" element={needFarm(<Weigh />)} />
         <Route path="/analytics" element={needFarm(<Analytics />)} />
         <Route path="/feeding" element={needFarm(<Feeding />)} />
+        <Route path="/feeding/races" element={needFarm(<BreedRefsPage />)} />
+        <Route path="/feeding/protocoles/nouveau" element={needFarm(<ProtocolFormPage />)} />
+        <Route path="/feeding/protocoles/:id" element={needFarm(<ProtocolPage />)} />
         <Route path="/stock" element={needFarm(<Stock />)} />
         <Route path="/comptes" element={needFarm(<FinancePage />)} />
         <Route path="/transfert" element={needFarm(<TransferReceive />)} />
