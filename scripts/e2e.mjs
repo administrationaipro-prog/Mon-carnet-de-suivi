@@ -801,7 +801,40 @@ try {
   await desk.getByRole('button', { name: 'Clair', exact: true }).click();
   if ((await desk.evaluate(() => getComputedStyle(document.body).backgroundColor)) === 'rgb(20, 13, 19)') throw new Error('thème clair non appliqué');
   await desk.getByRole('button', { name: 'Automatique', exact: true }).click();
-  log('Reproduction : mise en lutte avec parenté 🟢🔴, saillie vue, bélier retiré, échographie, mise bas (agneaux créés, hors connexion), carrières, tester un couple ; thème Clair / Sombre / Automatique mémorisé');
+  // 7) productivité des mères : carrière, brebis à examiner, critères, indicateurs par campagne
+  const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+  const vieille = (await mk('VIEILLE-X', 'F', { birth_date: '2015-03-01' })).body;
+  await post(`/farms/${farmId}/repro`, { ewe_id: vieille.id, ram_id: pere.id, type: 'mating', date: daysAgo(430), end_date: daysAgo(400) });
+  await desk.goto(`${BASE}/herd/${mere.id}?tab=career`);
+  await expectText(desk, 'L’essentiel');
+  await expectText(desk, '2 sous la mère');
+  await shot(desk, '12g-carriere');
+  await desk.goto(`${BASE}/repro/brebis`);
+  const vCard = desk.locator('.pm-card', { hasText: 'VIEILLE-X' });
+  await vCard.getByText(/Aucun agneau sevré depuis 14 mois/).waitFor();
+  await shot(desk, '12h-brebis-a-examiner');
+  await vCard.getByRole('button', { name: 'Garder…' }).click();
+  await vCard.getByRole('button', { name: '12 mois' }).click();
+  await vCard.getByLabel('Pourquoi ? (facultatif)').fill('On attend l’échographie');
+  await vCard.getByRole('button', { name: 'Confirmer' }).click();
+  await desk.getByRole('button', { name: 'Gardées · 1' }).waitFor();
+  if (await desk.locator('.pm-card', { hasText: 'VIEILLE-X' }).count()) throw new Error('brebis gardée encore dans la liste');
+  await desk.getByRole('link', { name: 'Régler mes critères' }).click();
+  const ageCrit = desk.locator('.pm-crit', { hasText: 'Brebis âgée' });
+  await ageCrit.getByRole('switch').check();
+  await ageCrit.getByText('1 brebis').waitFor();
+  await ageCrit.getByRole('button', { name: 'Plus' }).click();
+  await ageCrit.locator('output', { hasText: '8' }).waitFor();
+  await shot(desk, '12i-mes-criteres');
+  await desk.getByRole('button', { name: /Enregistrer · \d+ brebis à examiner/ }).click();
+  // un critère nouveau (âge) fait revenir la brebis gardée
+  await desk.locator('.pm-card', { hasText: 'VIEILLE-X' }).getByText('11 ans').waitFor();
+  await desk.goto(`${BASE}/analytics?tab=repro`);
+  await expectText(desk, 'AGNEAUX SEVRÉS PAR BREBIS MISE À LA LUTTE');
+  await desk.getByRole('button', { name: /Voir les brebis qui n’ont pas mis bas/ }).click();
+  await desk.getByRole('link', { name: 'VIEILLE-X' }).waitFor();
+  await shot(desk, '12j-indicateurs-reproduction');
+  log('Reproduction : mise en lutte avec parenté 🟢🔴, saillie vue, bélier retiré, échographie, mise bas (agneaux créés, hors connexion), carrières, tester un couple, productivité des mères (carrière, brebis à examiner gardée puis revenue sur un critère nouveau, critères réglés, indicateurs de la campagne) ; thème Clair / Sombre / Automatique mémorisé');
 
   // ---------- Mon cheptel : catégories, portées, recherche par fin de boucle, actions groupées, ajout, sortie ----------
   await post(`/farms/${farmId}/lots`, { name: 'Brebis pleines' });

@@ -1628,3 +1628,34 @@ begin
     execute format('create policy p_write on %I for all using (app_can_write(farm_id) or app_vet_can(farm_id)) with check (app_can_write(farm_id) or app_vet_can(farm_id))', t);
   end loop;
 end $$;
+-- Productivité des mères : critères d'examen choisis par l'éleveur, brebis « gardées » pour une durée.
+create table if not exists ewe_criteria (
+  farm_id uuid primary key references farms(id) on delete cascade,
+  criteria jsonb not null,
+  updated_by uuid references users(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+create table if not exists ewe_keeps (
+  farm_id uuid not null references farms(id) on delete cascade,
+  ewe_id uuid not null,
+  until date not null,
+  reason text,
+  codes text[] not null default '{}',
+  created_by uuid references users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  primary key (farm_id, ewe_id),
+  foreign key (ewe_id, farm_id) references animals(id, farm_id) on delete cascade
+);
+do $$
+declare t text;
+begin
+  foreach t in array array['ewe_criteria','ewe_keeps']
+  loop
+    execute format('alter table %I enable row level security', t);
+    execute format('alter table %I force row level security', t);
+    execute format('drop policy if exists p_read on %I', t);
+    execute format('drop policy if exists p_write on %I', t);
+    execute format('create policy p_read on %I for select using (app_can_read(farm_id))', t);
+    execute format('create policy p_write on %I for all using (app_can_write(farm_id)) with check (app_can_write(farm_id))', t);
+  end loop;
+end $$;

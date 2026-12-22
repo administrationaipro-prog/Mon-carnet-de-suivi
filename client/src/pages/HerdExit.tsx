@@ -19,7 +19,7 @@ export function HerdExit() {
   const [sp] = useSearchParams();
   const ids = (sp.get('ids') ?? '').split(',').filter(Boolean);
   const h = useLoad<any>(farm ? `/farms/${farm.id}/animals/herd` : null);
-  const [kind, setKind] = useState<Kind | ''>('');
+  const [kind, setKind] = useState<Kind | ''>(() => (sp.get('kind') === 'culled' ? 'culled' : ''));
   const [when, setWhen] = useState<'today' | 'yesterday' | 'other'>('today');
   const [date, setDate] = useState(todayIso());
   const [buyer, setBuyer] = useState('');

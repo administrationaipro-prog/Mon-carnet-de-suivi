@@ -18,6 +18,7 @@ import { Weigh } from './pages/Weigh';
 import { Repro, Parcels } from './pages/Journals';
 import { Feeding } from './pages/Feeding';
 import { BreedRefsPage, ProtocolFormPage, ProtocolPage } from './pages/Nutrition';
+import { ReviewPage, CriteriaPage } from './pages/Ewes';
 import { Health } from './pages/Health';
 import { Deworm } from './pages/Deworm';
 import { Observe } from './pages/Observe';
@@ -98,6 +99,8 @@ function Routed() {
         <Route path="/repro/mise-bas" element={needFarm(<LambingPage />)} />
         <Route path="/repro/echographie" element={needFarm(<EchoPage />)} />
         <Route path="/repro/protocole" element={needFarm(<ReproProtocolPage />)} />
+        <Route path="/repro/brebis" element={needFarm(<ReviewPage />)} />
+        <Route path="/repro/criteres" element={needFarm(<CriteriaPage />)} />
         <Route path="/simulateur" element={<SimulatorRedirect />} />
         <Route path="/parcels" element={needFarm(<Parcels />)} />
         <Route path="/members" element={needFarm(<Members />)} />

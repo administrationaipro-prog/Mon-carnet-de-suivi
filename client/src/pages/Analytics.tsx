@@ -4,10 +4,28 @@ import { todayIso } from '../api';
 import { useApp } from '../state';
 import { Card, ErrorMsg, Loading, Notice, useLoad, downloadUrl } from '../components/ui';
 import { Icon } from '../components/Icon';
+import { useSearchParams } from 'react-router-dom';
+import { ReproKpis } from './Ewes';
+
+/** Analyses : troupeau (croissance, santé, coûts) et reproduction (par campagne de lutte). */
+export function Analytics() {
+  const { t } = useApp();
+  const [sp, setSp] = useSearchParams();
+  const tab = sp.get('tab') === 'repro' ? 'repro' : 'herd';
+  return (
+    <div className="stack">
+      <h1>{t('analytics_title')}</h1>
+      <div className="seg-tabs nt-seg" role="tablist" aria-label={t('analytics_title')}>
+        {(['herd', 'repro'] as const).map((k) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setSp(k === 'repro' ? { tab: 'repro' } : {}, { replace: true })}>{t(`pm_tab_${k}`)}</button>)}
+      </div>
+      {tab === 'repro' ? <ReproKpis /> : <HerdAnalytics />}
+    </div>
+  );
+}
 
 const PALETTE = ['#5A1A4F', '#EE8A3C', '#2F7FBF', '#9B4DCA', '#1F8A57', '#C9453B', '#6B8E23', '#B05A14'];
 
-export function Analytics() {
+function HerdAnalytics() {
   const { t, farm, lang, num, pct, d } = useApp();
   const yearAgo = (() => { const x = new Date(); x.setFullYear(x.getFullYear() - 1); return x.toISOString().slice(0, 10); })();
   const [from, setFrom] = useState(yearAgo); const [to, setTo] = useState(todayIso());
@@ -25,7 +43,6 @@ export function Analytics() {
   const breeds = x ? [...new Set(x.curves.map((c: any) => c.breed_code ?? 'UNKNOWN'))] as string[] : [];
   return (
     <div className="stack">
-      <h1>{t('analytics_title')}</h1>
       <div className="segmented" role="group" aria-label={t('period')}>
         {[[365, 'p_12m'], [182, 'p_6m'], [30, 'p_30d']].map(([n, k]) => {
           const f = new Date(Date.now() - (n as number) * 86400000).toISOString().slice(0, 10);
