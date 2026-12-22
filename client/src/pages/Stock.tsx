@@ -19,11 +19,15 @@ function ItemForm({ initial, products, onDone, onCancel }: { initial?: any; prod
     name: s0(initial?.name), category: initial?.category ?? 'hay', unit: s0(initial?.unit), quantity: '', date: todayIso(),
     consumption_qty: s0(initial?.consumption_qty), consumption_days: s0(initial?.consumption_days),
     alert_units: s0(initial?.alert_units ?? 1), lead_days: s0(initial?.lead_days ?? 7), product_id: s0(initial?.product_id),
+    unit_kg: initial?.unit_kg != null ? String(Number(initial.unit_kg)) : '',
   });
+  const perKg = /^(kg|kilos?|kilogrammes?)$/i.test(f.unit.trim());
   const s = useSubmit(async () => {
     const body: any = {
       name: f.name.trim(), category: f.category, unit: f.unit.trim(), consumption_qty: numOrNull(f.consumption_qty), consumption_days: numOrNull(f.consumption_days),
       alert_units: numOrNull(f.alert_units) ?? 1, lead_days: Math.round(numOrNull(f.lead_days) ?? 7), product_id: strOrNull(f.product_id),
+      // en kg, le poids d'une unité n'a pas de sens : on l'efface
+      unit_kg: perKg ? null : numOrNull(f.unit_kg),
     };
     if (editing) await put(`/farms/${farm!.id}/stock/${initial.id}`, body);
     else await post(`/farms/${farm!.id}/stock`, { ...body, quantity: numOrNull(f.quantity) ?? 0, date: f.date });
@@ -40,6 +44,11 @@ function ItemForm({ initial, products, onDone, onCancel }: { initial?: any; prod
         <Field label={t('stock_name')} required><input required maxLength={120} value={f.name} onChange={up('name')} list="stock-names" /></Field>
         <Field label={t('category')}><select value={f.category} onChange={up('category')}>{PRODUCT_CATEGORIES.map((c) => <option key={c} value={c}>{t(`pcat.${c}`)}</option>)}</select></Field>
         <Field label={t('stock_unit')} required><input required maxLength={30} value={f.unit} onChange={up('unit')} list="stock-units" /></Field>
+        {!perKg && (
+          <Field label={t('stock_unit_kg', { unit: f.unit.trim() || t('stock_unit_one') })} hint={t('stock_unit_kg_hint')}>
+            <input type="number" min={0} max={10000} step="0.1" inputMode="decimal" value={f.unit_kg} onChange={up('unit_kg')} />
+          </Field>
+        )}
         {!editing && <Field label={t('stock_quantity')} required><input required type="number" min={0} step="0.5" inputMode="decimal" value={f.quantity} onChange={up('quantity')} /></Field>}
         {!editing && <Field label={t('stock_count_date')}><input type="date" max={todayIso()} value={f.date} onChange={up('date')} /></Field>}
       </div>

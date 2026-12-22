@@ -404,6 +404,17 @@ try {
   await lz.waitFor({ state: 'detached' });
   await desk.locator('.undo-toast').getByRole('button', { name: /Annuler/ }).click();
   await desk.locator('.st-row', { hasText: 'Foin de luzerne' }).getByText('3 balle ronde').waitFor();
+  // « Modifier » : poids d'une balle ronde changé, stock inchangé
+  const lz2 = desk.locator('.st-row', { hasText: 'Foin de luzerne' });
+  if (!(await lz2.locator('.st-body').count())) await lz2.locator('.st-sum').click();
+  await lz2.getByRole('button', { name: 'Modifier', exact: true }).click();
+  const kgIn = desk.getByLabel('Poids d’une unité « balle ronde » (kg, facultatif)');
+  await kgIn.fill('300');
+  await desk.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click();
+  await desk.getByRole('dialog').waitFor({ state: 'detached' });
+  const kgNow = await desk.evaluate(async (fid) => (await (await fetch(`/api/farms/${fid}/stock`, { credentials: 'same-origin' })).json()).find((i) => i.catalog_code === 'HAY_LUZ').unit_kg, farmId);
+  if (Number(kgNow) !== 300) throw new Error('poids d’une unité non enregistré : ' + kgNow);
+  await desk.locator('.st-row', { hasText: 'Foin de luzerne' }).getByText('3 balle ronde').waitFor();
   // onglets de la rubrique : Rations | Stock | Boutique
   await desk.locator('.al-tabs').getByRole('link', { name: 'Boutique' }).click();
   await desk.waitForURL(/\/boutique$/);
