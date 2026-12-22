@@ -626,6 +626,13 @@ describe('Catalogue des aliments et achat hors boutique', () => {
     const pu = await put(F, `/api/farms/${F.farmId}/stock/${r.body.id}`, { name: 'Foin de luzerne', category: 'hay', unit: 'petite botte', alert_units: 2, lead_days: 7 });
     expect(Number(pu.body.unit_kg)).toBe(22);
     expect(pu.body.catalog_code).toBe('HAY_LUZ');
+    // « Modifier » : unité corrigée et poids d'une botte changé, sans toucher au stock
+    const pu2 = await put(F, `/api/farms/${F.farmId}/stock/${r.body.id}`, { name: 'Foin de luzerne', category: 'hay', unit: 'botte', unit_kg: 25, alert_units: 2, lead_days: 7 });
+    expect(pu2.body).toMatchObject({ unit: 'botte' });
+    expect(Number(pu2.body.unit_kg)).toBe(25);
+    expect(pu2.body.estimate.estimated).toBe(40);
+    const pu3 = await put(F, `/api/farms/${F.farmId}/stock/${r.body.id}`, { name: 'Foin de luzerne', category: 'hay', unit: 'botte', unit_kg: null, alert_units: 2, lead_days: 7 });
+    expect(pu3.body.unit_kg).toBeNull();
   });
   it('prix de la facture hors taxe + TVA : TTC calculé, HT et taux conservés', async () => {
     const r = await post(F, `/api/farms/${F.farmId}/stock`, { name: 'Granulés chèvres', category: 'feed', unit: 'sac', unit_kg: 25, catalog_code: 'FEED_CHEV',
