@@ -5,7 +5,7 @@ import { useApp } from '../state';
 import { enqueue } from '../offline';
 import { Card, ErrorMsg, Field, Notice, useLoad, useSubmit, downloadUrl } from '../components/ui';
 import { AnimalPortrait } from '../components/AnimalPortrait';
-import { estimateLambing, GESTATION_DAYS } from '../components/Gestations';
+import { estimateLambing, GESTATION_DAYS, SeenForm } from '../components/Gestations';
 import { Mating } from './Mating';
 import { ProtocolTimeline } from '../components/ReproProtocol';
 
@@ -102,10 +102,8 @@ function Suivi({ o }: { o: ReturnType<typeof useLoad<any>> }) {
 function LutteCard({ l, writer, onChange }: { l: any; writer: boolean; onChange: () => void }) {
   const { t, farm, d } = useApp();
   const [pick, setPick] = useState<any>(null);
-  const [obs, setObs] = useState(todayIso());
   const [ending, setEnding] = useState(false);
   const [end, setEnd] = useState(todayIso());
-  const seen = useSubmit(async () => { await patch(`/farms/${farm!.id}/repro/${pick.repro_id}`, { observed_date: obs }); setPick(null); onChange(); });
   const stop = useSubmit(async () => { for (const e of l.ewes) await patch(`/farms/${farm!.id}/repro/${e.repro_id}`, { end_date: end }); setEnding(false); onChange(); });
   const minStart = l.ewes.reduce((m: string, e: any) => (e.start > m ? e.start : m), l.start);
   return (
@@ -117,20 +115,12 @@ function LutteCard({ l, writer, onChange }: { l: any; writer: boolean; onChange:
       <div className="chips" style={{ margin: '.55rem 0' }}>
         {l.ewes.map((e: any) => (
           <button key={e.repro_id} type="button" className={`chip-btn ${e.observed ? 'seen' : ''} ${pick?.repro_id === e.repro_id ? 'on' : ''}`} disabled={!writer}
-            onClick={() => { setPick(pick?.repro_id === e.repro_id ? null : e); setObs(e.observed ?? todayIso()); }}>
+            onClick={() => setPick(pick?.repro_id === e.repro_id ? null : e)}>
             {e.observed ? `✓ ${e.name} · ${t('rh_seen_on', { date: d(e.observed).slice(0, 5) })}` : e.name}
           </button>
         ))}
       </div>
-      {pick && writer && (
-        <form className="row wrap inline-panel" onSubmit={(ev) => { ev.preventDefault(); seen.run(); }}>
-          <span className="small"><b>{t('rh_seen_q', { name: pick.name })}</b></span>
-          <input type="date" aria-label={t('lutte_observed')} min={pick.start} max={todayIso()} value={obs} onChange={(e) => setObs(e.target.value)} style={{ maxWidth: '11rem' }} />
-          <button className="btn primary small" disabled={seen.busy || !obs}>{obs === todayIso() ? t('rh_seen_today') : t('save')}</button>
-          <button type="button" className="btn ghost small" onClick={() => setPick(null)}>{t('cancel')}</button>
-          <ErrorMsg error={seen.error} />
-        </form>
-      )}
+      {pick && writer && <SeenForm key={pick.repro_id} id={pick.repro_id} start={pick.start} end={null} observed={pick.observed} name={pick.name} onDone={() => { setPick(null); onChange(); }} onCancel={() => setPick(null)} />}
       {!pick && writer && <p className="small muted" style={{ margin: '0 0 .5rem' }}>{t('rh_touch_hint')}</p>}
       {writer && (ending ? (
         <form className="row wrap inline-panel" onSubmit={(ev) => { ev.preventDefault(); stop.run(); }}>
@@ -154,6 +144,8 @@ const CHIP: Record<string, string> = { mating: 'info', pregnant: 'ok', due_soon:
 
 function GestationRow({ g, writer, onChange }: { g: any; writer: boolean; onChange: () => void }) {
   const { t, d } = useApp();
+  const [seeing, setSeeing] = useState(false);
+  const name = g.ewe_name ?? g.ewe_internal_id;
   return (
     <li className="gest-row">
       <div className="row between">
@@ -163,6 +155,9 @@ function GestationRow({ g, writer, onChange }: { g: any; writer: boolean; onChan
       <div className="gest-bar" role="progressbar" aria-valuemin={0} aria-valuemax={GESTATION_DAYS} aria-valuenow={g.day} aria-label={t('gest_day', { n: g.day })}><i style={{ width: `${g.progress}%` }} /></div>
       <div className="small muted">{g.observed ? t('rh_seen_line', { date: d(g.observed) }) + ' · ' : ''}{t('rh_due_on', { date: d(g.expected) })}{g.confirmed ? ` · ✓ ${t('gest_confirmed')}` : ''}</div>
       {g.check_due && <div className="small warn-ink">{t('rh_echo_now')}</div>}
+      {writer && (seeing
+        ? <SeenForm id={g.id} start={g.start} end={g.end} observed={g.observed} name={name} onDone={() => { setSeeing(false); onChange(); }} onCancel={() => setSeeing(false)} />
+        : <button type="button" className="link-btn small" aria-label={`${g.observed ? t('gest_observe_edit') : t('rh_seen_btn')} — ${name}`} onClick={() => setSeeing(true)}>👁 {g.observed ? t('gest_observe_edit') : t('rh_seen_btn')}</button>)}
       {writer && g.confirmed === null && <EchoButtons g={g} onChange={onChange} compact={!g.check_due} />}
       <ProtocolTimeline g={g} />
     </li>

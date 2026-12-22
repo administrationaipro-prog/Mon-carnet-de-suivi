@@ -18,23 +18,49 @@ export function estimateLambing(start: string, end?: string | null, observed?: s
   return { expected: add(mid, GESTATION_DAYS), earliest: add(obs ?? start, GESTATION_DAYS - 5), latest: add(obs ?? stop, GESTATION_DAYS + 5) };
 }
 
-/** Préciser le jour de la saillie constatée pour une brebis (dans la période de lutte). */
-function ObservedEditor({ x, onSaved }: { x: any; onSaved: () => void }) {
-  const { t, farm } = useApp();
-  const [open, setOpen] = useState(false);
-  const [v, setV] = useState(x.observed ?? '');
-  const max = x.end && x.end < todayIso() ? x.end : todayIso();
-  const s = useSubmit(async (val: string | null) => { await patch(`/farms/${farm!.id}/repro/${x.id}`, { observed_date: val }); setOpen(false); onSaved(); });
-  if (!open) return <button type="button" className="btn ghost small" onClick={() => setOpen(true)}>{x.observed ? t('gest_observe_edit') : t('gest_observe_btn')}</button>;
+/**
+ * Saisir le jour d'une saillie vue. Si ce jour tombe hors de la période de lutte notée
+ * (lutte mal datée à l'époque), on propose d'ajuster la période plutôt que de refuser.
+ */
+export function SeenForm({ id, start, end, observed, name, onDone, onCancel }: { id: string; start: string; end?: string | null; observed?: string | null; name: string; onDone: () => void; onCancel: () => void }) {
+  const { t, farm, d } = useApp();
+  const [v, setV] = useState(observed ?? todayIso());
+  const [ask, setAsk] = useState(false);
+  const s = useSubmit(async (val: string | null, adjust = false) => {
+    await patch(`/farms/${farm!.id}/repro/${id}`, { observed_date: val, ...(adjust ? { adjust_span: true } : {}) });
+    setAsk(false); onDone();
+  });
+  const before = !!v && v < start, after = !!v && !!end && v > end;
+  const submit = () => { if (!v) return; if (before || after) setAsk(true); else s.run(v); };
   return (
-    <form className="row wrap" onSubmit={(e) => { e.preventDefault(); if (v) s.run(v); }}>
-      <input type="date" required min={x.start} max={max} value={v} aria-label={t('gest_observe_label', { name: x.ewe_name ?? x.ewe_internal_id })} onChange={(e) => setV(e.target.value)} style={{ maxWidth: '12rem' }} />
-      <button className="btn primary small" disabled={s.busy || !v}>{t('save')}</button>
-      {x.observed && <button type="button" className="btn ghost small" disabled={s.busy} onClick={() => s.run(null)}>{t('gest_observe_clear')}</button>}
-      <button type="button" className="btn ghost small" onClick={() => setOpen(false)}>{t('cancel')}</button>
+    <form className="stack-sm inline-panel" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <span className="small"><b>{t('rh_seen_q', { name })}</b></span>
+      <div className="row wrap">
+        <input type="date" required max={todayIso()} value={v} aria-label={t('gest_observe_label', { name })} onChange={(e) => { setV(e.target.value); setAsk(false); }} style={{ maxWidth: '12rem' }} />
+        {!ask && <button className="btn primary small" disabled={s.busy || !v}>{v === todayIso() ? t('rh_seen_today') : t('save')}</button>}
+        {!ask && observed && <button type="button" className="btn ghost small" disabled={s.busy} onClick={() => s.run(null)}>{t('gest_observe_clear')}</button>}
+        {!ask && <button type="button" className="btn ghost small" onClick={onCancel}>{t('cancel')}</button>}
+      </div>
+      {ask && (
+        <div className="seen-adjust" role="alert">
+          <p className="small" style={{ margin: 0 }}>{before ? t('seen_before', { o: d(v), s: d(start) }) : t('seen_after', { o: d(v), e: d(end!) })} {t('seen_adjust_hint')}</p>
+          <div className="row wrap">
+            <button type="button" className="btn primary small" disabled={s.busy} onClick={() => s.run(v, true)}>{before ? t('seen_adjust_before', { o: d(v) }) : t('seen_adjust_after', { o: d(v) })}</button>
+            <button type="button" className="btn ghost small" onClick={() => setAsk(false)}>{t('seen_other_day')}</button>
+          </div>
+        </div>
+      )}
       <ErrorMsg error={s.error} />
     </form>
   );
+}
+
+/** Préciser le jour de la saillie constatée pour une brebis. */
+function ObservedEditor({ x, onSaved }: { x: any; onSaved: () => void }) {
+  const { t } = useApp();
+  const [open, setOpen] = useState(false);
+  if (!open) return <button type="button" className="btn ghost small" onClick={() => setOpen(true)}>{x.observed ? t('gest_observe_edit') : t('gest_observe_btn')}</button>;
+  return <SeenForm id={x.id} start={x.start} end={x.end} observed={x.observed} name={x.ewe_name ?? x.ewe_internal_id} onDone={() => { setOpen(false); onSaved(); }} onCancel={() => setOpen(false)} />;
 }
 
 const CHIP: Record<string, string> = { mating: 'info', pregnant: 'ok', due_soon: 'warn', due: 'warn', overdue: 'err' };

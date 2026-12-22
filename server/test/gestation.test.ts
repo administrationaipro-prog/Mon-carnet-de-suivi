@@ -58,6 +58,16 @@ describe('Luttes enregistrées et gestations en cours', () => {
     const m2 = (await post(F, `/api/farms/${F.farmId}/repro`, { ewe_id: ewe2, type: 'mating', date: iso(3), observed_date: iso(2) })).body;
     expect(m2.observed_date).toBeTruthy();
     expect((await F.get(`/api/farms/${F.farmId}/gestations?ewe=${ewe2}`)).body[0]).toMatchObject({ observed: iso(2), status: 'pregnant' });
+    // lutte mal datée à l'époque : la saillie vue tombe hors de la période ; l'éleveur accepte d'ajuster la période
+    const ewe3 = await mk({ internal_id: 'D', name: 'Brebis D', sex: 'F' });
+    const m3 = (await post(F, `/api/farms/${F.farmId}/repro`, { ewe_id: ewe3, ram_id: ram, type: 'mating', date: iso(40), end_date: iso(10) })).body;
+    expect((await patch(F, `/api/farms/${F.farmId}/repro/${m3.id}`, { observed_date: iso(45) })).body.error).toBe('observed_outside_mating');
+    expect((await patch(F, `/api/farms/${F.farmId}/repro/${m3.id}`, { observed_date: iso(200), adjust_span: true })).body.error).toBe('mating_too_long');
+    expect((await patch(F, `/api/farms/${F.farmId}/repro/${m3.id}`, { observed_date: iso(-2), adjust_span: true })).body.error).toBe('date_in_future');
+    expect((await patch(F, `/api/farms/${F.farmId}/repro/${m3.id}`, { observed_date: iso(45), adjust_span: true })).body).toMatchObject({ observed_date: iso(45) });
+    expect((await F.get(`/api/farms/${F.farmId}/gestations?ewe=${ewe3}`)).body[0]).toMatchObject({ start: iso(45), end: iso(10), observed: iso(45), expected: add150(iso(45)) });
+    expect((await patch(F, `/api/farms/${F.farmId}/repro/${m3.id}`, { observed_date: iso(5), adjust_span: true })).status).toBe(200);
+    expect((await F.get(`/api/farms/${F.farmId}/gestations?ewe=${ewe3}`)).body[0]).toMatchObject({ start: iso(45), end: iso(5), observed: iso(5) });
     // constat de gestation positif puis mise bas : la gestation disparaît
     await post(F, `/api/farms/${F.farmId}/repro`, { ewe_id: ewe, type: 'pregnancy_check', date: new Date().toISOString().slice(0, 10), result: 'positif' });
     expect((await F.get(`/api/farms/${F.farmId}/gestations?ewe=${ewe}`)).body[0].confirmed).toBe(true);

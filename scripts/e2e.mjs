@@ -722,7 +722,7 @@ try {
   // 2) lutte en cours : saillie vue d'un toucher, puis retrait du bélier
   await expectText(desk, 'avec 1 brebis · depuis 40 j');
   await desk.locator('.lutte-box').getByRole('button', { name: 'MERE-X', exact: true }).click();
-  await desk.getByLabel('Saillie constatée le').fill(d30);
+  await desk.getByLabel(/Jour de la saillie constatée/).fill(d30);
   await desk.locator('.lutte-box').getByRole('button', { name: 'Enregistrer', exact: true }).click();
   await expectText(desk, `✓ MERE-X · vue ${fr(d30).slice(0, 5)}`);
   await shot(desk, '12a-lutte-en-cours');
@@ -733,6 +733,15 @@ try {
   const due30 = new Date(Date.parse(d30 + 'T12:00:00Z') + 150 * 86400000).toISOString().slice(0, 10);
   await expectText(desk, `Saillie vue le ${fr(d30)}`);
   await expectText(desk, `prévue le ${fr(due30)}`);
+  // lutte mal datée : la saillie vue tombe avant le début noté ; l'éleveur accepte d'avancer le début de la lutte
+  const d43 = ago(43);
+  await desk.getByRole('button', { name: 'Modifier le jour de saillie — MERE-X' }).click();
+  await desk.locator('.gest-row').getByLabel(/Jour de la saillie constatée/).fill(d43);
+  await desk.locator('.gest-row').getByRole('button', { name: 'Enregistrer', exact: true }).click();
+  await expectText(desk, `est avant le début de la lutte notée (${fr(d40)})`);
+  await shot(desk, '12a1-saillie-hors-lutte');
+  await desk.getByRole('button', { name: `Avancer le début de la lutte au ${fr(d43)}` }).click();
+  await expectText(desk, `Saillie vue le ${fr(d43)}`);
   // 3) échographie en un geste
   await desk.getByRole('button', { name: /Noter l’échographie/ }).first().click();
   await desk.getByRole('button', { name: 'MERE-X est pleine' }).click();

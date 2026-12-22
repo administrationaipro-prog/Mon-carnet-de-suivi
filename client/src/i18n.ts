@@ -1886,6 +1886,13 @@ const fr = {
   "mg_reset": "Revenir aux valeurs proposées",
   'v3_tab_report': 'Rapport',
   'mg_weight_title': 'Poids des agneaux à l’âge choisi',
+  "rh_seen_btn": "Saillie vue ? Préciser le jour",
+  "seen_before": "La saillie du {o} est avant le début de la lutte notée ({s}).",
+  "seen_after": "La saillie du {o} est après la fin de la lutte notée ({e}).",
+  "seen_adjust_hint": "La mise bas sera calculée depuis le jour de la saillie.",
+  "seen_adjust_before": "Avancer le début de la lutte au {o}",
+  "seen_adjust_after": "Reculer la fin de la lutte au {o}",
+  "seen_other_day": "Choisir un autre jour",
   'err.end_before_start': 'La fin précède le début.', 'err.mail_not_configured': 'Envoi des courriels non configuré.', 'err.followup_before_date': 'Le suivi précède la date de l’événement.', 'err.account_suspended': 'Compte suspendu.',
 };
 
@@ -3756,6 +3763,13 @@ const en: Record<keyof typeof fr, string> = {
   "mg_reset": "Back to the suggested values",
   'v3_tab_report': 'Report',
   'mg_weight_title': 'Lamb weight at a chosen age',
+  "rh_seen_btn": "Mating seen? Set the day",
+  "seen_before": "The mating on {o} is before the recorded start of the joining ({s}).",
+  "seen_after": "The mating on {o} is after the recorded end of the joining ({e}).",
+  "seen_adjust_hint": "Lambing will be calculated from the mating day.",
+  "seen_adjust_before": "Move the joining start to {o}",
+  "seen_adjust_after": "Move the joining end to {o}",
+  "seen_other_day": "Pick another day",
   'err.end_before_start': 'End is before start.', 'err.mail_not_configured': 'Email sending not configured.', 'err.followup_before_date': 'Follow-up is before the event date.', 'err.account_suspended': 'Account suspended.',
 };
 
