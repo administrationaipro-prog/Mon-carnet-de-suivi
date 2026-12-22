@@ -1872,3 +1872,69 @@ input.pm-switch:checked { background: var(--primary); }
 .pm-head .icon-btn { flex: none; }
 .pm-kpi-head h3 { text-transform: none; letter-spacing: 0; color: var(--text); }
 .pm-compare dd { white-space: nowrap; }
+
+/* ---------- L'argent par lot et objectifs ---------- */
+.mg .pos { color: var(--ok); }
+.mg-hero { background: var(--primary); color: #fff; border-radius: 20px; padding: 1rem; display: grid; gap: .45rem; }
+.mg-hero-k { font-size: .78rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.mg-hero-v { font-size: 2.4rem; font-weight: 800; line-height: 1.1; letter-spacing: -.02em; }
+.mg-hero-v span { font-size: 1.3rem; opacity: .8; }
+.mg-hero-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+.mg-hero-two > div { background: rgba(255,255,255,.14); border-radius: 12px; padding: .55rem .65rem; display: grid; font-size: .8rem; }
+.mg-hero-two b { font-size: 1.1rem; }
+.mg-hero-row { display: flex; align-items: center; gap: .9rem; }
+.mg-hero-row .mg-hero-v { flex: none; white-space: nowrap; }
+.mg-hero-row > span { display: grid; font-weight: 700; }
+.mg-hero-row small { font-weight: 500; opacity: .9; }
+.mg-share { display: flex; align-items: center; gap: .75rem; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: .55rem .75rem; min-height: 48px; font-weight: 700; cursor: pointer; }
+.mg-share small { display: block; font-weight: 500; color: var(--muted); font-size: .8rem; }
+.mg-wf .mg-share { border: 0; padding: .2rem 0 0; background: none; }
+.mg-lot { display: grid; gap: .5rem; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: .8rem .9rem; text-decoration: none; color: inherit; }
+.mg-lot:hover { border-color: var(--primary-bright, var(--primary)); }
+.mg-lot-top { display: flex; align-items: flex-start; gap: .6rem; }
+.mg-lot-top small, .mg-lot-val small { display: block; color: var(--muted); font-size: .8rem; }
+.mg-lot-name { font-size: 1.05rem; }
+.mg-lot-val { text-align: right; }
+.mg-lot-val b { font-size: 1.2rem; }
+.mg-bars { display: grid; gap: 4px; }
+.mg-bars i, .mg-wf-bar { display: block; height: 10px; border-radius: 6px; }
+.mg-bars i.in, .mg-wf-bar.in, .mg-legend i.in { background: var(--ok); }
+.mg-bars i.out, .mg-wf-bar.out, .mg-legend i.out { background: var(--mango); }
+.mg-legend { display: flex; flex-wrap: wrap; gap: .3rem 1rem; font-size: .8rem; color: var(--muted); }
+.mg-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: .3rem; vertical-align: -1px; }
+.mg-missing { display: grid; gap: .25rem; background: var(--warn-soft); border-radius: 16px; padding: .8rem .9rem; }
+.mg-missing a { display: flex; justify-content: space-between; align-items: center; min-height: 44px; font-weight: 700; color: inherit; text-decoration: none; border-top: 1px solid color-mix(in srgb, var(--warn) 25%, transparent); }
+.mg-how summary { min-height: 44px; display: flex; align-items: center; font-weight: 700; color: var(--primary); cursor: pointer; }
+.mg-how p { margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.5; }
+.mg-wf, .mg-list, .mg-goal, .mg-done { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: .9rem 1rem; display: grid; gap: .45rem; }
+.mg-wf h2, .mg-list h2 { margin: 0; font-size: 1.02rem; }
+.mg-wf-row { display: flex; justify-content: space-between; align-items: baseline; gap: .8rem; }
+.mg-wf-row small { display: block; font-size: .8rem; color: var(--muted); }
+.mg-wf-row b { white-space: nowrap; }
+.mg-wf-bar { margin-bottom: .2rem; }
+.mg-wf-total { display: flex; justify-content: space-between; align-items: baseline; border-top: 2px solid var(--text); padding-top: .55rem; font-weight: 800; }
+.mg-wf-total b { font-size: 1.6rem; }
+.mg-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.mg-tiles > div { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: .7rem; display: grid; font-size: .8rem; color: var(--muted); }
+.mg-tiles b { font-size: 1.3rem; color: var(--text); }
+.mg-list-head { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
+.mg-list-head small { color: var(--muted); }
+.mg-row { display: flex; align-items: center; gap: .6rem; min-height: 52px; border-top: 1px solid var(--border); color: inherit; text-decoration: none; }
+.mg-row small { display: block; color: var(--muted); font-size: .8rem; }
+.mg-row-v { min-width: 4rem; text-align: right; white-space: nowrap; }
+.mg-chip { flex: none; font-size: .78rem; font-weight: 700; color: var(--warn); background: var(--warn-soft); border-radius: 999px; padding: .15rem .55rem; }
+.mg-present { display: grid; gap: .25rem; background: var(--surface-2); border-radius: 16px; padding: .8rem .9rem; }
+.mg-cmp { display: grid; grid-template-columns: 1fr auto auto; gap: .35rem .9rem; border-top: 1px solid var(--border); padding-top: .55rem; font-size: .92rem; }
+.mg-cmp small { color: var(--muted); }
+.mg-goal-head { display: flex; align-items: flex-start; gap: .6rem; }
+.mg-goal-v { display: flex; align-items: baseline; gap: .5rem; flex-wrap: wrap; }
+.mg-goal-v b { font-size: 1.6rem; }
+.mg-goal-v span { color: var(--muted); }
+.mg-goal-bar { height: 10px; background: var(--surface-2); border-radius: 6px; overflow: hidden; }
+.mg-goal-bar i { display: block; height: 100%; background: var(--mango); border-radius: 6px; }
+.mg-done { gap: 0; padding: .2rem 1rem; }
+.mg-done-row { display: flex; align-items: center; gap: .7rem; min-height: 56px; border-top: 1px solid var(--border); }
+.mg-done-row:first-child { border-top: 0; }
+.mg-done-row svg { color: var(--ok); flex: none; }
+.mg-done-row small { display: block; color: var(--muted); font-size: .8rem; }
+.pm-crit-val select { min-height: 44px; width: auto; }

@@ -15,6 +15,7 @@ import { animalsRouter } from './routes/animals.js';
 import { healthPlusRouter } from './routes/healthPlus.js';
 import { reproRouter } from './routes/repro.js';
 import { ewesRouter } from './routes/ewes.js';
+import { marginsRouter } from './routes/margins.js';
 import { herdRouter } from './routes/herd.js';
 import { registerRouter } from './routes/register.js';
 import { feedingRouter } from './routes/feeding.js';
@@ -81,6 +82,7 @@ export function createApp() {
   api.use('/farms/:farmId', matingRouter);
   api.use('/farms/:farmId', stockRouter);
   api.use('/farms/:farmId', farmContestRouter);
+  api.use('/farms/:farmId', marginsRouter);
   api.use('/farms/:farmId', financeRouter);
   api.use('/farms/:farmId', documentsRouter);
   api.use('/farms/:farmId', transferRouter);

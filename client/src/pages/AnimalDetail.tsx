@@ -8,6 +8,7 @@ import { useApp } from '../state';
 import { RationCard } from '../components/RationCard';
 import { WeightTrendCard } from './Nutrition';
 import { CareerTab } from './Ewes';
+import { SaleReport } from './Money';
 import { Badge, Card, ErrorMsg, Field, Loading, Modal, Notice, numOrNull, useLoad, useSubmit } from '../components/ui';
 import { WeighingForm } from '../components/WeighingForm';
 import { useBreeds } from './Herd';
@@ -38,7 +39,7 @@ export function AnimalDetail() {
   const { label } = useBreeds();
   const [weighOpen, setWeighOpen] = useState(false);
   const [edit, setEdit] = useState<any | null>(null);
-  const [tab, setTab] = useState<'growth' | 'career' | 'health' | 'family' | 'repro'>(() => (new URLSearchParams(window.location.search).get('tab') === 'career' ? 'career' : 'growth'));
+  const [tab, setTab] = useState<'growth' | 'career' | 'report' | 'health' | 'family' | 'repro'>(() => { const q = new URLSearchParams(window.location.search).get('tab'); return q === 'career' || q === 'report' ? q : 'growth'; });
   const [cession, setCession] = useState(false);
   const [inContest, setInContest] = useState(false);
   const canWrite = farm?.role === 'owner' || farm?.role === 'collaborator';
@@ -53,6 +54,7 @@ export function AnimalDetail() {
   if (a.error) return <ErrorMsg error={a.error} />;
   const x = a.data;
   const g = x.growth;
+  const sold = (x.exit_kind === 'sale_breeding' || x.exit_kind === 'sale_slaughter') && (farm.role === 'owner' || farm.role === 'collaborator');
   const chart = x.birth_date ? x.weighings.map((w: any) => ({ age: daysBetween(x.birth_date, w.date), weight: w.weight_kg, date: w.date })) : x.weighings.map((w: any, i: number) => ({ age: i, weight: w.weight_kg, date: w.date }));
   const nm = (p: any) => (p ? <Link to={`/herd/${p.id}`}>{p.internal_id}{p.name ? ` — ${p.name}` : ''}</Link> : null);
   return (
@@ -102,7 +104,7 @@ export function AnimalDetail() {
       {cession && <CessionSheet ids={[x.id]} title={x.name ?? x.official_id ?? x.internal_id} buyer={x.exit_buyer} onClose={() => setCession(false)} />}
       <ErrorMsg error={remove.error} />
       <div className="seg-tabs nt-seg" role="tablist" aria-label={t('identity')}>
-        {(['growth', ...(x.sex === 'F' ? ['career'] : []), 'health', 'family', ...((x.sex === 'F' || x.repro.length > 0) ? ['repro'] : [])] as const).map((k) => (
+        {(['growth', ...(x.sex === 'F' ? ['career'] : []), ...(sold ? ['report'] : []), 'health', 'family', ...((x.sex === 'F' || x.repro.length > 0) ? ['repro'] : [])] as const).map((k) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k as typeof tab)}>{t(`v3_tab_${k}`)}</button>
         ))}
       </div>
@@ -247,6 +249,7 @@ export function AnimalDetail() {
         </Card>
       </div>}
       {tab === 'career' && x.sex === 'F' && <CareerTab eweId={x.id} />}
+      {tab === 'report' && sold && <SaleReport animalId={x.id} />}
       {tab === 'repro' && x.sex === 'F' && <Gestations ewe={x.id} title={t('gest_current')} />}
       {tab === 'repro' && (
         <Card title={t('repro_title')} actions={canWrite && x.sex === 'F' && <Link className="btn small" to={`/repro?ewe=${x.id}`}>＋</Link>}>

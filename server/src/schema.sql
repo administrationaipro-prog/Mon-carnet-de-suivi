@@ -1659,3 +1659,44 @@ begin
     execute format('create policy p_write on %I for all using (app_can_write(farm_id)) with check (app_can_write(farm_id))', t);
   end loop;
 end $$;
+
+-- L'argent par lot : changements de lot (pour partager l'aliment selon les jours passés dans chaque lot) et objectifs de l'élevage
+create table if not exists animal_lot_moves (
+  id bigserial primary key,
+  farm_id uuid not null references farms(id) on delete cascade,
+  animal_id uuid not null,
+  from_lot uuid,
+  to_lot uuid,
+  date date not null default current_date,
+  created_at timestamptz not null default now(),
+  foreign key (animal_id, farm_id) references animals(id, farm_id) on delete cascade
+);
+create index if not exists animal_lot_moves_farm on animal_lot_moves(farm_id, animal_id, date);
+create or replace function app_track_lot_move() returns trigger language plpgsql as $$
+begin
+  if new.lot_id is distinct from old.lot_id then
+    insert into animal_lot_moves (farm_id, animal_id, from_lot, to_lot) values (new.farm_id, new.id, old.lot_id, new.lot_id);
+  end if;
+  return new;
+end $$;
+drop trigger if exists animals_lot_move on animals;
+create trigger animals_lot_move after update of lot_id on animals for each row execute function app_track_lot_move();
+create table if not exists farm_goals (
+  farm_id uuid primary key references farms(id) on delete cascade,
+  goals jsonb not null,
+  updated_by uuid references users(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+do $$
+declare t text;
+begin
+  foreach t in array array['animal_lot_moves','farm_goals']
+  loop
+    execute format('alter table %I enable row level security', t);
+    execute format('alter table %I force row level security', t);
+    execute format('drop policy if exists p_read on %I', t);
+    execute format('drop policy if exists p_write on %I', t);
+    execute format('create policy p_read on %I for select using (app_can_read(farm_id))', t);
+    execute format('create policy p_write on %I for all using (app_can_write(farm_id)) with check (app_can_write(farm_id))', t);
+  end loop;
+end $$;

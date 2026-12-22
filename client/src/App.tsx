@@ -2,6 +2,7 @@ import { TransferReceive } from './pages/Transfer';
 import type React from 'react';
 import { BackToExit } from './components/BackToExit';
 import { FinancePage } from './pages/Finance';
+import { GoalsPage, LotMarginPage } from './pages/Money';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { AppProvider, useApp } from './state';
 import { Layout } from './components/Layout';
@@ -86,6 +87,8 @@ function Routed() {
         <Route path="/feeding/protocoles/:id" element={needFarm(<ProtocolPage />)} />
         <Route path="/stock" element={needFarm(<Stock />)} />
         <Route path="/comptes" element={needFarm(<FinancePage />)} />
+        <Route path="/comptes/lot/:lotId" element={needFarm(<LotMarginPage />)} />
+        <Route path="/analytics/objectifs" element={needFarm(<GoalsPage />)} />
         <Route path="/transfert" element={needFarm(<TransferReceive />)} />
         <Route path="/transfert/:code" element={needFarm(<TransferReceive />)} />
         <Route path="/registre" element={needFarm(<FlockRegister />)} />

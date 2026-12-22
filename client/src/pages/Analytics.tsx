@@ -6,19 +6,21 @@ import { Card, ErrorMsg, Loading, Notice, useLoad, downloadUrl } from '../compon
 import { Icon } from '../components/Icon';
 import { useSearchParams } from 'react-router-dom';
 import { ReproKpis } from './Ewes';
+import { GoalsView } from './Money';
 
 /** Analyses : troupeau (croissance, santé, coûts) et reproduction (par campagne de lutte). */
 export function Analytics() {
   const { t } = useApp();
   const [sp, setSp] = useSearchParams();
-  const tab = sp.get('tab') === 'repro' ? 'repro' : 'herd';
+  const q = sp.get('tab');
+  const tab = q === 'repro' || q === 'goals' ? q : 'herd';
   return (
     <div className="stack">
       <h1>{t('analytics_title')}</h1>
       <div className="seg-tabs nt-seg" role="tablist" aria-label={t('analytics_title')}>
-        {(['herd', 'repro'] as const).map((k) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setSp(k === 'repro' ? { tab: 'repro' } : {}, { replace: true })}>{t(`pm_tab_${k}`)}</button>)}
+        {(['herd', 'repro', 'goals'] as const).map((k) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setSp(k === 'herd' ? {} : { tab: k }, { replace: true })}>{t(`pm_tab_${k}`)}</button>)}
       </div>
-      {tab === 'repro' ? <ReproKpis /> : <HerdAnalytics />}
+      {tab === 'repro' ? <ReproKpis /> : tab === 'goals' ? <GoalsView /> : <HerdAnalytics />}
     </div>
   );
 }

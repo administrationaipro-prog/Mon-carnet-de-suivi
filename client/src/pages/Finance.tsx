@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { LotsView } from './Money';
 import { del, post, put, todayIso } from '../api';
 import { shrink } from '../photo';
 import { useApp } from '../state';
@@ -205,6 +206,8 @@ export function FinancePage() {
   const { t, farm, d, num } = useApp();
   const eur = useMoney();
   const [p, setP] = useState<Period>('year');
+  const [sp, setSp] = useSearchParams();
+  const view = sp.get('vue') === 'lots' ? 'lots' : 'result';
   const [custom, setCustom] = useState({ from: `${todayIso().slice(0, 4)}-01-01`, to: todayIso() });
   const [start, setStart] = useState(1);
   const per = periodOf(p, start, custom);
@@ -222,6 +225,9 @@ export function FinancePage() {
   return (
     <div className="stack">
       <div className="row between wrap"><h1>💶 {t('fi_title')}</h1><button className="btn primary" onClick={() => setEdit(null)}>＋ {t('fi_new_short')}</button></div>
+      <div className="seg-tabs nt-seg" role="tablist" aria-label={t('fi_title')}>
+        {(['result', 'lots'] as const).map((k) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => setSp(k === 'lots' ? { vue: 'lots' } : {}, { replace: true })}>{t(`mg_view.${k}`)}</button>)}
+      </div>
       <div className="fi-periods" role="tablist" aria-label={t('fi_period')}>
         {periods.map((k) => <button key={k} role="tab" aria-selected={p === k} className={p === k ? 'on' : ''} onClick={() => setP(k)}>{t(`fi_period.${k}`, { y: todayIso().slice(0, 4) })}</button>)}
       </div>
@@ -231,7 +237,8 @@ export function FinancePage() {
           <Field label={t('fi_to')}><input type="date" value={custom.to} onChange={(e) => e.target.value && setCustom({ ...custom, to: e.target.value })} /></Field>
         </div>
       )}
-      {x && (
+      {view === 'lots' && <LotsView from={per.from} to={per.to} />}
+      {view === 'result' && x && (
         <div className="inv-entry">
           <button type="button" className="inv-cta" onClick={() => setReader({})}>
             <span className="inv-cta-ic" aria-hidden>📸</span>
@@ -241,8 +248,8 @@ export function FinancePage() {
         </div>
       )}
       <ErrorMsg error={s.error} />
-      {!x && !s.error && <Loading />}
-      {x && (
+      {view === 'result' && !x && !s.error && <Loading />}
+      {view === 'result' && x && (
         <div className="home-grid">
           <div className="home-col">
             <section className="hero fi-hero" aria-label={t('fi_result')}>
