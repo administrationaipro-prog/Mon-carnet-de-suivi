@@ -254,6 +254,10 @@ try {
     const r = await fetch('/api' + p, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-requested-with': 'carnet' }, body: JSON.stringify(b) });
     return { status: r.status, body: await r.json().catch(() => ({})) };
   }, [path, body]);
+  const patchApi = (path, body) => desk.evaluate(async ([p, b]) => {
+    const r = await fetch('/api' + p, { method: 'PATCH', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-requested-with': 'carnet' }, body: JSON.stringify(b) });
+    return { status: r.status, body: await r.json().catch(() => ({})) };
+  }, [path, body]);
   const put = (path, body) => desk.evaluate(async ([p, b]) => {
     const r = await fetch('/api' + p, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-requested-with': 'carnet' }, body: JSON.stringify(b) });
     return { status: r.status, body: await r.json().catch(() => ({})) };
@@ -1189,6 +1193,29 @@ try {
     await rg.getByText(/Besoin de gestation ajouté/).waitFor();
     await rg.scrollIntoViewIfNeeded();
     await shot(desk, '16h1-fiche-ration-gestante');
+    // depuis la fiche : changer de lot / parcelle ; une parcelle libre reçoit un nouveau lot au pré
+    const pz = `Savane ${RUN}`;
+    const pzId = (await post(`/farms/${farmId}/parcels`, { name: pz, area_ha: 1.2, occupation: 'free' })).body.id;
+    await desk.getByRole('button', { name: 'Changer de lot (actuellement Gestantes E2E)' }).click();
+    const lp = desk.getByRole('dialog');
+    await lp.getByRole('button', { name: `${pz} : créer un lot ici` }).click();
+    await lp.getByText(`Un lot « ${pz} » sera créé`).waitFor();
+    await shot(desk, '16h2-changer-lot-parcelle');
+    await lp.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await desk.getByRole('button', { name: `Changer de lot (actuellement ${pz})` }).waitFor();
+    await rg.getByText(`Au pâturage avec le lot ${pz}`).waitFor();
+    // Alimentation : ajouter des animaux à un lot depuis sa carte
+    await desk.goto(`${BASE}/feeding`);
+    await desk.getByRole('button', { name: 'Ajouter des animaux au lot Nursery E2E' }).click();
+    const ad = desk.getByRole('dialog');
+    await ad.getByRole('searchbox').fill(`GEST-${RUN}`);
+    await ad.locator('.lp-row', { hasText: `GEST-${RUN}` }).locator('input').check();
+    await shot(desk, '16h3-ajouter-animaux-lot');
+    await ad.getByRole('button', { name: /Ajouter 1 animal\(aux\) à Nursery E2E/ }).click();
+    await desk.locator('.fd-lot', { hasText: 'Nursery E2E' }).getByText('5 têtes').waitFor();
+    await patchApi(`/farms/${farmId}/animals/lot`, { ids: [gx.id], lot_id: gl.id });
+    // remise en état pour la suite (une seule parcelle au pâturage dans la scène)
+    await put(`/farms/${farmId}/parcels/${pzId}`, { name: pz, area_ha: 1.2, notes: null, occupation: 'free', lot_id: null });
     // ---------- Poids, race et protocole du vétérinaire ----------
     const d30 = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
     await post(`/farms/${farmId}/animals/${lambIds[0]}/weighings`, { date: d30, weight_kg: 12.5 });

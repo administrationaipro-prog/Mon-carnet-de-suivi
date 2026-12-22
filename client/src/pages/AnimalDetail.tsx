@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon';
 import { InbreedingGauge, levelChip } from '../components/InbreedingGauge';
 import { useApp } from '../state';
 import { RationCard } from '../components/RationCard';
+import { LotPicker } from '../components/LotPicker';
 import { WeightTrendCard } from './Nutrition';
 import { CareerTab } from './Ewes';
 import { SaleReport } from './Money';
@@ -43,6 +44,7 @@ export function AnimalDetail() {
   const [cession, setCession] = useState(false);
   const [inContest, setInContest] = useState(false);
   const canWrite = farm?.role === 'owner' || farm?.role === 'collaborator';
+  const [lotOpen, setLotOpen] = useState(false);
   const resolve = useSubmit(async (hid: string, resolved: boolean) => { await patch(`/farms/${farm!.id}/health/${hid}/resolve`, { resolved }); a.reload(); });
   const remove = useSubmit(async () => {
     const reason = window.prompt(t('delete_reason'));
@@ -73,7 +75,9 @@ export function AnimalDetail() {
           </div>
         </div>
         <div className="animal-tags">
-          {x.lot?.name && <span className="chip">{t('lot')} · {x.lot.name}</span>}
+          {canWrite && x.status === 'active'
+            ? <button type="button" className="chip chip-btn" onClick={() => setLotOpen(true)} aria-label={x.lot?.name ? t('lp_change_for', { lot: x.lot.name }) : t('lp_choose')}>📁 {x.lot?.name ? `${t('lot')} · ${x.lot.name}` : t('lp_choose')} <span aria-hidden>✎</span></button>
+            : x.lot?.name && <span className="chip">{t('lot')} · {x.lot.name}</span>}
           {x.objective && <span className="chip">{t(`objective.${x.objective}`)}</span>}
           {x.inbreeding?.computable && <span className="chip">{t('inbreeding')} {num(x.inbreeding.coefficient_percent, 1)} %</span>}
           {g.schedule.overdue.length > 0 && <span className="chip" style={{ background: 'var(--danger)' }}>{t('overdue_weighings')} · {g.schedule.overdue.length}</span>}
@@ -165,7 +169,8 @@ export function AnimalDetail() {
       </>}
       {tab === 'growth' && <>
       {x.status === 'active' && <WeightTrendCard animalId={x.id} />}
-      {farm.role !== 'vet' && x.status === 'active' && <RationCard animalId={x.id} canWrite={canWrite} />}
+      {farm.role !== 'vet' && x.status === 'active' && <RationCard animalId={x.id} canWrite={canWrite} onChooseLot={() => setLotOpen(true)} key={x.lot_id ?? 'none'} />}
+      {lotOpen && <LotPicker ids={[x.id]} before={{ [x.id]: x.lot_id ?? null }} title={`${t('lp_title')} — ${x.name ?? x.internal_id}`} onClose={() => setLotOpen(false)} onDone={() => { setLotOpen(false); a.reload(); }} onUndone={() => a.reload()} />}
       <Card title={t('growth_curve')}>
         {g.schedule.overdue.length > 0 && <Notice kind="warn">{t('overdue_weighings')} : {g.schedule.overdue.map((o: any) => `J${o.day} (${d(o.date)})`).join(', ')}</Notice>}
         {g.skipped_weighings?.length > 0 && <p className="small muted" style={{ margin: '0 0 .6rem' }}>{t('skipped_weighings')} : {g.skipped_weighings.map((o: any) => `J${o.day} (${d(o.on_date)})`).join(', ')}</p>}

@@ -8,11 +8,17 @@ import { FoodIcon } from '../pages/Feeding';
  * et, si la valeur nutritive des aliments est renseignée, l'énergie apportée face au besoin estimé.
  * Estimations descriptives d'après les références publiées : jamais un conseil.
  */
-export function RationCard({ animalId, canWrite }: { animalId: string; canWrite: boolean }) {
+export function RationCard({ animalId, canWrite, onChooseLot }: { animalId: string; canWrite: boolean; onChooseLot?: () => void }) {
   const { t, farm, num, d } = useApp();
   const r = useLoad<any>(farm ? `/farms/${farm.id}/animals/${animalId}/ration` : null, [animalId]);
   const x = r.data;
-  if (!x || x.status === 'no_lot' || x.status === 'inactive') return null;
+  if (!x || x.status === 'inactive') return null;
+  if (x.status === 'no_lot') return (
+    <Card title={t('rc_title')}>
+      <p className="muted" style={{ margin: 0 }}>{t('rc_status.no_lot')}</p>
+      {canWrite && onChooseLot && <button type="button" className="btn small" style={{ marginTop: '.5rem' }} onClick={onChooseLot}>📁 {t('lp_choose')}</button>}
+    </Card>
+  );
   const kg = (v: number) => (v < 1 ? `${Math.round(v * 1000)} g` : `${num(v, v < 10 ? 2 : 1)} kg`);
   const week = (v: number) => (v * 7 < 1 ? `${Math.round(v * 7000)} g` : `${num(v * 7, 1)} kg`);
   const title = t('rc_title');
