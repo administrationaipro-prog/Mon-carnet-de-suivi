@@ -17,7 +17,7 @@ const isUuid = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f-]
 const iso = (d: unknown) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
 
 /** Comptes : le responsable, et les collaborateurs s'il l'a permis. Jamais le vétérinaire, le référent ou l'administrateur. */
-async function financeAccess(c: Ctx, mode: 'read' | 'write' | 'manage' = 'read') {
+export async function financeAccess(c: Ctx, mode: 'read' | 'write' | 'manage' = 'read') {
   const role = await farmAccess(c, fid(c), mode === 'manage' ? 'manage' : mode === 'write' ? 'write' : 'read');
   if (role === 'owner') return role;
   if (role === 'collaborator' && mode !== 'manage') {

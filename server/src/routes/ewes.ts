@@ -21,7 +21,7 @@ const group = <T extends Record<string, any>>(rows: T[], key: keyof T) => {
 };
 
 /** Charge en une fois tout ce qu'il faut pour les brebis de l'élevage (y compris sorties, pour les campagnes passées). */
-async function loadFlock(c: Ctx) {
+export async function loadFlock(c: Ctx) {
   const f = fid(c), t = today();
   const maxGap = await getSetting<number>(c.db, 'interpolation_max_gap_days', 30);
   const ewes = (await c.db.query(

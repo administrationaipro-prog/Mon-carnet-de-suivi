@@ -1466,6 +1466,62 @@ try {
   await desk.setViewportSize({ width: 1366, height: 900 });
   log('Mes comptes : résultat de l’année, dépense saisie (poste, fournisseur, TVA), détail par poste, exports tableur et PDF');
 
+  // ---------- L'argent par lot : marge d'un lot, rapport d'un animal vendu, objectifs ----------
+  {
+    const ago = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+    const lotName = `Engraissement ${RUN}`;
+    const lot = (await post(`/farms/${farmId}/lots`, { name: lotName })).body;
+    const ag1 = (await mk(`AGN-A-${RUN}`, 'M', { birth_date: ago(200), lot_id: lot.id })).body;
+    const ag2 = (await mk(`AGN-B-${RUN}`, 'M', { birth_date: ago(200), lot_id: lot.id })).body;
+    for (const a of [ag1, ag2]) {
+      await post(`/farms/${farmId}/animals/${a.id}/weighings`, { date: ago(60), weight_kg: 22 });
+      await post(`/farms/${farmId}/animals/${a.id}/weighings`, { date: ago(4), weight_kg: 33 });
+    }
+    // 100 € d'aliment donné au lot, les deux agneaux présents : 50 € chacun
+    await post(`/farms/${farmId}/feeding`, { lot_id: lot.id, feed: 'Granulés', quantity_kg: 80, start_date: ago(3), end_date: ago(3), cost_eur: 100 });
+    await post(`/farms/${farmId}/animals/exit`, { ids: [ag1.id], kind: 'sale_slaughter', date: ago(2), buyer: 'Boucherie', price: 210 });
+    await desk.setViewportSize({ width: 390, height: 860 });
+    await desk.goto(`${BASE}/comptes`);
+    await desk.getByRole('tab', { name: 'Par lot' }).click();
+    const lotCard = desk.locator('.mg-lot', { hasText: lotName });
+    await lotCard.getByText('+110 €').waitFor();
+    await shot(desk, '21c-argent-par-lot');
+    await lotCard.click();
+    await desk.getByRole('tab', { name: 'Animaux vendus · 1' }).waitFor();
+    await desk.locator('.mg-wf-total', { hasText: '+160 €' }).waitFor();
+    await desk.locator('.mg-present', { hasText: 'Encore dans le lot : 1' }).waitFor();
+    await shot(desk, '21d-marge-du-lot');
+    await desk.getByRole('tab', { name: 'Tout le lot' }).click();
+    await desk.locator('.mg-wf-total', { hasText: '+110 €' }).waitFor();
+    await desk.getByRole('tab', { name: 'Animaux vendus · 1' }).click();
+    await desk.locator('.mg-row', { hasText: `AGN-A-${RUN}` }).click();
+    await desk.getByRole('tab', { name: 'Rapport' }).waitFor();
+    await desk.locator('.mg-wf-total', { hasText: '+160 €' }).waitFor();
+    await expectText(desk, '33 kg · 6,36 € le kg · Boucherie');
+    await shot(desk, '21e-rapport-animal-vendu');
+    // l'agneau encore présent change de lot : le changement est retenu pour la suite
+    await desk.request.fetch(`${BASE}/api/farms/${farmId}/animals/lot`, { method: 'PATCH', headers: { 'content-type': 'application/json', 'x-requested-with': 'carnet' }, data: JSON.stringify({ ids: [ag2.id], lot_id: null }) });
+    await desk.goto(`${BASE}/analytics?tab=goals`);
+    await desk.locator('.mg-hero').waitFor();
+    await desk.getByRole('link', { name: 'Régler' }).click();
+    const gMargin = desk.locator('.pm-crit', { hasText: 'Marge par animal vendu' });
+    await gMargin.getByRole('button', { name: 'Plus' }).click();
+    await gMargin.locator('output', { hasText: '160 €' }).waitFor();
+    const gFarm = desk.locator('.pm-crit', { hasText: 'Marge de tout l’élevage' });
+    await gFarm.getByRole('switch').check();
+    await shot(desk, '21f-regler-objectifs');
+    await desk.getByRole('button', { name: /Enregistrer · 7 objectif/ }).click();
+    await desk.getByRole('tab', { name: 'Objectifs', selected: true }).waitFor();
+    await expectText(desk, 'objectif 160 €');
+    await shot(desk, '21g-objectifs');
+    const goals = await (await desk.request.get(`${BASE}/api/farms/${farmId}/goals`)).json();
+    if (goals.goals.find((g) => g.code === 'margin_per_sold').target !== 160) throw new Error('objectif non enregistré');
+    await desk.setViewportSize({ width: 1366, height: 900 });
+    await desk.goto(`${BASE}/comptes`);
+    await desk.locator(".fi-hero").waitFor();
+  }
+  log('L’argent par lot : marge du lot (ventes − aliment partagé par jour de présence), animaux vendus et lot entier, rapport de l’agneau vendu comparé au lot, objectifs réglés et suivis');
+
   // Lire une facture (lecteur de démonstration) : vérification, une ligne au stock, enregistrement
   await desk.setViewportSize({ width: 390, height: 860 });
   await desk.getByRole('button', { name: /Lire une facture/ }).click();
@@ -1545,7 +1601,7 @@ try {
   // ---------- Aucune page ne doit déborder horizontalement sur un petit téléphone ----------
   await desk.setViewportSize({ width: 360, height: 740 });
   const overflowing = [];
-  for (const path of ['/', '/herd', '/herd?f=exited', `/herd/${b1.id}`, '/herd/new', '/herd/new?full=1', `/herd/sortie?ids=${b1.id}`, '/weigh', '/analytics', '/feeding', '/stock', '/boutique', '/health', '/repro', '/repro?tab=test', '/repro?tab=carrieres', '/repro/lutte', '/repro/mise-bas', '/repro/echographie', '/repro/journal', '/parcels', '/members', '/collective', '/account', '/notifications', '/installer', '/parasitisme', '/parasitisme/tournee', '/parasitisme/seuils/ovine', '/veterinaire', '/saillies', '/saillies?tab=mine', '/registre', '/concours', '/comptes', '/transfert', `/herd/${trA.id}`]) {
+  for (const path of ['/', '/herd', '/herd?f=exited', `/herd/${b1.id}`, '/herd/new', '/herd/new?full=1', `/herd/sortie?ids=${b1.id}`, '/weigh', '/analytics', '/feeding', '/stock', '/boutique', '/health', '/repro', '/repro?tab=test', '/repro?tab=carrieres', '/repro/lutte', '/repro/mise-bas', '/repro/echographie', '/repro/journal', '/parcels', '/members', '/collective', '/account', '/notifications', '/installer', '/parasitisme', '/parasitisme/tournee', '/parasitisme/seuils/ovine', '/veterinaire', '/saillies', '/saillies?tab=mine', '/registre', '/concours', '/comptes', '/comptes?vue=lots', '/analytics?tab=goals', '/analytics/objectifs', '/transfert', `/herd/${trA.id}`]) {
     await desk.goto(BASE + path); await desk.waitForTimeout(400);
     const extra = await desk.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     if (extra > 1) overflowing.push(`${path} (+${extra}px)`);
