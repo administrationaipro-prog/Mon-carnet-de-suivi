@@ -87,9 +87,9 @@ export function Repro() {
       <div className="table-wrap"><table className="table">
         <thead><tr><th>{t('date')}</th><th>{t('ewe')}</th><th>{t('repro_type')}</th><th>{t('ram')}</th><th className="num">{t('born_alive')}</th><th className="num">{t('born_dead')}</th><th className="num">{t('weaned')}</th><th>{t('result')}</th>{canWrite(farm.role) && <th />}</tr></thead>
         <tbody>{(list.data ?? []).map((x) => (
-          <tr key={x.id}><td>{d(x.date)}{x.end_date ? ` → ${d(x.end_date)}` : ''}{x.observed_date ? <div className="small muted">{t('gest_observed', { a: d(x.observed_date) })}</div> : null}</td><td><Link to={`/herd/${x.ewe_id}`}>{x.ewe_internal_id}</Link></td><td>{t(`rtype.${x.type}`)}</td><td>{x.ram_internal_id ?? ''}</td>
+          <tr key={x.id}><td>{d(x.date)}{x.end_date ? ` → ${d(x.end_date)}` : ''}{x.observed_date ? <div className="small muted">{t('gest_observed', { a: d(x.observed_date) })}</div> : null}</td><td><Link to={`/herd/${x.ewe_id}`}>{x.ewe_internal_id}</Link></td><td>{t(`rtype.${x.type}`)}{x.derived ? <div className="small muted" title={t('derived_lambing_help')}>{t('derived_lambing', { names: x.note ?? '' })}</div> : null}</td><td>{x.ram_internal_id ?? ''}</td>
             <td className="num">{x.born_alive ?? ''}</td><td className="num">{x.born_dead ?? ''}</td><td className="num">{x.weaned ?? ''}</td><td>{x.result ?? ''}</td>
-            {canWrite(farm.role) && <td><button className="btn small ghost" onClick={() => window.confirm(t('delete') + ' ?') && rm.run(x.id)}>✕</button></td>}</tr>
+            {canWrite(farm.role) && <td>{x.derived ? null : <button className="btn small ghost" onClick={() => window.confirm(t('delete') + ' ?') && rm.run(x.id)}>✕</button>}</td>}</tr>
         ))}</tbody>
       </table></div>
     </div>

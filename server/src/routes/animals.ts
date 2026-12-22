@@ -564,6 +564,8 @@ animalsRouter.delete('/repro/:id', h(async (c) => {
   if (!isUuid(c.req.params.id)) throw notFound();
   const cur = await c.db.query('select * from repro_events where id = $1 and farm_id = $2', [c.req.params.id, fid(c)]);
   if (!cur.rows[0]) throw notFound();
+  // une mise bas déduite suit les fiches des agneaux : on la corrige depuis leur fiche (mère, date de naissance)
+  if (cur.rows[0].derived) throw bad('derived_lambing');
   await recordHistory(c.db, { farmId: fid(c), table: 'repro_events', recordId: cur.rows[0].id, actor: c.user.id, action: 'delete', before: cur.rows[0] });
   await c.db.query('delete from repro_events where id = $1', [cur.rows[0].id]);
 }));

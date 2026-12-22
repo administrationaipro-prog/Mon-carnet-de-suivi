@@ -1700,3 +1700,74 @@ begin
     execute format('create policy p_write on %I for all using (app_can_write(farm_id)) with check (app_can_write(farm_id))', t);
   end loop;
 end $$;
+
+-- ---------- Mises bas déduites des fiches d'agneaux ----------
+-- Quand un agneau a une mère et une date de naissance, la mère doit avoir une mise bas à cette date (± 3 jours).
+-- Si l'éleveur ne l'a pas notée, on l'ajoute, marquée « derived » ; elle suit la fiche des agneaux
+-- (corrigée ou retirée quand la mère ou la date change). Une mise bas saisie par l'éleveur n'est jamais modifiée.
+alter table repro_events add column if not exists derived boolean not null default false;
+create or replace function app_derive_lambing(p_dam uuid, p_farm uuid, p_date date, p_n int, p_sire uuid, p_names text) returns uuid language plpgsql as $$
+declare v_id uuid;
+begin
+  if exists (select 1 from repro_events where ewe_id = p_dam and type = 'lambing' and not derived and abs(date - p_date) <= 3) then return null; end if;
+  select id into v_id from repro_events where ewe_id = p_dam and type = 'lambing' and derived and abs(date - p_date) <= 3 order by abs(date - p_date) limit 1;
+  if v_id is null then
+    insert into repro_events (farm_id, ewe_id, type, date, ram_id, born_alive, born_dead, note, derived)
+      values (p_farm, p_dam, 'lambing', p_date, p_sire, p_n, 0, p_names, true) returning id into v_id;
+  else
+    update repro_events set date = p_date, ram_id = p_sire, born_alive = p_n, note = p_names
+      where id = v_id and (date, ram_id, born_alive, note) is distinct from (p_date, p_sire, p_n, p_names);
+  end if;
+  return v_id;
+end $$;
+create or replace function app_sync_lambings(p_dam uuid) returns void language plpgsql as $$
+declare
+  v_farm uuid; k record;
+  c_date date; c_n int := 0; c_sire uuid; c_names text[] := '{}';
+  keep uuid[] := '{}'; v uuid;
+begin
+  if p_dam is null then return; end if;
+  select farm_id into v_farm from animals where id = p_dam and sex = 'F';
+  if v_farm is null then return; end if;
+  for k in select birth_date, sire_id, coalesce(name, internal_id) as label from animals
+            where dam_id = p_dam and farm_id = v_farm and birth_date is not null order by birth_date, internal_id loop
+    if c_date is not null and k.birth_date - c_date > 3 then
+      v := app_derive_lambing(p_dam, v_farm, c_date, c_n, c_sire, array_to_string(c_names, ', '));
+      if v is not null then keep := keep || v; end if;
+      c_date := null; c_n := 0; c_sire := null; c_names := '{}';
+    end if;
+    if c_date is null then c_date := k.birth_date; end if;
+    c_n := c_n + 1; c_sire := coalesce(c_sire, k.sire_id); c_names := c_names || k.label;
+  end loop;
+  if c_date is not null then
+    v := app_derive_lambing(p_dam, v_farm, c_date, c_n, c_sire, array_to_string(c_names, ', '));
+    if v is not null then keep := keep || v; end if;
+  end if;
+  delete from repro_events where ewe_id = p_dam and type = 'lambing' and derived and not (id = any(keep));
+end $$;
+create or replace function app_animal_lambing_sync() returns trigger language plpgsql as $$
+begin
+  if tg_op in ('UPDATE', 'DELETE') then perform app_sync_lambings(old.dam_id); end if;
+  if tg_op in ('INSERT', 'UPDATE') and (tg_op = 'INSERT' or new.dam_id is distinct from old.dam_id) then perform app_sync_lambings(new.dam_id); end if;
+  return null;
+end $$;
+drop trigger if exists animals_lambing_sync on animals;
+create trigger animals_lambing_sync after insert or delete or update of dam_id, birth_date, sire_id, name, internal_id on animals
+  for each row execute function app_animal_lambing_sync();
+create or replace function app_manual_lambing_sync() returns trigger language plpgsql as $$
+begin
+  if tg_op in ('UPDATE', 'DELETE') then perform app_sync_lambings(old.ewe_id); end if;
+  if tg_op in ('INSERT', 'UPDATE') then perform app_sync_lambings(new.ewe_id); end if;
+  return null;
+end $$;
+drop trigger if exists repro_manual_lambing_ins on repro_events;
+drop trigger if exists repro_manual_lambing_upd on repro_events;
+drop trigger if exists repro_manual_lambing_del on repro_events;
+create trigger repro_manual_lambing_ins after insert on repro_events for each row when (new.type = 'lambing' and not new.derived) execute function app_manual_lambing_sync();
+create trigger repro_manual_lambing_upd after update of date, type, ewe_id on repro_events for each row when (not new.derived and (new.type = 'lambing' or old.type = 'lambing')) execute function app_manual_lambing_sync();
+create trigger repro_manual_lambing_del after delete on repro_events for each row when (old.type = 'lambing' and not old.derived) execute function app_manual_lambing_sync();
+-- Rattrapage unique (au démarrage) : contexte « lambing_sync », limité à la lecture des animaux et aux mises bas déduites.
+drop policy if exists p_lambing_sync on animals;
+create policy p_lambing_sync on animals for select using (current_setting('app.ctx', true) = 'lambing_sync');
+drop policy if exists p_lambing_sync on repro_events;
+create policy p_lambing_sync on repro_events for all using (current_setting('app.ctx', true) = 'lambing_sync') with check (current_setting('app.ctx', true) = 'lambing_sync' and derived);

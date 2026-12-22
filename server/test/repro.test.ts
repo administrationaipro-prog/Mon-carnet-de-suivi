@@ -98,9 +98,10 @@ describe('Reproduction : suivi, échographie, mise bas, carrières', () => {
     await post(F, `${base}/repro`, { ewe_id: ewe2, type: 'lambing', date: '2024-12-01', born_alive: 2, born_dead: 1 });
     const c = (await F.get(`${base}/repro/careers`)).body;
     const x = c.find((e: any) => e.id === ewe2);
-    expect(x).toMatchObject({ n_lambings: 2, litter_mean: 1.5, born_total: 4, lost: 1 });
-    expect(x.interval_months).toBeCloseTo(9, 0);
-    expect(x.lambings.map((l: any) => l.born_alive)).toEqual([1, 2]);
+    // Nina (née le 01/01/2024, mère Câline) donne une mise bas déduite de sa fiche, en plus des deux notées
+    expect(x).toMatchObject({ n_lambings: 3, litter_mean: 1.3, born_total: 5, lost: 1 });
+    expect(x.interval_months).toBeCloseTo(5.5, 0);
+    expect(x.lambings.map((l: any) => l.born_alive)).toEqual([1, 1, 2]);
     expect(c.find((e: any) => e.id === ewe).n_lambings).toBe(1);
     expect(c.some((e: any) => e.internal_id.startsWith('PERLE-'))).toBe(false); // agnelles nées aujourd'hui
   });

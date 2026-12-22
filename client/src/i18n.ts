@@ -1893,6 +1893,9 @@ const fr = {
   "seen_adjust_before": "Avancer le début de la lutte au {o}",
   "seen_adjust_after": "Reculer la fin de la lutte au {o}",
   "seen_other_day": "Choisir un autre jour",
+  "derived_lambing": "déduite de la fiche de l’agneau : {names}",
+  "derived_lambing_help": "Elle suit la fiche des agneaux : pour la corriger, modifiez leur mère ou leur date de naissance.",
+  "err.derived_lambing": "Cette mise bas est déduite de la fiche des agneaux : modifiez leur mère ou leur date de naissance pour la corriger.",
   'err.end_before_start': 'La fin précède le début.', 'err.mail_not_configured': 'Envoi des courriels non configuré.', 'err.followup_before_date': 'Le suivi précède la date de l’événement.', 'err.account_suspended': 'Compte suspendu.',
 };
 
@@ -3770,6 +3773,9 @@ const en: Record<keyof typeof fr, string> = {
   "seen_adjust_before": "Move the joining start to {o}",
   "seen_adjust_after": "Move the joining end to {o}",
   "seen_other_day": "Pick another day",
+  "derived_lambing": "taken from the lamb record: {names}",
+  "derived_lambing_help": "It follows the lamb records: to correct it, change their dam or birth date.",
+  "err.derived_lambing": "This lambing is taken from the lamb records: change their dam or birth date to correct it.",
   'err.end_before_start': 'End is before start.', 'err.mail_not_configured': 'Email sending not configured.', 'err.followup_before_date': 'Follow-up is before the event date.', 'err.account_suspended': 'Account suspended.',
 };
 
