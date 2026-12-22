@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { pool } from '../src/db.js';
 import { addDays } from '../src/lib/indicators.js';
-import { profile, type Beast } from '../src/lib/ration.js';
+import { profile, GEST_EXTRA, type Beast } from '../src/lib/ration.js';
 import { setup, makeAdmin, approvedFarmer, post, put } from './helpers.js';
 
 const today = new Date().toISOString().slice(0, 10);
@@ -22,6 +22,69 @@ describe('Appétit et besoins selon le stade (références publiées)', () => {
     const twins = [ewe, lamb(40), { ...lamb(41), id: 'l2' }];
     expect(profile(ewe, twins, today).need_ufl).toBeCloseTo(0.0345 * 45 ** 0.75 + 2.2 * 0.71, 2);
     expect(profile(beast({ id: 'n' }), [], today)).toMatchObject({ weight: 50, weight_estimated: true, stage: 'adult' });
+  });
+});
+
+describe('Gestation : besoin selon le stade et le nombre d’agneaux', () => {
+  const ewe = beast({ id: 'g', weight: 50, birth_date: addDays(today, -1100) });
+  const maint = 0.0345 * 50 ** 0.75;
+  const at = (daysLeft: number, litter: number | null, confirmed: boolean | null = true) =>
+    profile(ewe, [ewe], today, { gest: new Map([['g', { expected: addDays(today, daysLeft), litter, confirmed }]]) });
+  it('début de gestation : proche de l’entretien ; 4e mois puis 6 dernières semaines : en hausse', () => {
+    expect(at(100, 1)).toMatchObject({ stage: 'pregnant', gestation: { phase: 'early', days_left: 100 } });
+    expect(at(100, 1).need_ufl).toBeCloseTo(maint * 1.05, 2);
+    expect(at(50, 1).gestation).toMatchObject({ phase: 'month4' });
+    expect(at(50, 1).need_ufl).toBeCloseTo(maint * 1.15, 2);
+    expect(at(30, 1).need_ufl).toBeCloseTo(maint * 1.5, 2);
+    expect(at(30, 1).mat_ref_pct).toBe(12);
+  });
+  it('total sur la gestation ≈ entretien annuel × (0,049 × agneaux + 0,028) (INRAE 2021, éq. 8)', () => {
+    for (const n of [1, 2, 3] as const) {
+      const days = [[90, 'early'], [18, 'month4'], [42, 'late']] as const;
+      const total = days.reduce((s, [d, ph]) => s + d * GEST_EXTRA[ph][n - 1], 0);
+      expect(Math.abs(total / 365 - (0.049 * n + 0.028))).toBeLessThan(0.003);
+    }
+  });
+  it('jumeaux : besoin plus élevé, appétit un peu plus faible ; nombre inconnu compté pour un', () => {
+    expect(at(30, 2).need_ufl).toBeCloseTo(maint * 1.88, 2);
+    expect(at(30, 2)).toMatchObject({ appetite_pct: 1.8, mat_ref_pct: 14 });
+    expect(at(30, 3).need_ufl).toBeCloseTo(maint * 2.27, 2);
+    expect(at(30, null, null)).toMatchObject({ appetite_pct: 2, gestation: { litter: null, confirmed: null } });
+    expect(at(30, null).need_ufl).toBeCloseTo(maint * 1.5, 2);
+  });
+  it('agnelle gestante : croissance + gestation', () => {
+    const ag = beast({ id: 'a', weight: 30, birth_date: addDays(today, -330) });
+    const base = profile(ag, [ag], today);
+    const g = profile(ag, [ag], today, { gest: new Map([['a', { expected: addDays(today, 20), litter: 1, confirmed: true }]]) });
+    expect(g.stage).toBe('growing');
+    expect(g.need_ufl).toBeCloseTo(base.need_ufl + 0.0345 * 30 ** 0.75 * 0.5, 1);
+    expect(g.mat_ref_pct).toBe(15);
+  });
+});
+
+describe('Gestation dans la ration de la fiche : échographie avec nombre d’agneaux', () => {
+  it('la lutte passée et l’échographie « 2 agneaux » arrivent dans le calcul', async () => {
+    const app = await setup(); const admin = await makeAdmin(app); const F = await approvedFarmer(app, admin, 'gestante@farm.org'); const base = `/api/farms/${F.farmId}`;
+    const lot = (await post(F, `${base}/lots`, { name: 'Brebis' })).body.id;
+    const e = (await post(F, `${base}/animals`, { internal_id: 'STEPH', sex: 'F', birth_date: addDays(today, -1100), lot_id: lot })).body.id;
+    const o = (await post(F, `${base}/animals`, { internal_id: 'AUTRE', sex: 'F', birth_date: addDays(today, -1100), lot_id: lot })).body.id;
+    for (const x of [e, o]) await post(F, `${base}/animals/${x}/weighings`, { date: today, weight_kg: 50 });
+    await put(F, `${base}/feeding/plans/${lot}`, { items: [{ food: 'hay', label: 'Foin', qty: 1.2, split: 'lot', nutri: { ref: 'HAY', ms: 85, ufl: 0.65, mat: 100 } }] });
+    await post(F, `${base}/repro`, { ewe_id: e, type: 'mating', date: addDays(today, -125), end_date: addDays(today, -115) });
+    const before = (await F.get(`${base}/animals/${e}/ration`)).body;
+    expect(before.profile).toMatchObject({ stage: 'pregnant', gestation: { phase: 'late', litter: null, confirmed: null } });
+    await post(F, `${base}/repro`, { ewe_id: e, type: 'pregnancy_check', date: addDays(today, -60), result: 'positive:2' });
+    const r = (await F.get(`${base}/animals/${e}/ration`)).body;
+    expect(r.profile.gestation).toMatchObject({ phase: 'late', litter: 2, confirmed: true });
+    expect(r.nutrition.need_ufl).toBeGreaterThan(before.nutrition.need_ufl);
+    // l'autre brebis du lot n'est pas gestante
+    expect((await F.get(`${base}/animals/${o}/ration`)).body.profile).toMatchObject({ stage: 'adult', gestation: null });
+    // la carte Gestations lit le même résultat
+    const g = (await F.get(`${base}/gestations?ewe=${e}`)).body;
+    expect(g[0]).toMatchObject({ confirmed: true, check_result: 'positive:2' });
+    // échographie vide : plus de supplément
+    await post(F, `${base}/repro`, { ewe_id: e, type: 'pregnancy_check', date: addDays(today, -1), result: 'negative' });
+    expect((await F.get(`${base}/animals/${e}/ration`)).body.profile.gestation).toBeNull();
   });
 });
 

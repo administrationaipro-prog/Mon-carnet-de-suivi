@@ -118,7 +118,7 @@ nutritionRouter.get('/animals/:animalId/weight-trend', h(async (c) => {
   const plan = me.lot_id ? (await c.db.query('select * from feeding_plans where farm_id = $1 and lot_id = $2', [fid(c), me.lot_id])).rows[0] : null;
   const pasture = !!plan?.pasture;
   const activity = pasture && refs.grazing_pct ? 1 + refs.grazing_pct / 100 : 1;
-  const opts = { overrides: refs.overrides, activity };
+  const opts = { overrides: refs.overrides, activity, gest: refs.gest };
   const prof = profile(me, herd, d, opts);
   let ration: null | { coverage_pct: number | null; ufl: number | null; items: { label: string; kg: number | null; free: boolean; free_est_kg: number | null }[] } = null;
   if (plan && !pasture && (plan.items as unknown[]).length && !(plan.end_date && iso(plan.end_date)! < d)) {
@@ -133,7 +133,7 @@ nutritionRouter.get('/animals/:animalId/weight-trend', h(async (c) => {
     `select id, objective, start_date::text, weeks from feeding_protocols where farm_id = $1 and status = 'active' and $2 = any(animal_ids) order by created_at desc limit 1`, [fid(c), id])).rows[0] ?? null;
   return {
     status: 'ok', today: d, weighings: ws.filter((w) => daysBetween(w.date, d) <= 180),
-    profile: { stage: prof.stage, age_days: prof.age_days, weight: prof.weight, weight_estimated: prof.weight_estimated, need_ufl: prof.need_ufl, maint_ufl: prof.maint_ufl },
+    profile: { stage: prof.stage, gestation: prof.gestation, age_days: prof.age_days, weight: prof.weight, weight_estimated: prof.weight_estimated, need_ufl: prof.need_ufl, maint_ufl: prof.maint_ufl },
     ref: { ...prof.ref, breeds: breedLabels }, growing, pasture, activity_pct: activity > 1 ? refs.grazing_pct : null,
     ration, trend: t,
     protocol: proto ? { ...proto, week: weekOf({ start_date: proto.start_date, weeks: proto.weeks, steps: [], target_kg: null, weigh_days: [] }, d) } : null,

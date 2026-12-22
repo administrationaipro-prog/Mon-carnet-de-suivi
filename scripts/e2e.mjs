@@ -254,6 +254,10 @@ try {
     const r = await fetch('/api' + p, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-requested-with': 'carnet' }, body: JSON.stringify(b) });
     return { status: r.status, body: await r.json().catch(() => ({})) };
   }, [path, body]);
+  const put = (path, body) => desk.evaluate(async ([p, b]) => {
+    const r = await fetch('/api' + p, { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-requested-with': 'carnet' }, body: JSON.stringify(b) });
+    return { status: r.status, body: await r.json().catch(() => ({})) };
+  }, [path, body]);
   const farmId = await desk.evaluate(async () => (await (await fetch('/api/farms', { credentials: 'same-origin' })).json())[0].id);
   const mk = (id, sex, extra = {}) => post(`/farms/${farmId}/animals`, { internal_id: id, sex, birth_date: '2024-01-01', breed_code: 'BLACKBELLY', ...extra });
   const pere = (await mk('PERE-X', 'M')).body, mere = (await mk('MERE-X', 'F')).body;
@@ -745,7 +749,8 @@ try {
   // 3) échographie en un geste
   await desk.getByRole('button', { name: /Noter l’échographie/ }).first().click();
   await desk.getByRole('button', { name: 'MERE-X est pleine' }).click();
-  await expectText(desk, 'gestation confirmée');
+  await desk.getByRole('group', { name: 'Combien d’agneaux pour MERE-X ?' }).getByRole('button', { name: '2 agneau(x)' }).click();
+  await expectText(desk, 'gestation confirmée · 2 agneau(x)');
   await shot(desk, '12b-suivi-gestation');
   // protocole alimentation + vermifuges, daté sur la gestation
   await desk.getByRole('button', { name: 'Voir le protocole' }).first().click();
@@ -1170,6 +1175,20 @@ try {
     await rm.getByText(/du besoin estimé/).waitFor();
     await rm.scrollIntoViewIfNeeded();
     await shot(desk, '16h-fiche-ration-mere');
+    // brebis gestante (jumeaux, 6 dernières semaines) : le supplément de gestation entre dans le besoin
+    const gl = (await post(`/farms/${farmId}/lots`, { name: 'Gestantes E2E' })).body;
+    const gx = (await post(`/farms/${farmId}/animals`, { internal_id: `GEST-${RUN}`, sex: 'F', birth_date: '2022-01-01', breed_code: 'BLACKBELLY', lot_id: gl.id })).body;
+    await post(`/farms/${farmId}/animals/${gx.id}/weighings`, { date: day0, weight_kg: 45 });
+    await put(`/farms/${farmId}/feeding/plans/${gl.id}`, { items: [{ food: 'hay', label: 'Foin', qty: 1.2, split: 'lot', nutri: { ref: 'HAY', ms: 85, ufl: 0.65, mat: 100 } }] });
+    const ago2 = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+    await post(`/farms/${farmId}/repro`, { ewe_id: gx.id, type: 'mating', date: ago2(122), end_date: ago2(118) });
+    await post(`/farms/${farmId}/repro`, { ewe_id: gx.id, type: 'pregnancy_check', date: ago2(60), result: 'positive:2' });
+    await desk.goto(`${BASE}/herd/${gx.id}`);
+    const rg = desk.locator('.card', { has: desk.getByRole('heading', { name: 'Sa ration du jour (estimée)' }) });
+    await rg.getByText('Gestante · 6 dernières semaines · 2 agneau(x)').waitFor();
+    await rg.getByText(/Besoin de gestation ajouté/).waitFor();
+    await rg.scrollIntoViewIfNeeded();
+    await shot(desk, '16h1-fiche-ration-gestante');
     // ---------- Poids, race et protocole du vétérinaire ----------
     const d30 = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
     await post(`/farms/${farmId}/animals/${lambIds[0]}/weighings`, { date: d30, weight_kg: 12.5 });

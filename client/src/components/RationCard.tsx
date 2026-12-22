@@ -9,7 +9,7 @@ import { FoodIcon } from '../pages/Feeding';
  * Estimations descriptives d'après les références publiées : jamais un conseil.
  */
 export function RationCard({ animalId, canWrite }: { animalId: string; canWrite: boolean }) {
-  const { t, farm, num } = useApp();
+  const { t, farm, num, d } = useApp();
   const r = useLoad<any>(farm ? `/farms/${farm.id}/animals/${animalId}/ration` : null, [animalId]);
   const x = r.data;
   if (!x || x.status === 'no_lot' || x.status === 'inactive') return null;
@@ -26,7 +26,8 @@ export function RationCard({ animalId, canWrite }: { animalId: string; canWrite:
   }
   const p = x.profile;
   const age = p.age_days === null ? null : p.age_days < 70 ? t('rc_weeks', { n: Math.floor(p.age_days / 7) }) : p.age_days < 730 ? t('rc_months', { n: Math.round(p.age_days / 30.4) }) : null;
-  const stage = t(`rc_stage.${p.stage}`, { n: p.lactating_young });
+  const gs = p.gestation;
+  const stage = gs && p.stage === 'pregnant' ? null : t(`rc_stage.${p.stage}`, { n: p.lactating_young });
   const n = x.nutrition;
   const level = n?.coverage_pct == null ? null : n.coverage_pct < 90 ? 'low' : n.coverage_pct <= 110 ? 'ok' : 'high';
   const weekly = x.items.filter((i: any) => i.kg || i.free_est_kg).slice(0, 2);
@@ -34,8 +35,15 @@ export function RationCard({ animalId, canWrite }: { animalId: string; canWrite:
     <Card title={title} actions={set}>
       <div className="rc">
         <p className="muted small rc-who">
-          {t('lot')} {x.lot.name} · {[age, stage].filter(Boolean).join(' · ')} · {num(p.weight, 1)} kg {p.weight_estimated ? t('rc_w_est') : t('rc_w_real')}
+          {[`${t('lot')} ${x.lot.name}`, age, stage, `${num(p.weight, 1)} kg ${p.weight_estimated ? t('rc_w_est') : t('rc_w_real')}`].filter(Boolean).join(' · ')}
         </p>
+        {gs && (
+          <div className={`rc-gest ${gs.phase}`}>
+            <b>🤰 {t(`rc_gest.${gs.phase}`)}{gs.litter ? ` · ${t(gs.litter >= 3 ? 'rh_litter_3' : 'rh_litter_n', { n: gs.litter })}` : ''}</b>
+            <span>{t('rc_gest_due', { date: d(gs.expected), n: gs.days_left })}{gs.confirmed ? '' : ` · ${t('rc_gest_unconfirmed')}`}</span>
+            <small>{t('rc_gest_extra', { u: num(gs.extra_ufl, 2) })}{gs.phase === 'early' ? ` ${t('rc_gest_none')}` : ''}{gs.litter ? '' : ` ${t('rc_gest_litter_unknown')}`}</small>
+          </div>
+        )}
         <ul className="rc-items">
           {x.items.map((i: any, k: number) => (
             <li key={k}>
@@ -71,7 +79,7 @@ export function RationCard({ animalId, canWrite }: { animalId: string; canWrite:
             {n.estimated_free && <p className="small muted" style={{ margin: 0 }}>{t('rc_free_note')}</p>}
           </div>
         ) : <p className="small muted" style={{ margin: 0 }}>{t('rc_no_value')}</p>}
-        <p className="small muted" style={{ margin: 0 }}>{t('rc_disclaimer')}</p>
+        <p className="small muted" style={{ margin: 0 }}>{t(gs ? 'rc_disclaimer_gest' : 'rc_disclaimer')}</p>
       </div>
     </Card>
   );
