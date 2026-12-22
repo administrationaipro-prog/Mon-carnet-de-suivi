@@ -254,7 +254,7 @@ export function AnimalDetail() {
       {tab === 'repro' && (
         <Card title={t('repro_title')} actions={canWrite && x.sex === 'F' && <Link className="btn small" to={`/repro?ewe=${x.id}`}>＋</Link>}>
           {x.repro.length === 0 ? <p className="muted">—</p> : <ul className="list small">{x.repro.map((r: any) => (
-            <li key={r.id}>{d(r.date)} · {t(`rtype.${r.type}`)}{r.ram_internal_id ? ` · ${t('ram')} ${r.ram_internal_id}` : ''}{r.born_alive !== null ? ` · ${t('born_alive')} ${r.born_alive}` : ''}{r.born_dead ? ` · ${t('born_dead')} ${r.born_dead}` : ''}{r.weaned !== null ? ` · ${t('weaned')} ${r.weaned}` : ''}{r.result ? ` · ${r.result}` : ''}</li>
+            <li key={r.id}>{d(r.date)} · {t(`rtype.${r.type}`)}{r.ram_internal_id ? ` · ${t('ram')} ${r.ram_internal_id}` : ''}{r.born_alive !== null ? ` · ${t('born_alive')} ${r.born_alive}` : ''}{r.born_dead ? ` · ${t('born_dead')} ${r.born_dead}` : ''}{r.weaned !== null ? ` · ${t('weaned')} ${r.weaned}` : ''}{r.result ? ` · ${r.result}` : ''}{r.derived ? <div className="muted">{t('derived_lambing', { names: r.note ?? '' })} — {t('derived_lambing_help')}</div> : null}</li>
           ))}</ul>}
         </Card>
       )}

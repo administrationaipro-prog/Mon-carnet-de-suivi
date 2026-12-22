@@ -843,7 +843,14 @@ try {
   await desk.getByRole('button', { name: /Voir les brebis qui n’ont pas mis bas/ }).click();
   await desk.getByRole('link', { name: 'VIEILLE-X' }).waitFor();
   await shot(desk, '12j-indicateurs-reproduction');
-  log('Reproduction : mise en lutte avec parenté 🟢🔴, saillie vue, bélier retiré, échographie, mise bas (agneaux créés, hors connexion), carrières, tester un couple, productivité des mères (carrière, brebis à examiner gardée puis revenue sur un critère nouveau, critères réglés, indicateurs de la campagne) ; thème Clair / Sombre / Automatique mémorisé');
+  // la mère indiquée sur la fiche d'un agneau reçoit sa mise bas (déduite), visible sur sa fiche
+  const eveX = (await mk(`EVE-${RUN}`, 'F', { birth_date: '2020-02-01' })).body;
+  await mk(`MARIE-${RUN}`, 'F', { birth_date: daysAgo(90), dam_id: eveX.id });
+  await desk.goto(`${BASE}/herd/${eveX.id}`);
+  await desk.getByRole('tab', { name: 'Repro', exact: true }).click();
+  await expectText(desk, `déduite de la fiche de l’agneau : MARIE-${RUN}`);
+  await shot(desk, '12k-mise-bas-deduite');
+  log('Reproduction : mise en lutte avec parenté 🟢🔴, saillie vue, bélier retiré, échographie, mise bas (agneaux créés, hors connexion), carrières, tester un couple, productivité des mères (carrière, brebis à examiner gardée puis revenue sur un critère nouveau, critères réglés, indicateurs de la campagne), mise bas déduite de la fiche d’un agneau ; thème Clair / Sombre / Automatique mémorisé');
 
   // ---------- Mon cheptel : catégories, portées, recherche par fin de boucle, actions groupées, ajout, sortie ----------
   await post(`/farms/${farmId}/lots`, { name: 'Brebis pleines' });

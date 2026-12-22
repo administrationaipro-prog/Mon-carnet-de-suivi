@@ -476,7 +476,8 @@ describe('Consanguinité : fiche, simulateur et refus d’enregistrement', () =>
     expect(r.success).toMatchObject({ basis: 'ewe', n: 4, k: 3, rate: 0.75 });
     expect(r.success.ci.low).toBeLessThan(0.75);
     expect(r.success.ci.high).toBeGreaterThan(0.75);
-    expect(r.litter.ewe).toEqual({ n: 3, mean: 2 });
+    // + la mise bas déduite des fiches de ses deux agneaux (lien « mère » saisi sur leur fiche)
+    expect(r.litter.ewe).toEqual({ n: 4, mean: 2 });
   });
   it('simulateur et seuils isolés par exploitation ; limite modifiable par l’administrateur', async () => {
     expect((await other.get(`/api/farms/${F.farmId}/mating-simulator?ram=${ids.S}&ewe=${ids.H}`)).status).toBe(404);
