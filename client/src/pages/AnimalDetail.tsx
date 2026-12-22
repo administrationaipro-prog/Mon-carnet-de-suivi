@@ -7,6 +7,7 @@ import { InbreedingGauge, levelChip } from '../components/InbreedingGauge';
 import { useApp } from '../state';
 import { RationCard } from '../components/RationCard';
 import { WeightTrendCard } from './Nutrition';
+import { CareerTab } from './Ewes';
 import { Badge, Card, ErrorMsg, Field, Loading, Modal, Notice, numOrNull, useLoad, useSubmit } from '../components/ui';
 import { WeighingForm } from '../components/WeighingForm';
 import { useBreeds } from './Herd';
@@ -37,7 +38,7 @@ export function AnimalDetail() {
   const { label } = useBreeds();
   const [weighOpen, setWeighOpen] = useState(false);
   const [edit, setEdit] = useState<any | null>(null);
-  const [tab, setTab] = useState<'growth' | 'health' | 'family' | 'repro'>('growth');
+  const [tab, setTab] = useState<'growth' | 'career' | 'health' | 'family' | 'repro'>(() => (new URLSearchParams(window.location.search).get('tab') === 'career' ? 'career' : 'growth'));
   const [cession, setCession] = useState(false);
   const [inContest, setInContest] = useState(false);
   const canWrite = farm?.role === 'owner' || farm?.role === 'collaborator';
@@ -100,8 +101,8 @@ export function AnimalDetail() {
       <AnimalDocuments animalId={x.id} canWrite={canWrite} />
       {cession && <CessionSheet ids={[x.id]} title={x.name ?? x.official_id ?? x.internal_id} buyer={x.exit_buyer} onClose={() => setCession(false)} />}
       <ErrorMsg error={remove.error} />
-      <div className="seg-tabs" role="tablist" aria-label={t('identity')}>
-        {(['growth', 'health', 'family', ...((x.sex === 'F' || x.repro.length > 0) ? ['repro'] : [])] as const).map((k) => (
+      <div className="seg-tabs nt-seg" role="tablist" aria-label={t('identity')}>
+        {(['growth', ...(x.sex === 'F' ? ['career'] : []), 'health', 'family', ...((x.sex === 'F' || x.repro.length > 0) ? ['repro'] : [])] as const).map((k) => (
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k as typeof tab)}>{t(`v3_tab_${k}`)}</button>
         ))}
       </div>
@@ -245,6 +246,7 @@ export function AnimalDetail() {
           ))}</ul>}
         </Card>
       </div>}
+      {tab === 'career' && x.sex === 'F' && <CareerTab eweId={x.id} />}
       {tab === 'repro' && x.sex === 'F' && <Gestations ewe={x.id} title={t('gest_current')} />}
       {tab === 'repro' && (
         <Card title={t('repro_title')} actions={canWrite && x.sex === 'F' && <Link className="btn small" to={`/repro?ewe=${x.id}`}>＋</Link>}>

@@ -57,6 +57,7 @@ function Suivi({ o }: { o: ReturnType<typeof useLoad<any>> }) {
         <Link className="tile main" to="/repro/lutte"><span className="e" aria-hidden>💞</span>{t('rh_tile_lutte')}</Link>
         <Link className="tile" to="/repro/echographie"><span className="e" aria-hidden>🩻</span>{t('rh_tile_echo')}{x.counts.to_confirm > 0 && <span className="pill r">{x.counts.to_confirm}</span>}</Link>
         <Link className="tile" to="/repro/mise-bas"><span className="e" aria-hidden>🍼</span>{t('rh_tile_lambing')}</Link>
+        <Link className="tile" to="/repro/brebis"><span className="e" aria-hidden>🔎</span>{t('pm_tile')}</Link>
       </div>}
       <div className="grid2">
         <div className="stack-sm">

@@ -14,6 +14,7 @@ import { farmsRouter, invitationsRouter } from './routes/farms.js';
 import { animalsRouter } from './routes/animals.js';
 import { healthPlusRouter } from './routes/healthPlus.js';
 import { reproRouter } from './routes/repro.js';
+import { ewesRouter } from './routes/ewes.js';
 import { herdRouter } from './routes/herd.js';
 import { registerRouter } from './routes/register.js';
 import { feedingRouter } from './routes/feeding.js';
@@ -66,6 +67,7 @@ export function createApp() {
   api.use('/farms/:farmId', registerRouter);
   api.use('/farms/:farmId', feedingRouter);
   api.use('/farms/:farmId', nutritionRouter);
+  api.use('/farms/:farmId', ewesRouter);
   api.use('/farms/:farmId', reproRouter);
   api.use('/farms/:farmId', animalsRouter);
   api.use('/farms/:farmId', parasiteRouter);
