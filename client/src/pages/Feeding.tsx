@@ -6,6 +6,7 @@ import { AlimTabs } from '../components/AlimTabs';
 import { Link, useSearchParams } from 'react-router-dom';
 import { del, post, put, todayIso } from '../api';
 import { useApp } from '../state';
+import { unitWord } from '../lib/units';
 import { useUndo } from '../components/Undo';
 import { Card, ErrorMsg, Field, Modal, Notice, numOrNull, strOrNull, useLoad, useSubmit, downloadUrl } from '../components/ui';
 
@@ -111,7 +112,6 @@ export function rationCheck(items: PlanItem[], l: { heads: number; shares?: Shar
   const ratio = dm / app;
   return { fresh, dm, app, level: ratio < 0.4 ? 'low' : ratio > 2.2 ? 'high' : ratio < 0.8 ? 'under' : 'ok' } as const;
 }
-const unitWord = (unit: string, v: number) => (v > 1 && !/^(kg|g|l|t)$/i.test(unit) && !/[sx]$/i.test(unit) ? unit + 's' : unit);
 
 /** Quantité pour le lot et la période : « 1 botte », « ½ seau », « 12 kg ». */
 function useQty() {

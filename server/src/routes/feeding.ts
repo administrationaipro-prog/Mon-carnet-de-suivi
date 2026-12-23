@@ -88,22 +88,40 @@ const seq = async <T extends unknown[]>(...fs: { [K in keyof T]: () => Promise<T
 const planActive = (p: any, d: string) => !p.pasture && (!p.end_date || p.end_date >= d);
 
 /** Recalcule la consommation prévue de chaque article d'après les rations (utilisée pour estimer les jours restants). */
-export async function refreshPlanRates(c: Ctx) {
-  const [plans, herd, items] = await seq(
-    () => c.db.query('select * from feeding_plans where farm_id = $1', [fid(c)]), () => herdBeasts(c), () => stockItems(c));
+export type Consumer = { lot_id: string; lot: string; heads: number; every_days: number; per_day: number; per_give: number; auto: boolean; paused: boolean };
+/** Consommation prévue par les rations : par article (unités par jour) et, pour chacun, les lots qui le mangent. */
+export async function planConsumption(c: Ctx) {
+  const [plans, herd, items, lots] = await seq(
+    () => c.db.query('select * from feeding_plans where farm_id = $1', [fid(c)]), () => herdBeasts(c), () => stockItems(c),
+    () => c.db.query('select id, name from lots where farm_id = $1', [fid(c)]));
   const { compo } = compoByLot(herd, today());
   const kg = new Map(items.map((i) => [i.id, i.kg_per_unit as number | null]));
+  const lotName = new Map(lots.rows.map((l) => [l.id, l.name as string]));
   const rate = new Map<string, number>();
+  const consumers = new Map<string, Consumer[]>();
   for (const p of plans.rows) for (const it of p.items as Item[]) {
     if (!it.stock_item_id || !it.from_stock || !kg.has(it.stock_item_id)) continue;
     const per = kg.get(it.stock_item_id);
-    const add = planActive(p, today()) && per ? itemTotalKg(it, compo(p.lot_id)) / per : 0;
-    rate.set(it.stock_item_id, (rate.get(it.stock_item_id) ?? 0) + add);
+    const cp = compo(p.lot_id);
+    const active = planActive(p, today());
+    const day = per ? itemTotalKg(it, cp) / per : 0;
+    rate.set(it.stock_item_id, (rate.get(it.stock_item_id) ?? 0) + (active ? day : 0));
+    if (per && cp.heads) {
+      const every = p.every_days ?? 1;
+      const list = consumers.get(it.stock_item_id) ?? [];
+      list.push({ lot_id: p.lot_id, lot: lotName.get(p.lot_id) ?? '', heads: cp.heads, every_days: every, per_day: round(day, 4), per_give: round(day * every, 4), auto: !!p.auto, paused: !active });
+      consumers.set(it.stock_item_id, list);
+    }
   }
+  return { items, rate, consumers };
+}
+export async function refreshPlanRates(c: Ctx) {
+  const { items, rate, consumers } = await planConsumption(c);
   for (const i of items) {
     const v = rate.has(i.id) ? round(rate.get(i.id)!, 4) : null;
     if ((i.plan_rate_per_day ?? null) !== v) await c.db.query('update stock_items set plan_rate_per_day = $2 where id = $1', [i.id, v]);
   }
+  return consumers;
 }
 
 async function stockSummary(c: Ctx) {

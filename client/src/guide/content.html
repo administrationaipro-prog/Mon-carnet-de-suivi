@@ -478,18 +478,46 @@
   <section class="chap" id="stock" data-title="Stock">
     <header><div class="num">9</div><div><h2>Stock et boutique</h2><p class="lead">Dans la rubrique Alimentation, l'onglet Stock indique ce que vous avez en réserve : l'application calcule les jours restants à partir des rations et vous prévient avant la rupture. Notez chaque achat, même fait hors de l'application.</p></div></header>
     <div class="screen">
-      <div class="phone" data-img="/guide-img/stock.jpg" data-pins='[[50,16.9],[50,25.1],[50,43.6],[50,49.1],[87,58.4],[71,64.1],[71,70.1]]'></div>
+      <div class="phone" data-img="/guide-img/stock.jpg" data-pins='[[50,14],[50,27.7],[26.5,42.3],[73.5,42.3],[50,49],[50,61.2],[50,65.3]]'></div>
       <div>
-        <h3>Onglet Stock</h3>
+        <h3>Onglet Stock : jusqu'à quand vous tenez</h3>
         <p class="where">Alimentation → <code>Stock</code></p>
         <ol class="legend">
-          <li><i class="n">1</i><span><b>Stock</b> : le chiffre orange compte les articles à commander.</span></li>
-          <li><i class="n">2</i><span><b>J'ai acheté</b> : un achat chez la coopérative, un voisin, un négociant… s'ajoute au stock en quelques touches.</span></li>
-          <li><i class="n">3</i><span><b>Un article par ligne</b> : quantité, jours restants et état (Suffisant, À commander, Épuisé). Touchez la ligne pour l'ouvrir.</span></li>
-          <li><i class="n">4</i><span><b>Rupture estimée</b> et date limite pour commander, selon le délai de livraison.</span></li>
-          <li><i class="n">5</i><span><b>Modifier</b> l'article ou voir son <b>historique</b> (achats, inventaires, retraits).</span></li>
-          <li><i class="n">6</i><span><b>Recompter</b> : la quantité comptée remplace l'estimation. <b>Retirer</b> : perte, botte abîmée…</span></li>
-          <li><i class="n">7</i><span><b>Commander</b> auprès d'un fournisseur de la boutique.</span></li>
+          <li><i class="n">1</i><span><b>Autonomie</b> : le nombre d'aliments à commander, jusqu'à quand le reste tient, et la valeur estimée du stock (d'après le dernier prix payé).</span></li>
+          <li><i class="n">2</i><span><b>Une barre par aliment</b> : les jours restants. Le trait blanc marque le délai de livraison : quand la barre passe sous le trait, il est temps de commander.</span></li>
+          <li><i class="n">3</i><span><b>J'ai acheté</b> : un achat chez la coopérative, un voisin, un négociant… s'ajoute au stock en quelques touches.</span></li>
+          <li><i class="n">4</i><span><b>Inventaire</b> : comptez tout le hangar d'un coup (voir plus bas).</span></li>
+          <li><i class="n">5</i><span><b>Trié par urgence</b> : À commander maintenant, Bientôt (ou déjà commandé), Suffisant.</span></li>
+          <li><i class="n">6</i><span><b>Un article par ligne</b> : qui le mange et combien par jour (d'après les rations), la quantité et les jours restants. Touchez la ligne pour ouvrir sa fiche.</span></li>
+          <li><i class="n">7</i><span><b>La date qui compte</b> : « À commander d'ici le … », ou « Commandez dès aujourd'hui » quand la livraison arriverait après la rupture.</span></li>
+        </ol>
+        <div class="tip">Le rappel « stock bas » de l'accueil et le courriel suivent les mêmes calculs. Ce sont des estimations : un inventaire de temps en temps les remet à l'heure.</div>
+      </div>
+    </div>
+    <div class="screen">
+      <div class="phone" data-img="/guide-img/stock-item.jpg" data-pins='[[89.7,18.1],[50,35.2],[26.9,52.7],[73.1,52.7],[50,59.9],[50,77.7]]'></div>
+      <div>
+        <h3>La fiche d'un article</h3>
+        <p class="where">Stock → touchez un article</p>
+        <ol class="legend">
+          <li><i class="n">1</i><span><b>⋯</b> : perte ou don (sortir une quantité), commander dans la boutique, modifier (nom, poids d'une botte, délai de livraison), historique, je n'en utilise plus.</span></li>
+          <li><i class="n">2</i><span><b>La quantité</b> en bottes ou sacs (et en kg), les jours restants et la rupture estimée.</span></li>
+          <li><i class="n">3</i><span><b>J'ai acheté</b> : ajoute un achat à cet article.</span></li>
+          <li><i class="n">4</i><span><b>Recompter</b> : la quantité comptée remplace l'estimation.</span></li>
+          <li><i class="n">5</i><span><b>Commande passée</b> : avec la date de livraison prévue, le rappel se met en pause et l'article passe en « En commande ». À l'arrivée, <b>C'est arrivé</b> ouvre « J'ai acheté ». Le rappel revient si la date est dépassée sans livraison.</span></li>
+          <li><i class="n">6</i><span><b>Qui le mange ?</b> : les lots qui reçoivent cet aliment dans leur ration, à quel rythme, et le total par jour. Touchez un lot pour ouvrir les rations.</span></li>
+        </ol>
+      </div>
+    </div>
+    <div class="screen">
+      <div class="phone" data-img="/guide-img/stock-count.jpg" data-pins='[[50,32.3],[50,38.2],[50,96.2]]'></div>
+      <div>
+        <h3>Faire l'inventaire</h3>
+        <p class="where">Stock → <code>Inventaire</code></p>
+        <ol class="legend">
+          <li><i class="n">1</i><span><b>− / +</b> : chaque article part de l'estimation ; ajustez à ce que vous comptez (touchez le chiffre pour le taper).</span></li>
+          <li><i class="n">2</i><span><b>L'écart</b> avec l'estimation s'affiche. C'est un constat (consommation réelle, perte, ration différente…), pas un reproche : l'estimation repart de vos chiffres.</span></li>
+          <li><i class="n">3</i><span><b>Enregistrer</b> : seuls les articles touchés sont enregistrés. La fiche de l'article garde le dernier inventaire et son écart.</span></li>
         </ol>
       </div>
     </div>

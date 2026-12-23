@@ -15,7 +15,7 @@ export async function itemEstimate(db: Db, item: any, today = todayIso()): Promi
  * une seule fois par cycle : l'alerte est réarmée à chaque entrée ou inventaire.
  */
 export async function checkStockAlert(db: Db, item: any): Promise<boolean> {
-  if (!item.active || item.last_alert_at) return false;
+  if (!item.active || item.last_alert_at || item.ordered_on) return false; // commande passée : en pause jusqu'à l'arrivée
   const est = await itemEstimate(db, item);
   if (est.status !== 'order' && est.status !== 'empty') return false;
   const farm = (await db.query(`select name from farms where id = $1 and status = 'active'`, [item.farm_id])).rows[0];

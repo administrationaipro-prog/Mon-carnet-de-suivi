@@ -340,14 +340,17 @@ try {
   await desk.getByLabel(/^Quantité consommée/).fill('1');
   await desk.getByLabel(/^Tous les/).fill('7');
   await desk.getByRole('button', { name: 'Enregistrer' }).click();
-  await desk.locator('.st-row', { hasText: 'Foin' }).getByText('À commander', { exact: true }).waitFor();
-  await expectText(desk, '≈ 7 jours restants');
+  await desk.locator('.sk-row.now', { hasText: 'Foin' }).getByText('≈ 7 jours').waitFor();
+  await desk.locator('.sk-group.now', { hasText: 'À commander maintenant' }).waitFor();
+  await desk.locator('.sk-hero', { hasText: '1 aliment à commander' }).waitFor();
   if (await desk.locator('.al-tabs .al-badge').innerText() !== '1') throw new Error('l’onglet Stock doit signaler 1 article à commander');
   const alertN = await db.query(`select count(*)::int n from notifications n join users u on u.id = n.user_id where u.email = $1 and n.kind = 'stock_low'`, [FARMER.email]);
   if (alertN.rows[0].n !== 1) throw new Error('alerte de stock attendue : ' + alertN.rows[0].n);
   await shot(desk, '08c-stocks');
-  // commande depuis la carte de stock → boutique
-  await desk.getByRole('link', { name: 'Commander', exact: true }).first().click();
+  // commande depuis la fiche de l'article (menu ⋯) → boutique
+  await desk.locator('.sk-row', { hasText: 'Foin' }).first().click();
+  await desk.getByRole('button', { name: 'Autres actions — Foin' }).click();
+  await desk.getByRole('link', { name: 'Commander dans la boutique' }).click();
   const card = desk.locator('.card', { hasText: `Foin pangola ${RUN}` });
   await card.waitFor();
   await card.getByLabel('Quantité').fill('4');
@@ -364,7 +367,7 @@ try {
   await li.getByText('Livrée').waitFor();
   // le stock de l'éleveur est crédité
   await desk.goto(`${BASE}/stock`);
-  const credited = desk.locator('.st-row', { hasText: `Foin pangola ${RUN}` });
+  const credited = desk.locator('.sk-row', { hasText: `Foin pangola ${RUN}` });
   await credited.waitFor();
   if (!(await credited.innerText()).includes('4')) throw new Error('stock non crédité après livraison');
   // « J'ai acheté » hors boutique : catalogue des aliments, conditionnement, prix, fournisseur
@@ -387,7 +390,7 @@ try {
   await shot(desk, '08e-jai-achete');
   await buy.getByRole('button', { name: 'Ajouter au stock · 2 × balle ronde' }).click();
   await expectText(desk, 'Achat enregistré');
-  await desk.locator('.st-row', { hasText: 'Foin de luzerne' }).getByText('2 balle ronde').waitFor();
+  await desk.locator('.sk-row', { hasText: 'Foin de luzerne' }).getByText('2 balles rondes').waitFor();
   const bought = await desk.evaluate(async (fid) => {
     const it = (await (await fetch(`/api/farms/${fid}/stock`, { credentials: 'same-origin' })).json()).find((i) => i.catalog_code === 'HAY_LUZ');
     return (await (await fetch(`/api/farms/${fid}/stock/${it.id}/movements`, { credentials: 'same-origin' })).json())[0];
@@ -402,32 +405,59 @@ try {
   await buy.getByLabel(/^Prix TTC par balle ronde/).fill('50');
   await tot.getByText('50 €', { exact: true }).waitFor();
   await buy.getByRole('button', { name: 'Ajouter au stock · 1 × balle ronde' }).click();
-  await desk.locator('.st-row', { hasText: 'Foin de luzerne' }).getByText('3 balle ronde').waitFor();
-  // « Je n'en utilise plus » : retiré de la liste, « Annuler » le remet
-  const lz = desk.locator('.st-row', { hasText: 'Foin de luzerne' });
-  if (!(await lz.locator('.st-body').count())) await lz.locator('.st-sum').click();
+  await desk.locator('.sk-row', { hasText: 'Foin de luzerne' }).getByText('3 balles rondes').waitFor();
+  // « Je n'en utilise plus » (menu ⋯ de la fiche) : retiré de la liste, « Annuler » le remet
+  const lz = desk.locator('.sk-row', { hasText: 'Foin de luzerne' });
+  await lz.click();
+  await desk.getByRole('button', { name: 'Autres actions — Foin de luzerne' }).click();
   desk.once('dialog', (dl) => dl.accept());
-  await lz.getByRole('button', { name: 'Je n’en utilise plus' }).click();
+  await desk.getByRole('dialog', { name: 'Foin de luzerne' }).getByRole('button', { name: 'Je n’en utilise plus' }).click();
   await desk.locator('.undo-toast', { hasText: '« Foin de luzerne » retiré de la liste' }).waitFor();
   await lz.waitFor({ state: 'detached' });
   await desk.locator('.undo-toast').getByRole('button', { name: /Annuler/ }).click();
-  await desk.locator('.st-row', { hasText: 'Foin de luzerne' }).getByText('3 balle ronde').waitFor();
+  await desk.locator('.sk-row', { hasText: 'Foin de luzerne' }).getByText('3 balles rondes').waitFor();
   // « Modifier » : poids d'une balle ronde changé, stock inchangé
-  const lz2 = desk.locator('.st-row', { hasText: 'Foin de luzerne' });
-  if (!(await lz2.locator('.st-body').count())) await lz2.locator('.st-sum').click();
-  await lz2.getByRole('button', { name: 'Modifier', exact: true }).click();
+  await desk.locator('.sk-row', { hasText: 'Foin de luzerne' }).click();
+  await desk.getByRole('button', { name: 'Autres actions — Foin de luzerne' }).click();
+  await desk.getByRole('button', { name: 'Modifier (nom, poids, délai de livraison)' }).click();
   const kgIn = desk.getByLabel('Poids d’une unité « balle ronde » (kg, facultatif)');
   await kgIn.fill('300');
-  await desk.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click();
-  await desk.getByRole('dialog').waitFor({ state: 'detached' });
+  await desk.getByRole('dialog', { name: 'Modifier — Foin de luzerne' }).getByRole('button', { name: 'Enregistrer' }).click();
+  await desk.getByRole('dialog', { name: 'Modifier — Foin de luzerne' }).waitFor({ state: 'detached' });
+  // la fiche revient : « Commande passée » (livraison prévue) → rappel en pause, « C'est arrivé »
+  const sheet = desk.getByRole('dialog', { name: 'Foin de luzerne' });
+  await sheet.getByText('≈ 900 kg').waitFor();
+  await sheet.getByRole('button', { name: 'Commande passée' }).click();
+  const in5 = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
+  await sheet.getByLabel(/^Livraison prévue le/).fill(in5);
+  await sheet.getByRole('button', { name: 'Noter la commande' }).click();
+  await sheet.getByText(/En commande · livraison vers le/).waitFor();
+  await sheet.getByRole('button', { name: 'C’est arrivé' }).waitFor();
+  await sheet.getByRole('button', { name: 'Annuler « commande passée »' }).click();
+  await sheet.getByRole('button', { name: 'J’ai acheté' }).waitFor();
+  await desk.keyboard.press('Escape');
+  await sheet.waitFor({ state: 'detached' });
+  // inventaire : tous les articles d'un coup, seul celui corrigé est enregistré, écart affiché
+  await desk.getByRole('button', { name: 'Inventaire', exact: true }).click();
+  const inv = desk.getByRole('dialog', { name: 'Faire l’inventaire' });
+  await inv.getByRole('button', { name: 'Moins — Foin de luzerne' }).click();
+  await inv.getByText('0,5 balle ronde de moins que l’estimation').waitFor();
+  await inv.getByRole('button', { name: 'Moins — Foin de luzerne' }).click();
+  await inv.getByText('1 balle ronde de moins que l’estimation').waitFor();
+  await shot(desk, '08f-inventaire');
+  await inv.getByRole('button', { name: 'Enregistrer l’inventaire (1 article)' }).click();
+  await expectText(desk, 'Inventaire enregistré (1 article).');
+  await desk.locator('.sk-row', { hasText: 'Foin de luzerne' }).getByText('2 balles rondes').click();
+  await desk.getByRole('dialog', { name: 'Foin de luzerne' }).getByText(/: 2 balles rondes \(estimation : 3 balles rondes, soit 1 balle ronde de moins\)/).waitFor();
+  await shot(desk, '08g-fiche-article');
+  await desk.keyboard.press('Escape');
   const kgNow = await desk.evaluate(async (fid) => (await (await fetch(`/api/farms/${fid}/stock`, { credentials: 'same-origin' })).json()).find((i) => i.catalog_code === 'HAY_LUZ').unit_kg, farmId);
   if (Number(kgNow) !== 300) throw new Error('poids d’une unité non enregistré : ' + kgNow);
-  await desk.locator('.st-row', { hasText: 'Foin de luzerne' }).getByText('3 balle ronde').waitFor();
   // onglets de la rubrique : Rations | Stock | Boutique
   await desk.locator('.al-tabs').getByRole('link', { name: 'Boutique' }).click();
   await desk.waitForURL(/\/boutique$/);
   await expectText(desk, 'Livrée');
-  log('Stocks : alerte à 1 botte restante ; boutique : commande, confirmation, livraison et stock crédité ; « J’ai acheté » hors boutique depuis le catalogue des aliments');
+  log('Stocks : autonomie, groupe « À commander maintenant », fiche (menu ⋯, commande passée), inventaire avec écart ; boutique : commande, confirmation, livraison et stock crédité ; « J’ai acheté » hors boutique depuis le catalogue des aliments');
 
   // suppression de fournisseurs depuis l'administration
   await adminPost('/admin/shop/suppliers', { name: `Doublon ${RUN}` });

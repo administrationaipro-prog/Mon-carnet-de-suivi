@@ -1124,6 +1124,10 @@ alter table feeding_events add constraint feeding_events_meal_check check (meal 
 alter table feeding_events add column if not exists cover_days smallint;
 -- une sortie de stock pour plusieurs jours : la consommation n'est pas extrapolée avant la fin de la période
 alter table stock_movements add column if not exists cover_until date;
+-- Stock : commande passée (rappel en pause jusqu'à la livraison prévue) ; inventaire : quantité estimée au moment du comptage
+alter table stock_items add column if not exists ordered_on date;
+alter table stock_items add column if not exists ordered_until date;
+alter table stock_movements add column if not exists expected numeric(10,3);
 
 -- ===================== Concours des jeunes (croissance 0–90 jours) =====================
 alter table files drop constraint if exists files_kind_check;
