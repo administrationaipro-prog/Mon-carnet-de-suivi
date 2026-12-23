@@ -3,6 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { del, post, put, todayIso } from '../api';
 import { useApp } from '../state';
 import { Gestations, estimateLambing } from '../components/Gestations';
+import { ParcelSheet, GrassTag, grassVals, useForages, forageName, type ParcelRow } from '../components/GrassSheet';
+import { grassQuality, gaugePos, smallOk, fmtUfl } from '../lib/grass';
 import { Card, ErrorMsg, Field, Notice, numOrNull, strOrNull, useLoad, useSubmit, downloadUrl, Badge } from '../components/ui';
 
 function AnimalSelect({ value, onChange, sex, required, label }: { value: string; onChange: (v: string) => void; sex?: 'M' | 'F'; required?: boolean; label: string }) {
@@ -98,27 +100,88 @@ export function Repro() {
 
 // ---------------- Lots & parcelles ----------------
 export function Parcels() {
-  const { t, farm, d, num } = useApp();
+  const { t, farm, num, lang } = useApp();
   const lots = useLoad<any[]>(farm ? `/farms/${farm.id}/lots` : null);
-  const parcels = useLoad<any[]>(farm ? `/farms/${farm.id}/parcels` : null);
+  const parcels = useLoad<ParcelRow[]>(farm ? `/farms/${farm.id}/parcels` : null);
+  const forages = useForages();
   const [lot, setLot] = useState({ name: '', conduct_system: '' });
-  const pInit = { id: '', name: '', area_ha: '', occupation: 'free', rest_since: '', lot_id: '', notes: '' };
+  const pInit = { id: '', name: '', area_ha: '', occupation: 'free', rest_since: '', lot_id: '', notes: '', herb: '' };
   const [p, setP] = useState(pInit);
+  const [open, setOpen] = useState<string | null>(null);
   const sl = useSubmit(async () => { await post(`/farms/${farm!.id}/lots`, { name: lot.name, conduct_system: strOrNull(lot.conduct_system) }); setLot({ name: '', conduct_system: '' }); lots.reload(); });
   const rl = useSubmit(async (id: string) => { await del(`/farms/${farm!.id}/lots/${id}`); lots.reload(); parcels.reload(); });
   const sp = useSubmit(async () => {
-    const body = { name: p.name, area_ha: numOrNull(p.area_ha), occupation: p.occupation, rest_since: p.occupation === 'rest' ? strOrNull(p.rest_since) : null, lot_id: p.occupation === 'occupied' ? strOrNull(p.lot_id) : null, notes: strOrNull(p.notes) };
+    const body = { name: p.name, area_ha: numOrNull(p.area_ha), occupation: p.occupation, rest_since: p.occupation === 'rest' ? strOrNull(p.rest_since) : null, lot_id: p.occupation === 'occupied' ? strOrNull(p.lot_id) : null, notes: strOrNull(p.notes), herb: p.herb || null };
     if (p.id) await put(`/farms/${farm!.id}/parcels/${p.id}`, body); else await post(`/farms/${farm!.id}/parcels`, body);
     setP(pInit); parcels.reload();
   });
-  const rp = useSubmit(async (id: string) => { await del(`/farms/${farm!.id}/parcels/${id}`); parcels.reload(); });
+  const rp = useSubmit(async (id: string) => { await del(`/farms/${farm!.id}/parcels/${id}`); setP(pInit); parcels.reload(); });
   if (!farm) return null;
   const w = canWrite(farm.role);
   const upP = (k: keyof typeof p) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setP({ ...p, [k]: e.target.value });
+  const F = forages.data ?? [];
+  const fOf = (x: ParcelRow) => F.find((f) => f.key === x.herb) ?? null;
+  const qOf = (x: ParcelRow) => (x.occupation !== 'occupied' ? grassQuality(fOf(x), x.rest_days) : null);
+  const list = parcels.data ?? [];
+  // l'herbe la plus riche : parcelles au repos avec une herbe estimée, la plus grande énergie (puis protéines)
+  const best = list.map((x) => ({ x, q: qOf(x) })).filter((r) => r.q && r.q.zone !== 'young')
+    .sort((a, b) => b.q!.ufl - a.q!.ufl || b.q!.mat - a.q!.mat)[0] ?? null;
+  const cur = list.find((x) => x.id === open) ?? null;
+  const edit = (x: ParcelRow) => { setOpen(null); setP({ id: x.id, name: x.name, area_ha: x.area_ha === null ? '' : String(x.area_ha), occupation: x.occupation, rest_since: x.rest_since ? String(x.rest_since).slice(0, 10) : '', lot_id: x.lot_id ?? '', notes: x.notes ?? '', herb: x.herb ?? '' }); setTimeout(() => document.getElementById('parcel-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0); };
   return (
     <div className="stack">
       <h1>{t('nav_parcels')}</h1>
+      {best && (
+        <section className="gr-hero" aria-labelledby="gr-hero-h">
+          <span className="small">{t('gr_today_title')}</span>
+          <b id="gr-hero-h" className="gr-hero-h">{t('gr_best', { name: best.x.name, herb: forageName(fOf(best.x), lang).toLowerCase(), n: best.q!.days })}</b>
+          <div className="gr-hero-stats">
+            <div><b>{fmtUfl(best.q!.ufl, lang)}</b>{t('gr_ufl_dm')}</div>
+            <div><b>{best.q!.mat} g</b>{t('gr_mat_dm')}</div>
+            <div><b>{t('gr_cls', { n: best.q!.cls })}</b>{t(`gr_cls.${best.q!.cls}`)}</div>
+          </div>
+          <small>{t('gr_hero_note')}</small>
+        </section>
+      )}
+      <section className="stack-sm" aria-labelledby="gr-all">
+        <h2 id="gr-all" className="gr-sec">{t('gr_all')}</h2>
+        {list.length === 0 && !parcels.loading && <p className="small muted">{t('pz_no_parcels')}</p>}
+        {list.map((x) => {
+          const f = fOf(x), q = qOf(x);
+          return (
+            <button key={x.id} type="button" className="gr-card" data-testid="parcel-card" onClick={() => setOpen(x.id)}>
+              <span className="row between nowrap"><b className="gr-name">{x.name}</b>{x.area_ha !== null && <small className="muted">{num(Number(x.area_ha), 2)} ha</small>}</span>
+              <span className="gr-line">🌿 <b>{f ? forageName(f, lang) : t('gr_no_herb')}</b> · {x.occupation === 'occupied' ? t('gr_on_lot_nod', { lot: x.lot_name ?? t('occ.occupied') }) : x.rest_days !== null ? t('gr_regrowth', { n: x.rest_days }) : t(`occ.${x.occupation}`)}</span>
+              {q && <>
+                <span className="gr-gauge" aria-hidden="true"><i style={{ left: `${gaugePos(q.days)}%` }} /></span>
+                <span className="row between nowrap small"><GrassTag q={q} /><span>{grassVals(q, t, lang)}</span></span>
+              </>}
+              {!f && <span className="gr-ask">{t('gr_pick_herb')} →</span>}
+              {f && !smallOk(f) && f.small !== 'cut' && (lang === 'en' ? f.warn_en : f.warn_fr) && <span className="gr-warn">{lang === 'en' ? f.warn_en : f.warn_fr}</span>}
+            </button>
+          );
+        })}
+        <p className="small muted" style={{ margin: 0 }}>{t('gr_ref_note')}</p>
+      </section>
+      {cur && <ParcelSheet key={cur.id} parcel={cur} forages={F} farmId={farm.id} canWrite={w} onClose={() => setOpen(null)} onChanged={() => parcels.reload()} onEdit={() => edit(cur)} />}
       <div className="grid2">
+        {w && <Card title={p.id ? `${t('edit')} — ${p.name}` : t('gr_add')}>
+          <form id="parcel-form" className="stack" onSubmit={(e) => { e.preventDefault(); sp.run(); }}>
+            <div className="grid2">
+              <Field label={t('parcel_name')} required><input required value={p.name} onChange={upP('name')} /></Field>
+              <Field label={t('area_ha')}><input type="number" step="0.001" min="0" value={p.area_ha} onChange={upP('area_ha')} /></Field>
+              <Field label={t('gr_herb_label')}><select value={p.herb} onChange={upP('herb')}><option value="">{t('gr_herb_none')}</option>{F.map((f) => <option key={f.key} value={f.key}>{forageName(f, lang)}</option>)}</select></Field>
+              <Field label={t('occupation')}><select value={p.occupation} onChange={upP('occupation')}>{['free', 'occupied', 'rest'].map((x) => <option key={x} value={x}>{t(`occ.${x}`)}</option>)}</select></Field>
+              {p.occupation === 'rest' && <Field label={t('rest_since')}><input type="date" value={p.rest_since} onChange={upP('rest_since')} /></Field>}
+              {p.occupation === 'occupied' && <Field label={t('lot')}><select value={p.lot_id} onChange={upP('lot_id')}><option value="">—</option>{(lots.data ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></Field>}
+            </div>
+            <Field label={t('notes')}><input value={p.notes} onChange={upP('notes')} /></Field>
+            <ErrorMsg error={sp.error || rp.error} />
+            <div className="row wrap"><button className="btn primary" disabled={sp.busy}>{t('save')}</button>
+              {p.id && <button type="button" className="btn" onClick={() => setP(pInit)}>{t('cancel')}</button>}
+              {p.id && <button type="button" className="btn ghost" onClick={() => window.confirm(t('delete') + ' ?') && rp.run(p.id)}>✕ {t('delete')}</button>}</div>
+          </form>
+        </Card>}
         <Card title={t('lots')}>
           {w && <form className="row wrap" onSubmit={(e) => { e.preventDefault(); sl.run(); }}>
             <input required placeholder={t('lot_name')} aria-label={t('lot_name')} value={lot.name} onChange={(e) => setLot({ ...lot, name: e.target.value })} />
@@ -128,28 +191,7 @@ export function Parcels() {
           <ErrorMsg error={sl.error || rl.error} />
           <ul className="list">{(lots.data ?? []).map((l) => <li key={l.id} className="row between"><span><strong>{l.name}</strong>{l.conduct_system ? ` · ${l.conduct_system}` : ''} · {l.animals} {t('animals_count').toLowerCase()}</span>{w && <button className="btn small ghost" onClick={() => window.confirm(t('delete') + ' ?') && rl.run(l.id)}>✕</button>}</li>)}</ul>
         </Card>
-        {w && <Card title={p.id ? `${t('edit')} — ${p.name}` : t('parcels')}>
-          <form className="stack" onSubmit={(e) => { e.preventDefault(); sp.run(); }}>
-            <div className="grid2">
-              <Field label={t('parcel_name')} required><input required value={p.name} onChange={upP('name')} /></Field>
-              <Field label={t('area_ha')}><input type="number" step="0.001" min="0" value={p.area_ha} onChange={upP('area_ha')} /></Field>
-              <Field label={t('occupation')}><select value={p.occupation} onChange={upP('occupation')}>{['free', 'occupied', 'rest'].map((x) => <option key={x} value={x}>{t(`occ.${x}`)}</option>)}</select></Field>
-              {p.occupation === 'rest' && <Field label={t('rest_since')}><input type="date" value={p.rest_since} onChange={upP('rest_since')} /></Field>}
-              {p.occupation === 'occupied' && <Field label={t('lot')}><select value={p.lot_id} onChange={upP('lot_id')}><option value="">—</option>{(lots.data ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select></Field>}
-            </div>
-            <Field label={t('notes')}><input value={p.notes} onChange={upP('notes')} /></Field>
-            <ErrorMsg error={sp.error || rp.error} />
-            <div className="row"><button className="btn primary" disabled={sp.busy}>{t('save')}</button>{p.id && <button type="button" className="btn" onClick={() => setP(pInit)}>{t('cancel')}</button>}</div>
-          </form>
-        </Card>}
       </div>
-      <div className="table-wrap"><table className="table">
-        <thead><tr><th>{t('parcel_name')}</th><th className="num">{t('area_ha')}</th><th>{t('occupation')}</th><th>{t('lot')}</th><th className="num">{t('rest_days')}</th><th>{t('notes')}</th>{w && <th />}</tr></thead>
-        <tbody>{(parcels.data ?? []).map((x) => (
-          <tr key={x.id}><td>{x.name}</td><td className="num">{num(x.area_ha, 2)}</td><td>{t(`occ.${x.occupation}`)}{x.rest_since ? ` (${d(x.rest_since)})` : ''}</td><td>{x.lot_name ?? ''}</td><td className="num">{x.rest_days ?? ''}</td><td>{x.notes ?? ''}</td>
-            {w && <td className="row"><button className="btn small" onClick={() => setP({ id: x.id, name: x.name, area_ha: x.area_ha ?? '', occupation: x.occupation, rest_since: x.rest_since ?? '', lot_id: x.lot_id ?? '', notes: x.notes ?? '' })}>{t('edit')}</button><button className="btn small ghost" onClick={() => window.confirm(t('delete') + ' ?') && rp.run(x.id)}>✕</button></td>}</tr>
-        ))}</tbody>
-      </table></div>
     </div>
   );
 }

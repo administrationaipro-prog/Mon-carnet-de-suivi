@@ -17,11 +17,11 @@ import { Card, ErrorMsg, Field, Modal, Notice, numOrNull, strOrNull, useLoad, us
  */
 
 type Food = 'hay' | 'pellets' | 'lick' | 'banana' | 'glyricidia' | 'bagasse' | 'other';
-type Nutri = { ref: string | null; ms: number; ufl: number; mat: number };
+type Nutri = { ref: string | null; ms: number; ufl: number; mat: number; age_w?: number | null };
 type PlanItem = { food: Food; label: string; stock_item_id: string | null; qty: number | null; from_stock: boolean; unit_kg?: number | null;
   split?: 'lot' | 'age'; qty_young?: number | null; nutri?: Nutri | null };
 type FeedLabel = { maker: string; kind_fr: string; kind_en: string; facts: { k: string; v: number }[]; extra_fr?: string; extra_en?: string; compo_fr?: string; compo_en?: string; dose_fr?: string; dose_en?: string };
-type FeedValue = { code: string; group: 'hay' | 'fresh' | 'conc'; name_fr: string; name_en: string; ms: number; ufl: number; mat: number; dom?: boolean; label?: FeedLabel; est?: ('ms' | 'ufl' | 'mat')[] };
+type FeedValue = { code: string; group: 'hay' | 'fresh' | 'conc'; name_fr: string; name_en: string; ms: number; ufl: number; mat: number; dom?: boolean; label?: FeedLabel; est?: ('ms' | 'ufl' | 'mat')[]; ages?: { w: number; ufl: number; mat: number }[]; src?: 'antilles' };
 type Shares = { adults: number; young: number; app_adult: number | null; app_young: number | null };
 /** Quantité du lot par jour (kg) : « pour tout le lot » = par bête × effectif ; « adultes / jeunes » = chacun sa quantité. */
 const itemTotal = (it: PlanItem, l: { heads: number; shares?: Shares }) => it.split === 'age'
@@ -780,9 +780,9 @@ function BagLabel({ label: l }: { label: FeedLabel }) {
     </details>
   );
 }
-const nutriName = (n: Nutri, values: FeedValue[], t: (k: string) => string, lang: string) => {
+const nutriName = (n: Nutri, values: FeedValue[], t: (k: string, p?: Record<string, string | number>) => string, lang: string) => {
   const v = n.ref ? values.find((x) => x.code === n.ref) : null;
-  return v ? (lang === 'en' ? v.name_en : v.name_fr) : t('fd_nutri_mine');
+  return v ? (lang === 'en' ? v.name_en : v.name_fr) + (n.age_w ? ` · ${t('fd_cut_at', { n: n.age_w })}` : '') : t('fd_nutri_mine');
 };
 /** Suggestion de valeur nutritive d'après l'article de stock (catalogue) ou le type d'aliment. */
 const FOOD_VALUE: Partial<Record<Food, string>> = { banana: 'F_BANANE', glyricidia: 'F_GLYR', bagasse: 'F_BAGASSE' };
@@ -797,7 +797,11 @@ function NutriPicker({ item, values, suggest, onUse, onClose }: { item: PlanItem
   const sug = suggest ?? FOOD_VALUE[item.food] ?? null;
   const [code, setCode] = useState<string>(item.nutri ? item.nutri.ref ?? 'mine' : sug && values.some((v) => v.code === sug) ? sug : '');
   const [mine, setMine] = useState({ ms: item.nutri && !item.nutri.ref ? String(item.nutri.ms) : '', ufl: item.nutri && !item.nutri.ref ? String(item.nutri.ufl).replace('.', ',') : '', mat: item.nutri && !item.nutri.ref ? String(item.nutri.mat) : '' });
-  const v = values.find((x) => x.code === code);
+  const v0 = values.find((x) => x.code === code);
+  // herbe des Antilles : valeurs selon l'âge de coupe (6 semaines par défaut)
+  const [age, setAge] = useState<number>(item.nutri?.age_w ?? 6);
+  const ageRow = v0?.ages ? v0.ages.find((a) => a.w === age) ?? v0.ages.find((a) => a.w === 6) ?? v0.ages[Math.min(1, v0.ages.length - 1)] : null;
+  const v = v0 && ageRow ? { ...v0, ufl: ageRow.ufl, mat: ageRow.mat } : v0;
   const m = { ms: numOrNull(mine.ms), ufl: numOrNull(mine.ufl), mat: numOrNull(mine.mat) };
   const mineOk = m.ms !== null && m.ms >= 5 && m.ms <= 100 && m.ufl !== null && m.ufl >= 0 && m.ufl <= 2 && m.mat !== null && m.mat >= 0 && m.mat <= 700;
   const groups: FeedValue['group'][] = item.food === 'hay' ? ['hay', 'fresh', 'conc'] : item.food === 'pellets' ? ['conc', 'hay', 'fresh'] : ['fresh', 'hay', 'conc'];
@@ -817,7 +821,12 @@ function NutriPicker({ item, values, suggest, onUse, onClose }: { item: PlanItem
         ))}
         <option value="mine">{t('fd_nutri_mine')}</option>
       </select>
+      {v0?.ages && <div className="segmented fd-cut" role="radiogroup" aria-label={t('fd_cut_age')}>
+        {v0.ages.map((a, i) => <button type="button" key={a.w} role="radio" aria-checked={ageRow?.w === a.w} className={ageRow?.w === a.w ? 'on' : ''} onClick={() => setAge(a.w)}>
+          {t(i === v0.ages!.length - 1 && a.w >= 12 ? 'fd_cut_w_more' : 'fd_cut_w', { n: a.w })}</button>)}
+      </div>}
       {v && <p className="fd-nutri-val">{t('fd_nutri_line', { ufl: num(v.ufl, 2), mat: num(v.mat / 10, 1), ms: num(v.ms, 0) })}</p>}
+      {v0?.src === 'antilles' && <small className="muted">{t('fd_nutri_antilles')}</small>}
       {v?.est?.length ? <small className="muted">≈ {t('fd_nutri_est', { what: v.est.map((k) => t(`fd_nutri_${k}`)).join(', ') })}</small> : null}
       {v?.label && <BagLabel label={v.label} />}
       {code === 'mine' && <div className="fd-calc-grid">
@@ -826,7 +835,7 @@ function NutriPicker({ item, values, suggest, onUse, onClose }: { item: PlanItem
         {inp('mat', t('fd_nutri_mat'), t('fd_nutri_g_dm'))}
       </div>}
       <button type="button" className="btn primary small" disabled={!(v || (code === 'mine' && mineOk))}
-        onClick={() => onUse(v ? { ref: v.code, ms: v.ms, ufl: v.ufl, mat: v.mat } : { ref: null, ms: m.ms!, ufl: m.ufl!, mat: m.mat! })}>{t('fd_nutri_use')}</button>
+        onClick={() => onUse(v ? { ref: v.code, ms: v.ms, ufl: v.ufl, mat: v.mat, ...(ageRow ? { age_w: ageRow.w } : {}) } : { ref: null, ms: m.ms!, ufl: m.ufl!, mat: m.mat! })}>{t('fd_nutri_use')}</button>
       <small className="muted">{t('fd_nutri_src')}</small>
     </div>
   );

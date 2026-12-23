@@ -225,6 +225,9 @@ create table if not exists parcels (
   foreign key (lot_id, farm_id) references lots(id, farm_id)
 );
 
+-- Herbe qui domine la parcelle (repères INRA – Cemagref, Antilles 2003) : la qualité est estimée d'après les jours de repousse
+alter table parcels add column if not exists herb text;
+
 create table if not exists animals (
   id uuid primary key default gen_random_uuid(),
   farm_id uuid not null references farms(id) on delete cascade,

@@ -461,15 +461,60 @@
       </div>
     </div>
     <div class="screen">
-      <div class="phone" data-img="/guide-img/parcels.jpg" data-pins='[[50,30],[50,69],[50,89]]'></div>
+      <div class="phone" data-img="/guide-img/parcels.jpg" data-pins='[[50,15.6],[50,48.8],[50,62],[15.6,65.2],[50,71.4]]'></div>
       <div>
-        <h3>Lots et parcelles</h3>
+        <h3>Parcelles : l'herbe en un coup d'œil</h3>
         <p class="where">Menu ☰ → <code>Lots &amp; parcelles</code></p>
         <ol class="legend">
-          <li><i class="n">1</i><span><b>Lots</b> : créez vos lots (Brebis, Béliers, Agneaux…) et leur système de conduite.</span></li>
-          <li><i class="n">2</i><span><b>Parcelles</b> : nom et surface en hectares (la surface sert au calcul de charge).</span></li>
-          <li><i class="n">3</i><span><b>Occupation</b> : libre ou occupée par un lot. Changer ici met à jour l'Alimentation, et inversement.</span></li>
+          <li><i class="n">1</i><span><b>L'herbe aujourd'hui</b> : la parcelle au repos dont l'herbe est estimée la plus riche, avec son énergie (UFL par kg de matière sèche), ses protéines et sa classe (1 = bon fourrage, 4 = pauvre).</span></li>
+          <li><i class="n">2</i><span><b>Chaque parcelle</b> : son herbe et ses jours de repousse (ou le lot qui y pâture). Touchez la carte pour ouvrir la fiche.</span></li>
+          <li><i class="n">3</i><span><b>La jauge</b> va de 0 à 12 semaines : vert jusqu'à 35 jours, orange jusqu'à 6 semaines, puis rouge.</span></li>
+          <li><i class="n">4</i><span><b>Jeune, Valeur haute, Commence à baisser, Herbe âgée</b>, avec les valeurs estimées à droite.</span></li>
+          <li><i class="n">5</i><span><b>Alerte orange</b> quand la source déconseille cette herbe au pâturage des moutons et des chèvres.</span></li>
         </ol>
+        <div class="tip">Une parcelle sans herbe renseignée affiche « Choisir l'herbe pour voir sa qualité ». En bas de la page, le formulaire <b>Ajouter une parcelle</b> (nom, surface, herbe, occupation) et vos <b>lots</b>. Changer l'occupation ici met à jour l'Alimentation, et inversement.</div>
+      </div>
+    </div>
+    <div class="screen">
+      <div class="phone" data-img="/guide-img/parcel-sheet.jpg" data-pins='[[50,26.4],[50,33.5],[50.5,56.9],[50,69.2],[50,79.6]]'></div>
+      <div>
+        <h3>Fiche parcelle : la qualité selon la repousse</h3>
+        <p class="where">Lots &amp; parcelles → touchez une parcelle</p>
+        <ol class="legend">
+          <li><i class="n">1</i><span><b>Herbe de la parcelle</b> : choisissez l'herbe qui domine (pangola, petit foin, brachiaria, star grass, herbe de Guinée, merker…) ou « Savane mélangée / je ne sais pas ».</span></li>
+          <li><i class="n">2</i><span><b>Petits ruminants, sécheresse, eau stagnante</b> : ce que dit la source pour cette herbe.</span></li>
+          <li><i class="n">3</i><span><b>Jours de repousse</b> : faites glisser pour voir comment la valeur évolue. Le curseur part des jours de repos d'aujourd'hui.</span></li>
+          <li><i class="n">4</i><span><b>Énergie, protéines et classe</b> estimées à cet âge.</span></li>
+          <li><i class="n">5</i><span><b>Le constat</b> : selon la source, les herbes tropicales vieillissent vite et leur valeur baisse après 35 jours.</span></li>
+        </ol>
+        <div class="tip">Les valeurs viennent du classeur INRA – Cemagref « Gestion, intérêts et limites des principales espèces fourragères utilisables dans les Antilles » (2003), mesurées en Martinique à 4, 6 et plus de 12 semaines de repousse. Le stade, la pluie et l'engrais les font varier : ce sont des repères, pas une analyse de votre herbe. Le repos de 30 à 35 jours souvent cité pour les strongles tombe dans la même fenêtre.</div>
+      </div>
+    </div>
+    <div class="screen">
+      <div class="phone" data-img="/guide-img/parcel-load.jpg" data-pins='[[50,76.4],[50,81.9],[50,89.6]]'></div>
+      <div>
+        <h3>Charge et rythme</h3>
+        <p class="where">Fiche parcelle → plus bas</p>
+        <ol class="legend">
+          <li><i class="n">1</i><span><b>Passage en cours ou dernier passage</b> : le lot, le nombre d'animaux, le poids vif par hectare (d'après la dernière pesée de chaque animal) et les jours de présence.</span></li>
+          <li><i class="n">2</i><span><b>Repère de charge</b> de la source pour cette herbe, pour comparer.</span></li>
+          <li><i class="n">3</i><span><b>Rythme</b> cité par la source (jours de repousse, jours de présence).</span></li>
+        </ol>
+        <div class="tip">Ces repères ont surtout été mesurés avec des bovins : c'est un constat pour comparer, pas une consigne. <b>Modifier la parcelle</b>, en bas de la fiche, ouvre le formulaire (nom, surface, occupation).</div>
+      </div>
+    </div>
+    <div class="screen">
+      <div class="phone" data-img="/guide-img/herb-pick.jpg" data-pins='[[75.6,12.6],[50,66.3],[50,77],[50,94.5]]'></div>
+      <div>
+        <h3>La carte de l'herbe</h3>
+        <p class="where">Fiche parcelle → <code>Voir la carte de l'herbe</code></p>
+        <ol class="legend">
+          <li><i class="n">1</i><span><b>Chaque herbe</b> avec son étiquette pour les petits ruminants : oui, possible, non recommandé, non, ou « Fauche » pour les herbes à couper.</span></li>
+          <li><i class="n">2</i><span><b>L'essentiel</b> de l'herbe choisie, d'après la source.</span></li>
+          <li><i class="n">3</i><span><b>Mise en garde</b> de la source quand il y en a une (par exemple le star grass, dont les stolons gênent les moutons).</span></li>
+          <li><i class="n">4</i><span><b>Enregistrer</b> l'herbe de la parcelle.</span></li>
+        </ol>
+        <div class="tip">Dans une ration, les fourrages frais des Antilles (pangola, herbe de Guinée, brachiaria, petit foin, star grass, merker) ont maintenant leurs valeurs mesurées en Martinique : dans <b>🔬 Valeur nutritive</b>, choisissez l'<b>âge de coupe</b> (4, 6 ou plus de 12 semaines). Le gliricidia, le desmodium et le pois d'angole ont aussi été ajoutés ou mis à jour ; un chiffre absent de la source est marqué « estimé ».</div>
       </div>
     </div>
   </section>

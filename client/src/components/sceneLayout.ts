@@ -327,7 +327,7 @@ export type Pasture = {
   heads?: number; heads_ha?: number | null; kg_day?: number; kg?: number | null; kg_ha?: number | null; basis?: 'area' | 'days';
   pct?: number | null; level?: LitterLevel; per_animal?: Share[];
 };
-export type Parcel = { id: string; name: string; area_ha: number | null; occupation: 'free' | 'occupied' | 'rest'; rest_since: string | null; rest_days: number | null; lot_id: string | null; lot_name: string | null };
+export type Parcel = { id: string; name: string; area_ha: number | null; occupation: 'free' | 'occupied' | 'rest'; rest_since: string | null; rest_days: number | null; lot_id: string | null; lot_name: string | null; herb?: string | null };
 export type LitterLevel = 'unknown' | 'clean' | 'watch' | 'dirty' | 'very_dirty';
 export type Litter = {
   box_count: number; kg_day: number; last_date: string | null; last_kind: 'bedding' | 'mucking' | null; days: number | null; kg: number | null;

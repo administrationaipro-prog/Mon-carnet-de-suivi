@@ -158,7 +158,7 @@ herdRouter.get('/animals/scene', h(async (c) => {
       since, days: elapsed === null ? null : elapsed + 1, ...pastureLoad(herd.map((a) => ({ id: a.id, label: a.label, age_days: a.age_days })), elapsed, r.area_ha === null ? null : Number(r.area_ha)) };
   });
   const parcels = (await c.db.query(
-    `select p.id, p.name, p.area_ha, p.occupation, p.rest_since, p.lot_id, l.name as lot_name from parcels p left join lots l on l.id = p.lot_id where p.farm_id = $1 order by p.name`, [fid(c)])).rows
+    `select p.id, p.name, p.area_ha, p.occupation, p.rest_since, p.lot_id, p.herb, l.name as lot_name from parcels p left join lots l on l.id = p.lot_id where p.farm_id = $1 order by p.name`, [fid(c)])).rows
     .map((p) => ({ ...p, area_ha: p.area_ha === null ? null : Number(p.area_ha), rest_since: iso(p.rest_since),
       rest_days: p.occupation !== 'occupied' && p.rest_since ? Math.max(0, Math.round((Date.parse(t) - Date.parse(iso(p.rest_since)!)) / 86400000)) : null }));
   const fed = (await c.db.query(

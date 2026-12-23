@@ -8,6 +8,7 @@ import { getSetting } from '../db.js';
 import { weighingStatus, gmqSeries, addDays } from '../lib/indicators.js';
 import { itemEstimate } from '../lib/stockAlerts.js';
 import { startPasture, endPasture, refreshPlanRates } from './feeding.js';
+import { FORAGE_KEYS } from '../lib/forages.js';
 
 export const farmsRouter = Router();
 const fid = (c: Ctx) => c.req.params.farmId as string;
@@ -339,6 +340,7 @@ const zParcel = z.object({
   name: z.string().trim().min(1).max(100), area_ha: z.number().positive().max(100000).nullable().optional(),
   occupation: z.enum(['free', 'occupied', 'rest']).default('free'), rest_since: zDate.nullable().optional(),
   lot_id: z.string().uuid().nullable().optional(), notes: zOptText(),
+  herb: z.enum(FORAGE_KEYS).nullable().optional(), // herbe qui domine la parcelle (repères INRA – Cemagref)
 });
 farmsRouter.get('/:farmId/parcels', h(async (c) => {
   await farmAccess(c, fid(c), 'read');
@@ -374,8 +376,8 @@ farmsRouter.post('/:farmId/parcels', h(async (c) => {
   const b = parse(zParcel, c.req.body);
   const occ = b.occupation === 'occupied' && b.lot_id ? 'free' : b.occupation;
   const { rows } = await c.db.query(
-    `insert into parcels (farm_id, name, area_ha, occupation, rest_since, lot_id, notes) values ($1,$2,$3,$4,$5,null,$6) returning *`,
-    [fid(c), b.name, b.area_ha ?? null, occ, occ === 'rest' ? b.rest_since ?? null : null, b.notes]);
+    `insert into parcels (farm_id, name, area_ha, occupation, rest_since, lot_id, notes, herb) values ($1,$2,$3,$4,$5,null,$6,$7) returning *`,
+    [fid(c), b.name, b.area_ha ?? null, occ, occ === 'rest' ? b.rest_since ?? null : null, b.notes, b.herb ?? null]);
   await syncParcel(c, rows[0].id, null, b);
   return (await c.db.query('select * from parcels where id = $1', [rows[0].id])).rows[0];
 }));
@@ -385,7 +387,8 @@ farmsRouter.put('/:farmId/parcels/:id', h(async (c) => {
   if (!/^[0-9a-f-]{36}$/i.test(c.req.params.id as string)) throw notFound();
   const prev = (await c.db.query('select * from parcels where id = $1 and farm_id = $2 for update', [c.req.params.id, fid(c)])).rows[0];
   if (!prev) throw notFound();
-  await c.db.query(`update parcels set name = $2, area_ha = $3, notes = $4 where id = $1`, [prev.id, b.name, b.area_ha ?? null, b.notes]);
+  await c.db.query(`update parcels set name = $2, area_ha = $3, notes = $4, herb = case when $5 then $6 else herb end where id = $1`,
+    [prev.id, b.name, b.area_ha ?? null, b.notes, b.herb !== undefined, b.herb ?? null]);
   await syncParcel(c, prev.id, prev, b);
   // état demandé (le repos peut être daté à la main) quand aucun lot ne l'occupe
   if (b.occupation !== 'occupied' || !b.lot_id) {
@@ -393,6 +396,49 @@ farmsRouter.put('/:farmId/parcels/:id', h(async (c) => {
       [prev.id, b.occupation, b.occupation === 'rest' ? b.rest_since ?? today() : null]);
   }
   return (await c.db.query('select * from parcels where id = $1', [prev.id])).rows[0];
+}));
+/** Herbe de la parcelle seule (fiche parcelle). */
+farmsRouter.put('/:farmId/parcels/:id/herb', h(async (c) => {
+  await farmAccess(c, fid(c), 'write');
+  const b = parse(z.object({ herb: z.enum(FORAGE_KEYS).nullable() }), c.req.body);
+  if (!/^[0-9a-f-]{36}$/i.test(c.req.params.id as string)) throw notFound();
+  const { rows } = await c.db.query('update parcels set herb = $3 where id = $1 and farm_id = $2 returning *', [c.req.params.id, fid(c), b.herb]);
+  if (!rows[0]) throw notFound();
+  return rows[0];
+}));
+/**
+ * Passage en cours, sinon le dernier, sur une parcelle : lot, jours de présence, têtes et poids vif estimé
+ * (dernière pesée de chaque animal du lot aujourd'hui ; les animaux sans pesée comptent pour la moyenne des autres).
+ */
+farmsRouter.get('/:farmId/parcels/:id/grazing', h(async (c) => {
+  await farmAccess(c, fid(c), 'read');
+  if (!/^[0-9a-f-]{36}$/i.test(c.req.params.id as string)) throw notFound();
+  const p = (await c.db.query('select * from parcels where id = $1 and farm_id = $2', [c.req.params.id, fid(c)])).rows[0];
+  if (!p) throw notFound();
+  const t = today();
+  const isoD = (v: any) => (v instanceof Date ? v.toISOString().slice(0, 10) : v ? String(v).slice(0, 10) : null);
+  const span = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000) + 1;
+  let pass: { lot_id: string; current: boolean; start: string | null; end: string | null } | null = null;
+  if (p.occupation === 'occupied' && p.lot_id) {
+    const plan = (await c.db.query('select pasture_since from feeding_plans where farm_id = $1 and lot_id = $2 and pasture and parcel_id = $3', [fid(c), p.lot_id, p.id])).rows[0];
+    pass = { lot_id: p.lot_id, current: true, start: isoD(plan?.pasture_since), end: null };
+  } else {
+    const ev = (await c.db.query(
+      `select lot_id, start_date, end_date from feeding_events where farm_id = $1 and source = 'pasture' and note = $2 and lot_id is not null
+        order by start_date desc limit 1`, [fid(c), p.name])).rows[0];
+    if (ev) pass = { lot_id: ev.lot_id, current: false, start: isoD(ev.start_date), end: isoD(ev.end_date) };
+  }
+  if (!pass) return { pass: null };
+  const lot = (await c.db.query('select name from lots where id = $1 and farm_id = $2', [pass.lot_id, fid(c)])).rows[0];
+  const ws = (await c.db.query(
+    `select a.id, (select w.weight_kg from weighings w where w.animal_id = a.id and w.farm_id = a.farm_id order by w.date desc limit 1) as kg
+       from animals a where a.farm_id = $1 and a.lot_id = $2 and a.status = 'active'`, [fid(c), pass.lot_id])).rows;
+  const known = ws.filter((x) => x.kg !== null).map((x) => Number(x.kg));
+  const kg = known.length ? Math.round((known.reduce((s, x) => s + x, 0) / known.length) * ws.length) : null;
+  const area = p.area_ha === null ? null : Number(p.area_ha);
+  const days = pass.start ? span(pass.start, pass.end ?? t) : null;
+  return { pass: { lot_name: lot?.name ?? null, current: pass.current, start: pass.start, end: pass.end, days, heads: ws.length,
+    live_kg: kg, weighed: known.length, kg_ha: kg !== null && area ? Math.round(kg / area) : null, heads_ha: area ? Math.round((ws.length / area) * 10) / 10 : null } };
 }));
 farmsRouter.delete('/:farmId/parcels/:id', h(async (c) => {
   await farmAccess(c, fid(c), 'write');

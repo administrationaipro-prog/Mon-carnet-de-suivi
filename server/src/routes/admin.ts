@@ -7,12 +7,14 @@ import { inbreedingLimits } from '../lib/pedigreeDb.js';
 import { audit } from '../lib/audit.js';
 import { config } from '../config.js';
 import { FEED_VALUES } from '../lib/feedValues.js';
+import { FORAGES } from '../lib/forages.js';
 import { sendMail, mailEnabled, notify } from '../lib/mail.js';
 
 export const refRouter = Router();
 refRouter.get('/territories', h(async (c) => (await c.db.query('select * from territories order by active desc, name_fr')).rows, { auth: 'none' }));
 refRouter.get('/feeds', h(async (c) => (await c.db.query('select * from feed_catalog order by sort, name_fr')).rows, { auth: 'none' }));
 refRouter.get('/feed-values', h(async () => FEED_VALUES, { auth: 'none' }));
+refRouter.get('/forages', h(async () => FORAGES, { auth: 'none' }));
 refRouter.get('/breeds', h(async (c) => (await c.db.query('select * from breeds order by is_cross, label_fr')).rows, { auth: 'none' }));
 
 export const adminRouter = Router();
