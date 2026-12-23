@@ -6,7 +6,7 @@
 
 import { addDays, daysBetween, round } from './indicators.js';
 
-export type Movement = { type: 'count' | 'in' | 'out'; quantity: number; date: string; created_at?: string | Date };
+export type Movement = { type: 'count' | 'in' | 'out'; quantity: number; date: string; created_at?: string | Date; cover_until?: string | null };
 export type StockParams = { consumption_qty: number | null; consumption_days: number | null; alert_units: number; lead_days: number; plan_rate_per_day?: number | string | null };
 export type StockStatus = 'ok' | 'order' | 'empty' | 'unknown';
 export type StockEstimate = {
@@ -31,8 +31,9 @@ export function estimateStock(p: StockParams, movements: Movement[], today: stri
   const plan = p.plan_rate_per_day === null || p.plan_rate_per_day === undefined ? null : Number(p.plan_rate_per_day);
   const rate = plan !== null ? (plan > 0 ? plan : null) : p.consumption_qty && p.consumption_days ? p.consumption_qty / p.consumption_days : null;
   let from = baseDate;
-  if (plan !== null) for (const m of sorted.slice(start + 1)) if (m.type === 'out' && m.date > from) from = m.date;
-  const elapsed = Math.max(0, daysBetween(from, today));
+  // une sortie pour plusieurs jours (ration de la semaine) : rien n'est extrapolé avant la fin de la période
+  if (plan !== null) for (const m of sorted.slice(start + 1)) { const end = m.type === 'out' ? (m.cover_until && m.cover_until > m.date ? m.cover_until : m.date) : null; if (end && end > from) from = end; }
+  const elapsed = from > today ? 0 : Math.max(0, daysBetween(from, today));
   const estimated = Math.max(0, round(qty - (rate ?? 0) * elapsed, 2));
   const daysLeft = rate ? round(estimated / rate, 1) : null;
   const rupture = daysLeft !== null ? addDays(today, Math.floor(daysLeft)) : null;

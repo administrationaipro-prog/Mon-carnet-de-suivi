@@ -291,30 +291,70 @@
   <section class="chap" id="alim" data-title="Alimentation">
     <header><div class="num">8</div><div><h2>Alimentation, pâturage et parcelles</h2><p class="lead">Notez les rations, suivez quel lot est sur quelle parcelle et combien de temps les parcelles se reposent.</p></div></header>
     <div class="screen">
-      <div class="phone" data-img="/guide-img/feeding.jpg" data-pins='[[50,16.9],[31,24.8],[77,43.6],[40,54.2],[34,60.6],[50,67]]'></div>
+      <div class="phone" data-img="/guide-img/feeding.jpg" data-pins='[[50,16.8],[50,39],[85.5,56.9],[50,66],[50,77.5]]'></div>
       <div>
-        <h3>Alimentation : onglet Rations</h3>
+        <h3>Alimentation : ce qu'il y a à donner aujourd'hui</h3>
         <p class="where">Barre du bas → <code>Alimentation</code> (ou Menu ☰)</p>
         <ol class="legend">
           <li><i class="n">1</i><span><b>Rations · Stock · Boutique</b> : les trois onglets de la rubrique. Un chiffre orange sur « Stock » indique les articles à commander.</span></li>
-          <li><i class="n">2</i><span><b>Aujourd'hui / Semaine</b> : lots nourris aujourd'hui, ou le planning de la semaine.</span></li>
-          <li><i class="n">3</i><span><b>Le lot au pré</b> : nom de la parcelle et nombre de jours passés dessus.</span></li>
-          <li><i class="n">4</i><span><b>Rentrer le lot</b> : fin du pâturage, le lot revient en bergerie.</span></li>
-          <li><i class="n">5</i><span><b>Changer de parcelle</b> : l'application propose celle qui s'est reposée le plus longtemps.</span></li>
-          <li><i class="n">6</i><span><b>Modifier la ration</b> (ou <b>Régler la ration</b> la première fois) : choisir le foin, les grains, les granulés… et leurs quantités. La ration est déduite du stock à chaque « Donné ».</span></li>
+          <li><i class="n">2</i><span><b>Tout donné comme prévu</b> : un seul geste note la ration habituelle de tous les lots qui restent à nourrir (pour les lots nourris matin et soir, le repas suivant). Ce qui vient du stock en est retiré. Un bouton « Annuler » apparaît quelques secondes.</span></li>
+          <li><i class="n">3</i><span><b>⋯</b> : les autres actions du lot (voir plus bas).</span></li>
+          <li><i class="n">4</i><span><b>La ration du lot</b>, aliment par aliment, en bottes, sacs ou seaux quand leur poids est connu dans le stock, sinon en kg, avec la part de chaque bête. Dessous : le rythme (chaque jour, matin et soir, ou tous les 2 à 7 jours).</span></li>
+          <li><i class="n">5</i><span><b>Ration automatique</b> : la distribution est notée toute seule aux jours prévus, avec la prochaine date. Un lot sans ration automatique a son bouton <b>Donné</b> (ou <b>Matin · Donné</b> et <b>Soir · Donné</b>).</span></li>
+        </ol>
+        <div class="tip">Si une quantité semble très éloignée de l'appétit estimé du lot (une erreur de saisie, par exemple 0,1 botte au lieu de 1), un encadré orange le signale : <b>Corriger la ration</b> ou <b>C'est voulu</b>. C'est un repère, pas un conseil. Le planning de la semaine s'ouvre avec <b>Voir la semaine →</b> en bas de la page.</div>
+      </div>
+    </div>
+    <div class="screen">
+      <div class="phone" data-img="/guide-img/feeding-menu.jpg" data-pins='[[50,68.2],[50,77],[50,85.8],[50,93.8]]'></div>
+      <div>
+        <h3>Le menu ⋯ d'un lot</h3>
+        <p class="where">Alimentation → Rations → <code>⋯</code> sur la carte d'un lot</p>
+        <ol class="legend">
+          <li><i class="n">1</i><span><b>Changer aujourd'hui</b> : une autre quantité juste pour cette fois, sans toucher la ration habituelle.</span></li>
+          <li><i class="n">2</i><span><b>Modifier la ration habituelle</b> : les aliments, les quantités, le rythme et la ration automatique.</span></li>
+          <li><i class="n">3</i><span><b>Ajouter des animaux</b> dans ce lot.</span></li>
+          <li><i class="n">4</i><span><b>Mettre le lot au pré</b> : choisir la parcelle, la ration passe en pause. Sur la carte du lot au pré : <b>Rentrer</b> (le lot revient en bergerie) ou <b>Changer de parcelle</b> (l'application propose celle qui s'est reposée le plus longtemps).</span></li>
+        </ol>
+        <div class="tip">Le menu propose aussi <b>Annuler la dernière distribution</b> quand une distribution a été notée aujourd'hui (par exemple une ration automatique que vous n'avez pas mise).</div>
+      </div>
+    </div>
+    <div class="screen">
+      <div class="phone" data-img="/guide-img/feeding-rhythm.jpg" data-pins='[[50,29.4],[50,49.5],[50,59],[50,69.2],[50,90.7]]'></div>
+      <div>
+        <h3>Ration habituelle : quoi, à quel rythme, combien</h3>
+        <p class="where">Alimentation → Rations → <code>⋯</code> → Modifier la ration habituelle</p>
+        <ol class="legend">
+          <li><i class="n">1</i><span><b>Que donnez-vous ?</b> : touchez les aliments de votre stock (les produits retirés n'y sont pas). <b>＋ Autre aliment</b> ouvre « J'ai acheté » pour un aliment pas encore en stock, ou permet d'ajouter un aliment produit sur place.</span></li>
+          <li><i class="n">2</i><span><b>Chaque jour</b> (le matin, le soir ou les deux : la quantité est alors partagée en deux repas) ou <b>Plusieurs jours</b>.</span></li>
+          <li><i class="n">3</i><span><b>La ration dure combien de jours ?</b> De 2 à 7. Exemple : une botte mise le dimanche qui dure toute la semaine → 7.</span></li>
+          <li><i class="n">4</i><span><b>Je la remets le</b> : le jour de la remise. L'application en déduit la prochaine fois.</span></li>
+          <li><i class="n">5</i><span><b>Combien pour tout le lot</b>, par jour ou pour toute la période, en bottes (ou sacs, seaux) ou en kg. Touchez le chiffre pour le taper. Dessous : l'équivalent en kg et la part de chaque bête par jour.</span></li>
         </ol>
       </div>
     </div>
     <div class="screen">
-      <div class="phone" data-img="/guide-img/ration-age.jpg" data-pins='[[50,13.2],[50,29],[50,40.7],[50,78.7]]'></div>
+      <div class="phone" data-img="/guide-img/feeding-auto.jpg" data-pins='[[84.9,53],[50,74.5]]'></div>
       <div>
-        <h3>Ration : pour tout le lot, ou adultes / jeunes</h3>
-        <p class="where">Alimentation → Rations → <code>Modifier la ration</code> d'un lot qui a des jeunes</p>
+        <h3>Ration automatique et résumé</h3>
+        <p class="where">Même écran, plus bas</p>
         <ol class="legend">
-          <li><i class="n">1</i><span><b>Pour tout le lot ou Adultes / Jeunes</b>, aliment par aliment. Un jeune a moins de 6 mois (d'après sa date de naissance).</span></li>
-          <li><i class="n">2</i><span><b>Pour tout le lot</b> (le ballot de foin) : l'application estime la part de chacun selon son appétit. Une brebis qui allaite mange environ 3 % de son poids en matière sèche, un agneau de 3 mois sous la mère environ 2,5 % ; avant 3 semaines il vit du lait.</span></li>
+          <li><i class="n">1</i><span><b>Ration automatique</b> : la ration est notée comme donnée aux jours prévus, sans rien toucher, et le stock baisse tout seul. Vous pouvez toujours annuler une distribution (menu ⋯).</span></li>
+          <li><i class="n">2</i><span><b>En résumé</b> : la ration en une phrase, et combien de temps dure le stock à ce rythme.</span></li>
+        </ol>
+        <div class="tip">Au-dessus, une ligne verte, beige ou orange compare la matière sèche de la ration à l'appétit estimé du lot. C'est une estimation, pas une prescription.</div>
+      </div>
+    </div>
+    <div class="screen">
+      <div class="phone" data-img="/guide-img/ration-age.jpg" data-pins='[[50,46.7],[50,55.5],[50,64.2],[50,69]]'></div>
+      <div>
+        <h3>Plus de précision : pour tout le lot, ou adultes / jeunes</h3>
+        <p class="where">Ration habituelle → sous un aliment, <code>Plus de précision</code></p>
+        <ol class="legend">
+          <li><i class="n">1</i><span><b>Pour tout le lot ou Adultes / Jeunes</b>, aliment par aliment. Un jeune a moins de 6 mois (d'après sa date de naissance). En « Adultes / Jeunes », vous donnez la quantité par adulte, et pour les jeunes « par jeune » ou « pour les 2 » ; elles sont reprises telles quelles.</span></li>
+          <li><i class="n">2</i><span><b>Pour tout le lot</b> (la botte de foin) : l'application estime la part de chacun selon son appétit. Une brebis qui allaite mange environ 3 % de son poids en matière sèche, un agneau de 3 mois sous la mère environ 2,5 % ; avant 3 semaines il vit du lait.</span></li>
           <li><i class="n">3</i><span><b>Valeur nutritive (option)</b> : choisissez l'aliment le plus proche (foin de luzerne, luzerne fraîche, pangola, glyricidia, orge, granulés…) ou entrez les chiffres de votre analyse.</span></li>
-          <li><i class="n">4</i><span><b>Adultes / Jeunes</b> : 500 g par adulte, et pour les jeunes « par jeune » ou « pour les 2 ». Les quantités sont reprises telles quelles.</span></li>
+          <li><i class="n">4</i><span><b>Calculer</b> : combien de jours dure une botte (ou un sac) ; l'application en déduit la quantité par jour.</span></li>
         </ol>
       </div>
     </div>
