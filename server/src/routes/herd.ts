@@ -162,7 +162,7 @@ herdRouter.get('/animals/scene', h(async (c) => {
     .map((p) => ({ ...p, area_ha: p.area_ha === null ? null : Number(p.area_ha), rest_since: iso(p.rest_since),
       rest_days: p.occupation !== 'occupied' && p.rest_since ? Math.max(0, Math.round((Date.parse(t) - Date.parse(iso(p.rest_since)!)) / 86400000)) : null }));
   const fed = (await c.db.query(
-    `select distinct lot_id from feeding_events where farm_id = $1 and start_date = $2 and lot_id is not null and coalesce(source,'manual') <> 'pasture'`, [fid(c), t])).rows.map((r) => r.lot_id);
+    `select distinct lot_id from feeding_events where farm_id = $1 and start_date <= $2 and coalesce(end_date, start_date) >= $2 and lot_id is not null and coalesce(source,'manual') <> 'pasture'`, [fid(c), t])).rows.map((r) => r.lot_id);
   // Litière : déjections estimées des animaux en bergerie (box et infirmerie) depuis le dernier nettoyage
   const cl = (await c.db.query(`select date, kind from barn_cleanings where farm_id = $1 and date <= $2 order by date desc, created_at desc limit 1`, [fid(c), t])).rows[0];
   const mu = (await c.db.query(`select max(date) as d from barn_cleanings where farm_id = $1 and kind = 'mucking' and date <= $2`, [fid(c), t])).rows[0]?.d;

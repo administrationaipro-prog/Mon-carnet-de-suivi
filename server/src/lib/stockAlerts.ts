@@ -6,7 +6,7 @@ import { sendMail, notify } from './mail.js';
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
 export async function itemEstimate(db: Db, item: any, today = todayIso()): Promise<StockEstimate> {
-  const { rows } = await db.query('select type, quantity, date, created_at from stock_movements where item_id = $1', [item.id]);
+  const { rows } = await db.query('select type, quantity, date, created_at, cover_until from stock_movements where item_id = $1', [item.id]);
   return estimateStock(item, rows, today);
 }
 

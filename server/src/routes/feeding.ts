@@ -8,6 +8,7 @@ import { addDays, daysBetween, round } from '../lib/indicators.js';
 import { checkStockAlert, itemEstimate } from '../lib/stockAlerts.js';
 import { animalRation, composition, itemTotalKg, lotShares, type Beast } from '../lib/ration.js';
 import { loadRefSettings } from '../lib/breedRefs.js';
+import { autoDays, dayState, type Give } from '../lib/feedSchedule.js';
 
 /**
  * Alimentation au quotidien : une ration habituelle par lot, « Donné » en un toucher.
@@ -43,7 +44,13 @@ const zPlan = z.object({
   times: z.array(z.enum(TIMES)).min(1).max(2).default(['morning']),
   water: z.boolean().default(false),
   end_date: zDate.nullable().optional(),
+  every_days: z.number().int().min(1).max(7).default(1), // ration pour 1 jour (chaque jour) ou pour 2 à 7 jours
+  anchor_date: zDate.nullable().optional(), // jour de la remise (le rythme repart de ce jour)
+  auto: z.boolean().default(false), // notée comme donnée toute seule aux jours prévus
 });
+const GIVE_SOURCES = `('plan','change','auto')`;
+const iso = (v: any): string | null => (v == null ? null : v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10));
+const schedOf = (p: any) => ({ every: p?.every_days ?? 1, anchor: iso(p?.anchor_date), times: p?.times ?? ['morning'] });
 
 async function getLot(c: Ctx, id: string) {
   if (!isUuid(id)) throw notFound('lot_not_found');
@@ -116,12 +123,13 @@ async function stockSummary(c: Ctx) {
 feedingRouter.get('/feeding/today', h(async (c) => {
   const role = await farmAccess(c, fid(c), 'read');
   const date = c.req.query.date ? parse(zDate, c.req.query.date) : today();
+  const autoN = role === 'owner' || role === 'collaborator' ? (date === today() ? await runAutoGives(c, date) : 0) : 0;
   if (role === 'owner' || role === 'collaborator') await refreshPlanRates(c);
   const [lots, heads, plans, given, stock] = await seq(
     () => c.db.query('select id, name from lots where farm_id = $1 order by name', [fid(c)]),
     () => headsByLot(c),
     () => c.db.query(`select fp.*, pa.name as parcel_name from feeding_plans fp left join parcels pa on pa.id = fp.parcel_id where fp.farm_id = $1`, [fid(c)]),
-    () => c.db.query(`select batch_id, lot_id, source, feed, quantity_kg, cost_eur, stock_item_id, stock_movement_id, created_at
+    () => c.db.query(`select batch_id, lot_id, source, feed, quantity_kg, cost_eur, stock_item_id, stock_movement_id, created_at, meal
                   from feeding_events where farm_id = $1 and start_date = $2 and lot_id is not null and coalesce(source,'manual') <> 'pasture'
                   order by created_at`, [fid(c), date]),
     () => stockSummary(c),
@@ -130,6 +138,11 @@ feedingRouter.get('/feeding/today', h(async (c) => {
   const refs = await loadRefSettings(c.db, fid(c));
   const { by } = compoByLot(herd, date);
   const planBy = new Map(plans.rows.map((p) => [p.lot_id, p]));
+  const gives = await recentGives(c, date);
+  // dernière distribution de la ration (pour une ration de plusieurs jours : ce qui est en place)
+  const lastBy = new Map<string, any>();
+  for (const r of (await c.db.query(`select distinct on (lot_id) lot_id, start_date::text d, source, batch_id from feeding_events
+       where farm_id = $1 and lot_id is not null and source in ${GIVE_SOURCES} and start_date <= $2 order by lot_id, start_date desc, created_at desc`, [fid(c), date])).rows) lastBy.set(r.lot_id, r);
   const noLot = (await c.db.query(`select count(*)::int n from animals where farm_id = $1 and status = 'active' and lot_id is null`, [fid(c)])).rows[0].n;
   const out = lots.rows.filter((l) => heads.get(l.id) || planBy.has(l.id)).map((l) => {
     const p = planBy.get(l.id);
@@ -137,12 +150,15 @@ feedingRouter.get('/feeding/today', h(async (c) => {
     const batch = ev.find((g) => g.batch_id)?.batch_id ?? null;
     return {
       id: l.id, name: l.name, heads: heads.get(l.id) ?? 0, shares: lotShares(by.get(l.id) ?? [], herd, date, refs),
-      plan: p ? { items: p.items, times: p.times, water: p.water, end_date: p.end_date, ended: !!p.end_date && p.end_date < date } : null,
+      plan: p ? { items: p.items, times: p.times, water: p.water, end_date: p.end_date, ended: !!p.end_date && p.end_date < date,
+        every_days: p.every_days ?? 1, anchor_date: iso(p.anchor_date), auto: !!p.auto, updated_at: p.updated_at } : null,
+      day: p && !p.pasture ? { ...dayState(schedOf(p), gives.get(l.id) ?? [], date), last_source: lastBy.get(l.id)?.source ?? null, last_batch: lastBy.get(l.id)?.batch_id ?? null } : null,
       pasture: p?.pasture ? { since: p.pasture_since, day: p.pasture_since ? daysBetween(p.pasture_since, date) + 1 : null, parcel_id: p.parcel_id, parcel_name: p.parcel_name } : null,
-      given: ev.length ? { batch_id: batch, source: ev[0].source ?? 'manual', at: ev[0].created_at, items: ev.map((g) => ({ feed: g.feed, quantity_kg: g.quantity_kg, cost_eur: g.cost_eur, from_stock: !!g.stock_movement_id })) } : null,
+      given: ev.length ? { batch_id: batch, source: ev[0].source ?? 'manual', at: ev[0].created_at, items: ev.map((g) => ({ feed: g.feed, quantity_kg: g.quantity_kg, cost_eur: g.cost_eur, from_stock: !!g.stock_movement_id })),
+        batches: [...new Map(ev.filter((g) => g.batch_id).map((g) => [g.batch_id, { batch_id: g.batch_id, meal: g.meal ?? null, source: g.source, at: g.created_at }])).values()] } : null,
     };
   });
-  return { date, lots: out, no_lot: noLot, stock };
+  return { date, lots: out, no_lot: noLot, stock, auto_given: autoN };
 }));
 
 // ---------- Ration habituelle ----------
@@ -155,14 +171,19 @@ feedingRouter.put('/feeding/plans/:lotId', h(async (c) => {
     if (it.stock_item_id && !items.some((i) => i.id === it.stock_item_id)) throw bad('unknown_stock_item');
     if (it.stock_item_id && it.unit_kg) await c.db.query('update stock_items set unit_kg = $2 where id = $1', [it.stock_item_id, it.unit_kg]);
   }
+  const prev = (await c.db.query('select * from feeding_plans where farm_id = $1 and lot_id = $2', [fid(c), lot.id])).rows[0];
+  const anchor = b.every_days > 1 ? b.anchor_date ?? today() : null;
+  // l'automatique part d'aujourd'hui (rien n'est noté pour les jours passés) ; il repart si le rythme change
+  const same = prev?.auto && prev.every_days === b.every_days && iso(prev.anchor_date) === anchor;
+  const autoSince = b.auto ? (same ? iso(prev.auto_since) ?? today() : today()) : null;
   const clean = b.items.map(({ unit_kg: _u, split, qty_young, nutri, ...it }) => ({
     ...it, stock_item_id: it.stock_item_id ?? null, qty: it.qty ?? null, from_stock: !!it.stock_item_id && it.from_stock,
     split: split ?? 'lot', ...(split === 'age' ? { qty_young: qty_young ?? null } : {}), nutri: nutri ?? null }));
   await c.db.query(
-    `insert into feeding_plans (farm_id, lot_id, items, times, water, end_date, author_id) values ($1,$2,$3,$4,$5,$6,$7)
+    `insert into feeding_plans (farm_id, lot_id, items, times, water, end_date, author_id, every_days, anchor_date, auto, auto_since) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
      on conflict (farm_id, lot_id) do update set items = excluded.items, times = excluded.times, water = excluded.water, end_date = excluded.end_date,
-       author_id = excluded.author_id, updated_at = now()`,
-    [fid(c), lot.id, JSON.stringify(clean), b.times, b.water, b.end_date ?? null, c.user.id]);
+       author_id = excluded.author_id, every_days = excluded.every_days, anchor_date = excluded.anchor_date, auto = excluded.auto, auto_since = excluded.auto_since, updated_at = now()`,
+    [fid(c), lot.id, JSON.stringify(clean), b.every_days > 1 ? ['morning'] : b.times, b.water, b.end_date ?? null, c.user.id, b.every_days, anchor, b.auto, autoSince]);
   await refreshPlanRates(c);
   return (await c.db.query('select * from feeding_plans where farm_id = $1 and lot_id = $2', [fid(c), lot.id])).rows[0];
 }));
@@ -202,7 +223,7 @@ export async function endPasture(c: Ctx, lot: { id: string }, date: string) {
   const end = since && addDays(date, -1) >= since ? addDays(date, -1) : since ?? date;
   await c.db.query(`update feeding_events set end_date = $3 where farm_id = $1 and lot_id = $2 and source = 'pasture' and end_date is null`, [fid(c), lot.id, end]);
   if (plan.parcel_id) await c.db.query(`update parcels set occupation = 'rest', rest_since = $2, lot_id = null where id = $1 and lot_id = $3`, [plan.parcel_id, date, lot.id]);
-  await c.db.query(`update feeding_plans set pasture = false, pasture_since = null, parcel_id = null, updated_at = now() where farm_id = $1 and lot_id = $2`, [fid(c), lot.id]);
+  await c.db.query(`update feeding_plans set pasture = false, pasture_since = null, parcel_id = null, auto_since = case when auto then greatest(coalesce(auto_since, $3::date), $3::date) end, updated_at = now() where farm_id = $1 and lot_id = $2`, [fid(c), lot.id, date]);
   return plan.parcel_id as string | null;
 }
 
@@ -234,10 +255,92 @@ feedingRouter.post('/feeding/plans/:lotId/move', h(async (c) => {
 }));
 
 // ---------- « Donné » ----------
+type GiveOpts = { date: string; items?: (Item & { given?: boolean })[]; source: 'plan' | 'change' | 'auto'; meal: 'morning' | 'evening' | null; note?: string | null };
+/** Distributions passées de la ration d'un lot (14 jours), pour le rythme. */
+async function recentGives(c: Ctx, d: string, lotId?: string): Promise<Map<string, Give[]>> {
+  const r = await c.db.query(
+    `select distinct lot_id, start_date::text d, meal from feeding_events
+      where farm_id = $1 and lot_id is not null and source in ${GIVE_SOURCES} and start_date between $2::date - 14 and $2::date ${lotId ? 'and lot_id = $3' : ''}`,
+    lotId ? [fid(c), d, lotId] : [fid(c), d]);
+  const m = new Map<string, Give[]>();
+  for (const x of r.rows) m.set(x.lot_id, [...(m.get(x.lot_id) ?? []), { date: x.d, meal: x.meal }]);
+  return m;
+}
+/**
+ * Enregistre une distribution : quantité du jour × nombre de jours de la ration (ou la moitié pour un des deux repas),
+ * et retire du stock ce qui en vient.
+ */
+async function doGive(c: Ctx, lot: { id: string; name: string }, plan: any, o: GiveOpts) {
+  const items = (o.items ?? plan?.items ?? []).filter((i: any) => i.given !== false) as Item[];
+  if (!items.length) throw bad('nothing_given');
+  const every = plan?.every_days ?? 1;
+  const times: string[] = plan?.times ?? ['morning'];
+  const meal = every === 1 && times.length > 1 ? o.meal : null;
+  const gives = (await recentGives(c, o.date, lot.id)).get(lot.id) ?? [];
+  const todays = gives.filter((g) => g.date === o.date);
+  if (todays.some((g) => !g.meal || !meal || g.meal === meal)) throw conflict('already_given');
+  const cp = compoByLot(await herdBeasts(c), o.date).compo(lot.id);
+  const heads = cp.heads;
+  if (!heads) throw bad('lot_empty');
+  const factor = every > 1 ? every : meal ? 0.5 : 1;
+  const stock = new Map((await stockItems(c)).map((i) => [i.id, i]));
+  const batch = randomUUID();
+  const label = every > 1 ? `pour ${every} jours` : meal ? (meal === 'evening' ? 'soir' : 'matin') : times.map((t) => (t === 'evening' ? 'soir' : 'matin')).join(' + ');
+  const coverUntil = addDays(o.date, every - 1);
+  const withdrawn: { item_id: string; name: string; unit: string; units: number }[] = [];
+  for (const it of items) {
+    const kg = round(itemTotalKg(it, cp) * factor, 3);
+    const si = it.stock_item_id ? stock.get(it.stock_item_id) : null;
+    if (it.stock_item_id && !si) throw bad('unknown_stock_item');
+    let movement: string | null = null, cost: number | null = null;
+    if (si && it.from_stock && kg > 0) {
+      if (!si.kg_per_unit) throw bad('unit_weight_missing', { item: si.name });
+      const units = round(kg / si.kg_per_unit, 3);
+      movement = (await c.db.query(`insert into stock_movements (farm_id, item_id, type, quantity, date, note, author_id, cover_until) values ($1,$2,'out',$3,$4,$5,$6,$7) returning id`,
+        [fid(c), si.id, units, o.date, `Distribution — ${lot.name}${every > 1 ? ` (${every} jours)` : ''}`, c.user.id, every > 1 ? coverUntil : null])).rows[0].id;
+      cost = si.price_per_unit ? round(units * si.price_per_unit, 2) : null;
+      withdrawn.push({ item_id: si.id, name: si.name, unit: si.unit, units });
+    }
+    await c.db.query(
+      `insert into feeding_events (farm_id, lot_id, feed, quantity_kg, kind, frequency, water, start_date, end_date, cost_eur, note, author_id, batch_id, source, stock_item_id, stock_movement_id, heads, meal, cover_days)
+       values ($1,$2,$3,$4,'distributed',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+      [fid(c), lot.id, it.label, kg, label, plan?.water ? 'à volonté' : null, o.date, every > 1 ? coverUntil : null, cost, kg ? o.note ?? null : (o.note ?? 'à volonté'),
+        c.user.id, batch, o.source, si?.id ?? null, movement, heads, meal, every]);
+  }
+  for (const w of withdrawn) await checkStockAlert(c.db, (await c.db.query('select * from stock_items where id = $1', [w.item_id])).rows[0]);
+  return { batch_id: batch, heads, withdrawn, meal };
+}
+
+/**
+ * Ration automatique : note toute seule les distributions prévues depuis la dernière visite (14 jours au plus),
+ * à leur date. Un lot dont un aliment du stock n'a pas de poids par unité est laissé de côté.
+ */
+export async function runAutoGives(c: Ctx, d = today()) {
+  const plans = (await c.db.query(`select fp.*, l.name as lot_name from feeding_plans fp join lots l on l.id = fp.lot_id
+     where fp.farm_id = $1 and fp.auto and not fp.pasture and jsonb_array_length(fp.items) > 0 and (fp.end_date is null or fp.end_date >= $2)`, [fid(c), d])).rows;
+  if (!plans.length) return 0;
+  const gives = await recentGives(c, d);
+  const stock = new Map((await stockItems(c)).map((i) => [i.id, i]));
+  let n = 0;
+  for (const p of plans) {
+    if ((p.items as Item[]).some((it) => it.from_stock && it.stock_item_id && !stock.get(it.stock_item_id)?.kg_per_unit)) continue;
+    const since = iso(p.auto_since) ?? d;
+    for (const day of autoDays(schedOf(p), gives.get(p.lot_id) ?? [], since, d)) {
+      if (p.end_date && day > iso(p.end_date)!) continue;
+      if (!compoByLot(await herdBeasts(c), day).compo(p.lot_id).heads) continue;
+      await doGive(c, { id: p.lot_id, name: p.lot_name }, p, { date: day, source: 'auto', meal: null });
+      n++;
+    }
+  }
+  if (n) await refreshPlanRates(c);
+  return n;
+}
+
+const zMeal = z.enum(['morning', 'evening']).nullable().optional();
 feedingRouter.post('/feeding/give', h(async (c) => {
   await farmAccess(c, fid(c), 'write');
   const b = parse(z.object({
-    lot_id: z.string().uuid(), date: zDate.optional(),
+    lot_id: z.string().uuid(), date: zDate.optional(), meal: zMeal,
     items: z.array(zItem.extend({ given: z.boolean().default(true) })).max(10).optional(),
     note: zOptText(300),
   }), c.req.body);
@@ -245,39 +348,31 @@ feedingRouter.post('/feeding/give', h(async (c) => {
   if (date > today()) throw bad('date_in_future');
   const lot = await getLot(c, b.lot_id);
   const plan = (await c.db.query('select * from feeding_plans where farm_id = $1 and lot_id = $2', [fid(c), lot.id])).rows[0];
-  const source = b.items ? 'change' : 'plan';
-  const items = (b.items ?? plan?.items ?? []).filter((i: any) => i.given !== false) as Item[];
-  if (!items.length) throw bad('nothing_given');
-  const dup = await c.db.query(`select 1 from feeding_events where farm_id = $1 and lot_id = $2 and start_date = $3 and source in ('plan','change') limit 1`, [fid(c), lot.id, date]);
-  if (dup.rowCount) throw conflict('already_given');
-  const cp = compoByLot(await herdBeasts(c), date).compo(lot.id);
-  const heads = cp.heads;
-  if (!heads) throw bad('lot_empty');
-  const stock = new Map((await stockItems(c)).map((i) => [i.id, i]));
-  const batch = randomUUID();
-  const times = (plan?.times ?? ['morning']).map((t: string) => (t === 'evening' ? 'soir' : 'matin')).join(' + ');
-  const withdrawn: { item_id: string; name: string; unit: string; units: number }[] = [];
-  for (const it of items) {
-    const kg = round(itemTotalKg(it, cp), 3);
-    const si = it.stock_item_id ? stock.get(it.stock_item_id) : null;
-    if (it.stock_item_id && !si) throw bad('unknown_stock_item');
-    let movement: string | null = null, cost: number | null = null;
-    if (si && it.from_stock && kg > 0) {
-      if (!si.kg_per_unit) throw bad('unit_weight_missing', { item: si.name });
-      const units = round(kg / si.kg_per_unit, 3);
-      movement = (await c.db.query(`insert into stock_movements (farm_id, item_id, type, quantity, date, note, author_id) values ($1,$2,'out',$3,$4,$5,$6) returning id`,
-        [fid(c), si.id, units, date, `Distribution — ${lot.name}`, c.user.id])).rows[0].id;
-      cost = si.price_per_unit ? round(units * si.price_per_unit, 2) : null;
-      withdrawn.push({ item_id: si.id, name: si.name, unit: si.unit, units });
-    }
-    await c.db.query(
-      `insert into feeding_events (farm_id, lot_id, feed, quantity_kg, kind, frequency, water, start_date, cost_eur, note, author_id, batch_id, source, stock_item_id, stock_movement_id, heads)
-       values ($1,$2,$3,$4,'distributed',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-      [fid(c), lot.id, it.label, kg, times, plan?.water ? 'à volonté' : null, date, cost, kg ? b.note : (b.note ?? 'à volonté'), c.user.id, batch, source, si?.id ?? null, movement, heads]);
-  }
-  for (const w of withdrawn) await checkStockAlert(c.db, (await c.db.query('select * from stock_items where id = $1', [w.item_id])).rows[0]);
+  const out = await doGive(c, lot, plan, { date, items: b.items, source: b.items ? 'change' : 'plan', meal: b.meal ?? null, note: b.note });
   await refreshPlanRates(c);
-  return { batch_id: batch, heads, withdrawn };
+  return out;
+}));
+
+/** « Tout donné comme prévu » : chaque lot qui attend sa ration (le prochain repas pour les lots à deux repas). */
+feedingRouter.post('/feeding/give-all', h(async (c) => {
+  await farmAccess(c, fid(c), 'write');
+  const date = today();
+  const plans = (await c.db.query(`select fp.*, l.name as lot_name from feeding_plans fp join lots l on l.id = fp.lot_id
+     where fp.farm_id = $1 and not fp.pasture and jsonb_array_length(fp.items) > 0 and (fp.end_date is null or fp.end_date >= $2) order by l.name`, [fid(c), date])).rows;
+  const gives = await recentGives(c, date);
+  const heads = await headsByLot(c);
+  const out: { lot_id: string; lot: string; batch_id: string; meal: string | null; withdrawn: any[] }[] = [];
+  for (const p of plans) {
+    if (!heads.get(p.lot_id)) continue;
+    const st = dayState(schedOf(p), gives.get(p.lot_id) ?? [], date);
+    if (st.state !== 'todo' && st.state !== 'partial') continue;
+    const meal = (p.every_days ?? 1) === 1 && p.times.length > 1 ? (p.times as string[]).find((m) => !st.meals.includes(m)) as 'morning' | 'evening' : null;
+    const r = await doGive(c, { id: p.lot_id, name: p.lot_name }, p, { date, source: 'plan', meal });
+    out.push({ lot_id: p.lot_id, lot: p.lot_name, batch_id: r.batch_id, meal: r.meal, withdrawn: r.withdrawn });
+  }
+  if (!out.length) throw bad('nothing_to_give');
+  await refreshPlanRates(c);
+  return { given: out };
 }));
 
 /** Annule un « Donné » : distributions supprimées et stock remis. */
@@ -286,6 +381,8 @@ feedingRouter.delete('/feeding/give/:batchId', h(async (c) => {
   if (!isUuid(c.req.params.batchId)) throw notFound();
   const ev = (await c.db.query('select * from feeding_events where farm_id = $1 and batch_id = $2', [fid(c), c.req.params.batchId])).rows;
   if (!ev.length) throw notFound();
+  // une distribution automatique annulée n'est pas refaite : l'automatique reprend le lendemain
+  if (ev[0].source === 'auto') await c.db.query(`update feeding_plans set auto_since = greatest(coalesce(auto_since, $3::date + 1), $3::date + 1) where farm_id = $1 and lot_id = $2`, [fid(c), ev[0].lot_id, iso(ev[0].start_date)]);
   for (const e of ev) {
     await recordHistory(c.db, { farmId: fid(c), table: 'feeding_events', recordId: e.id, actor: c.user.id, action: 'delete', before: e });
     await c.db.query('delete from feeding_events where id = $1', [e.id]);
@@ -307,7 +404,7 @@ feedingRouter.get('/feeding/week', h(async (c) => {
     () => c.db.query('select id, name from lots where farm_id = $1 order by name', [fid(c)]),
     () => headsByLot(c),
     () => c.db.query(`select lot_id, (created_at at time zone 'UTC')::date::text as since from feeding_plans where farm_id = $1`, [fid(c)]),
-    () => c.db.query(`select lot_id, start_date, end_date, coalesce(source,'manual') source from feeding_events
+    () => c.db.query(`select lot_id, start_date, end_date, coalesce(source,'manual') source, cover_days from feeding_events
                  where farm_id = $1 and lot_id is not null and start_date <= $3 and coalesce(end_date, case when source = 'pasture' then $3::date else start_date end) >= $2`, [fid(c), start, end]),
     () => c.db.query(`select sum(cost_eur) cost, sum(quantity_kg) kg from feeding_events where farm_id = $1 and to_char(start_date,'YYYY-MM') = $2 and coalesce(source,'manual') <> 'pasture'`, [fid(c), month]),
     () => c.db.query(`select si.id, si.name, si.unit, sum(m.quantity) units, sum(f.cost_eur) cost
@@ -326,6 +423,7 @@ feedingRouter.get('/feeding/week', h(async (c) => {
     days: days.map((d) => {
       const mine = ev.rows.filter((e) => e.lot_id === l.id);
       if (mine.some((e) => e.source !== 'pasture' && e.start_date === d)) return 'given';
+      if (mine.some((e) => e.source !== 'pasture' && (e.cover_days ?? 1) > 1 && e.start_date < d && e.end_date && e.end_date >= d)) return 'covered';
       if (mine.some((e) => e.source === 'pasture' && e.start_date <= d && (!e.end_date || e.end_date >= d))) return 'pasture';
       const from = [first.get(l.id), planned.get(l.id)].filter(Boolean).sort()[0] as string | undefined;
       return d > today() ? 'future' : !from || d < from ? 'before' : 'none';

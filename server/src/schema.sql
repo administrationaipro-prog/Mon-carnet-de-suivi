@@ -1111,6 +1111,19 @@ create policy p_read on feeding_plans for select using (app_can_read(farm_id));
 create policy p_insert on feeding_plans for insert with check (app_can_write(farm_id));
 create policy p_update on feeding_plans for update using (app_can_write(farm_id)) with check (app_can_write(farm_id));
 create policy p_delete on feeding_plans for delete using (app_can_write(farm_id));
+-- Rythme de la ration : chaque jour ou pour 2 à 7 jours (remise un jour fixe), et ration automatique
+alter table feeding_plans add column if not exists every_days smallint not null default 1;
+alter table feeding_plans drop constraint if exists feeding_plans_every_days_check;
+alter table feeding_plans add constraint feeding_plans_every_days_check check (every_days between 1 and 7);
+alter table feeding_plans add column if not exists anchor_date date;
+alter table feeding_plans add column if not exists auto boolean not null default false;
+alter table feeding_plans add column if not exists auto_since date;
+alter table feeding_events add column if not exists meal text;
+alter table feeding_events drop constraint if exists feeding_events_meal_check;
+alter table feeding_events add constraint feeding_events_meal_check check (meal is null or meal in ('morning','evening'));
+alter table feeding_events add column if not exists cover_days smallint;
+-- une sortie de stock pour plusieurs jours : la consommation n'est pas extrapolée avant la fin de la période
+alter table stock_movements add column if not exists cover_until date;
 
 -- ===================== Concours des jeunes (croissance 0–90 jours) =====================
 alter table files drop constraint if exists files_kind_check;

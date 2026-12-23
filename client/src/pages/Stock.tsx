@@ -132,8 +132,8 @@ function rememberSupplier(name: string) { if (!name) return; try { localStorage.
 
 const PRICE_KEY = 'carnet.priceMode';
 const VAT_KEY = 'carnet.vatRate';
-const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
-const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* */ } };
+export const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+export const lsSet = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* */ } };
 /** Taux de TVA proposés selon le territoire (simple raccourci de saisie : le taux reste choisi par l'éleveur, comme sur sa facture). */
 export function vatChoices(territory?: string | null): number[] {
   const tc = (territory ?? '').toUpperCase();
@@ -148,7 +148,7 @@ type Feed = { code: string; category: string; name_fr: string; name_en: string; 
 type Pick = { kind: 'item'; item: any } | { kind: 'feed'; feed: Feed } | { kind: 'free'; name: string };
 
 /** Fiche « J'ai acheté » : achat fait hors boutique (coopérative, voisin, négoce…), choisi dans mes articles ou le catalogue des aliments. */
-function PurchaseSheet({ items, initial, onDone }: { items: any[]; initial?: any; onDone: () => void }) {
+export function PurchaseSheet({ items, initial, onDone }: { items: any[]; initial?: any; onDone: () => void }) {
   const { t, farm, lang, num } = useApp();
   const feeds = useLoad<Feed[]>('/ref/feeds');
   const [pick, setPick] = useState<Pick | null>(initial ? { kind: 'item', item: initial } : null);

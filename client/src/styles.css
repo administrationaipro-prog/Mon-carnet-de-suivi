@@ -930,7 +930,8 @@ html[data-text="xl"] { font-size: 125%; } html[data-text="xl"] body { font-size:
 .fd-dh { text-align: center; font-weight: 700; color: var(--muted); font-size: .8rem; text-transform: uppercase; }
 .fd-ln { font-weight: 700; font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fd-cell { display: grid; place-items: center; height: 2.1rem; border-radius: 9px; font-weight: 800; font-size: .9rem; }
-.fd-cell.given { background: var(--ok-soft); color: var(--ok); }
+.fd-cell.given, .fd-cell.covered { background: var(--ok-soft); color: var(--ok); }
+.fd-cell.covered { opacity: .6; }
 .fd-cell.pasture { background: var(--info-soft); }
 .fd-cell.none { background: var(--danger-soft); color: var(--danger); }
 .fd-cell.future, .fd-cell.before { background: var(--surface-2); color: var(--muted); }
@@ -945,6 +946,73 @@ html[data-text="xl"] { font-size: 125%; } html[data-text="xl"] body { font-size:
 .fd-recent .ic { width: 1.4rem; text-align: center; color: var(--muted); font-weight: 800; }
 .fd-recent .tx { display: grid; flex: 1; min-width: 0; }
 .fd-recent small { color: var(--muted); }
+
+/* Rations simplifiées : aujourd'hui en un geste, menu ⋯, éditeur « pour tout le lot » */
+.fd-hero { display: grid; gap: .65rem; background: var(--hero); color: #fff; border-radius: var(--radius); padding: 1rem 1.05rem; }
+.fd-hero small { opacity: .85; font-size: .85rem; }
+.fd-hero b { display: block; font-size: 1.3rem; font-weight: 800; }
+.fd-dots { display: flex; gap: .35rem; flex-wrap: wrap; justify-content: flex-end; max-width: 45%; }
+.fd-dots i { width: 12px; height: 12px; border-radius: 6px; background: rgba(255,255,255,.3); }
+.fd-dots i.on { background: #6FD39C; }
+.fd-hero .fd-all { background: var(--accent); color: var(--accent-ink); border: 0; min-height: 54px; font-size: 1.1rem; font-weight: 800; }
+.fd-all-sub { text-align: center; }
+.fd-lot-head { display: flex; align-items: center; gap: .7rem; }
+.fd-place { width: 42px; height: 42px; border-radius: 13px; background: var(--primary-soft); display: grid; place-items: center; font-size: 1.25rem; flex: none; }
+.fd-place.out { background: var(--ok-soft); }
+.fd-lot-name { flex: 1; min-width: 0; display: grid; }
+.fd-lot-name small { color: var(--muted); }
+.fd-more { width: 44px; height: 44px; border-radius: 13px; border: 1px solid var(--border); background: var(--surface); font-size: 1.3rem; font-weight: 800; color: var(--text); cursor: pointer; flex: none; }
+.fd-ration { display: grid; gap: .35rem; background: var(--surface-2); border-radius: var(--radius-sm); padding: .65rem .8rem; }
+.fd-item { display: flex; gap: .5rem; align-items: flex-start; }
+.fd-item-tx { display: grid; min-width: 0; }
+.fd-lot > * { min-width: 0; }
+.fd-item small { color: var(--muted); font-size: .8rem; }
+.fd-lot.fd-alert { border: 2px solid var(--mango); }
+.fd-lot.fd-covered, .fd-lot.fd-waiting { opacity: .95; }
+.fd-warn { display: grid; gap: .45rem; background: var(--warn-soft); color: var(--text); border-radius: var(--radius-sm); padding: .65rem .8rem; font-size: .92rem; }
+.fd-note { margin: 0; padding: .6rem .8rem; border-radius: var(--radius-sm); background: var(--surface-2); font-size: .92rem; flex: 1 1 100%; }
+.fd-note.ok { background: var(--ok-soft); color: var(--ok); }
+.fd-note.out { background: var(--ok-soft); color: var(--ok); }
+.fd-actions .fd-meal { border: 2px solid var(--border); }
+.fd-actions .fd-meal.done { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
+button.fd-stock-tile { font: inherit; text-align: left; cursor: pointer; }
+button.fd-stock-tile:disabled { cursor: default; opacity: 1; }
+.fd-week-link { justify-self: center; font-weight: 700; padding: .6rem; }
+.fd-week-back { justify-self: start; }
+.fd-acts { display: grid; gap: .45rem; margin-top: .4rem; }
+.fd-act { display: flex; align-items: center; gap: .8rem; min-height: 60px; padding: .4rem .85rem; border-radius: 16px; border: 1px solid var(--border); background: var(--surface); color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.fd-act > span:last-child { display: grid; }
+.fd-act small { color: var(--muted); }
+.fd-act .ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 1.05rem; flex: none; background: var(--primary-soft); color: var(--primary); }
+.fd-act .ic.blue { background: var(--info-soft); color: var(--info); } .fd-act .ic.green { background: var(--ok-soft); color: var(--ok); } .fd-act .ic.grey { background: var(--surface-2); color: var(--muted); }
+.fd-ed-block { display: grid; gap: .6rem; padding: .85rem; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--border); }
+.fd-ed-block.fd-row { display: grid; justify-content: stretch; background: var(--surface); }
+.fd-editor .fd-ed-block h3 { margin: 0; display: flex; align-items: center; gap: .35rem; text-transform: none; letter-spacing: 0; font-size: 1rem; color: var(--text); }
+.fd-picks { display: flex; flex-wrap: wrap; gap: .45rem; }
+.fd-pick { display: inline-flex; align-items: center; gap: .35rem; min-height: 44px; padding: 0 .85rem; border-radius: 22px; border: 2px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+.fd-pick small { color: var(--muted); font-weight: 500; font-size: .75rem; }
+.fd-pick.on { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+.fd-pick.on::before { content: '✓'; font-weight: 800; }
+.fd-pick.add { border-style: dashed; }
+.fd-pick.add.on::before { content: none; }
+.fd-other-box { display: grid; gap: .5rem; padding: .7rem; border-radius: var(--radius-sm); background: var(--surface-2); }
+.fd-rhythm { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+.fd-days { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .35rem; }
+.fd-wdays { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .25rem; }
+.fd-days button, .fd-wdays button { min-height: 46px; border-radius: 12px; border: 2px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-weight: 800; cursor: pointer; padding: 0; text-transform: capitalize; }
+.fd-wdays button { font-size: .82rem; font-weight: 700; }
+.fd-days button.on, .fd-wdays button.on { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+.fd-lstep { display: flex; align-items: center; gap: .6rem; }
+.fd-lstep button { width: 56px; height: 56px; border-radius: 16px; border: 1px solid var(--border); background: var(--surface-2); font-size: 1.6rem; font-weight: 800; color: var(--primary); cursor: pointer; flex: none; }
+.fd-lstep button:disabled { opacity: .35; }
+.fd-lstep output, .fd-lstep input { flex: 1; min-width: 0; text-align: center; font-size: 1.7rem; font-weight: 800; border: 0; background: none; cursor: text; color: var(--text); }
+.fd-conv { color: var(--muted); text-align: center; }
+.fd-more-box summary { cursor: pointer; font-weight: 700; min-height: 32px; display: flex; align-items: center; }
+details.fd-more-box:not(.fd-ed-block) { border-top: 1px solid var(--border); padding-top: .4rem; }
+.fd-check-line { margin: 0; padding: .6rem .8rem; border-radius: var(--radius-sm); font-size: .9rem; background: var(--ok-soft); color: var(--ok); }
+.fd-check-line.under { background: var(--surface-2); color: var(--text); }
+.fd-check-line.low, .fd-check-line.high { background: var(--warn-soft); color: var(--text); }
+.fd-total > b:first-child { display: block; }
 
 /* ---------- Fiche de cession ---------- */
 .rg-sale.open { border: 2px solid var(--mango); border-radius: 18px; padding: 2px 2px .5rem; background: var(--surface); }
