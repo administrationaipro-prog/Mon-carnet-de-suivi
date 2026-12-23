@@ -217,6 +217,11 @@ try {
     const pick = farmer.getByRole('dialog', { name: 'Herbe de « Morne E2E »' });
     await pick.getByRole('radio', { name: /Star grass/ }).click();
     await pick.getByText(/risquent de s’y étrangler/).waitFor();
+    await pick.getByText('Pour la reconnaître').waitFor();
+    await pick.getByText(/Nœuds de couleur pourpre/).waitFor();
+    await pick.locator('.gr-photo img').scrollIntoViewIfNeeded();
+    await pick.locator('.gr-photo img').evaluate((i) => new Promise((ok, ko) => { const t = setTimeout(() => ko(new Error('la photo du star grass ne s’affiche pas')), 8000); const c = () => { if (i.complete && i.naturalWidth > 100) { clearTimeout(t); ok(); } else setTimeout(c, 100); }; c(); }));
+    await pick.locator('.gr-photo figcaption').getByText(/Wikimedia Commons/).waitFor();
     await shot(farmer, '04d-choisir-herbe');
     await pick.getByRole('button', { name: 'Enregistrer : Star grass' }).click();
     await farmer.getByRole('dialog', { name: 'Morne E2E' }).getByText('Petits ruminants : non').waitFor();

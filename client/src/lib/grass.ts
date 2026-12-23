@@ -8,6 +8,7 @@ export type Forage = {
   small: 'yes' | 'possible' | 'not_recommended' | 'no' | 'cut' | 'unknown'; dry: 'good' | 'medium' | 'low' | null; wet: 'good' | 'medium' | 'low' | null;
   load_fr: string | null; load_en: string | null; rest_days: number | null; rhythm_fr: string | null; rhythm_en: string | null;
   facts_fr: string[]; facts_en: string[]; warn_fr: string | null; warn_en: string | null;
+  look_fr?: string[]; look_en?: string[];
 };
 export type GrassZone = 'young' | 'peak' | 'declining' | 'old';
 export type GrassQ = { days: number; ufl: number; mat: number; cls: 1 | 2 | 3 | 4; zone: GrassZone };

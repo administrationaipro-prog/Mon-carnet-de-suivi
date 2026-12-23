@@ -2250,6 +2250,8 @@ const fr = {
   "fd_cut_w_more": "+{n} sem.",
   "fd_cut_at": "coupé à {n} sem.",
   "fd_nutri_antilles": "Valeurs mesurées en Martinique (INRA-Cemagref, 2003).",
+  'gr_photo_by': 'Photo : {by}, {lic}, Wikimedia Commons', 'gr_photo_big': 'Agrandir la photo', 'gr_photo_small': 'Réduire la photo',
+  'gr_look': 'Pour la reconnaître', 'gr_good_to_know': 'Bon à savoir',
   'err.end_before_start': 'La fin précède le début.', 'err.mail_not_configured': 'Envoi des courriels non configuré.', 'err.followup_before_date': 'Le suivi précède la date de l’événement.', 'err.account_suspended': 'Compte suspendu.',
 };
 
@@ -4484,6 +4486,8 @@ const en: Record<keyof typeof fr, string> = {
   "fd_cut_w_more": "{n}+ wk",
   "fd_cut_at": "cut at {n} wk",
   "fd_nutri_antilles": "Values measured in Martinique (INRA-Cemagref, 2003).",
+  'gr_photo_by': 'Photo: {by}, {lic}, Wikimedia Commons', 'gr_photo_big': 'Enlarge photo', 'gr_photo_small': 'Shrink photo',
+  'gr_look': 'How to recognise it', 'gr_good_to_know': 'Good to know',
   'err.end_before_start': 'End is before start.', 'err.mail_not_configured': 'Email sending not configured.', 'err.followup_before_date': 'Follow-up is before the event date.', 'err.account_suspended': 'Account suspended.',
 };
 
