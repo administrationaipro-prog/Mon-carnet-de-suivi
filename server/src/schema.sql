@@ -1128,6 +1128,15 @@ alter table stock_movements add column if not exists cover_until date;
 alter table stock_items add column if not exists ordered_on date;
 alter table stock_items add column if not exists ordered_until date;
 alter table stock_movements add column if not exists expected numeric(10,3);
+-- Boutique : jours de livraison du fournisseur (ISO 1 = lundi … 7 = dimanche ; vide = tous les jours), dates sans livraison,
+-- qui choisit la date (l'éleveur puis confirmation, ou le fournisseur seul)
+alter table suppliers add column if not exists delivery_weekdays smallint[] not null default '{}';
+alter table suppliers add column if not exists closed_dates date[] not null default '{}';
+alter table suppliers add column if not exists date_mode text not null default 'farmer';
+-- Commande : date souhaitée par l'éleveur, date fixée à la confirmation, article du stock lié
+alter table orders add column if not exists requested_date date;
+alter table orders add column if not exists planned_date date;
+alter table orders add column if not exists stock_item_id uuid references stock_items(id) on delete set null;
 
 -- ===================== Concours des jeunes (croissance 0–90 jours) =====================
 alter table files drop constraint if exists files_kind_check;

@@ -33,8 +33,8 @@ const T: Record<string, Record<Lang, (p: any) => { subject: string; body: string
     en: (p) => ({ subject: `New order: ${p.quantity} × ${p.product}`, body: `Farm “${p.farm}” ordered ${p.quantity} × ${p.product} (${p.supplier}).\nTo process in Administration → Shop: ${config.publicUrl}/admin` }),
   },
   order_status: {
-    fr: (p) => ({ subject: `Votre commande : ${p.statusFr}`, body: `Commande de ${p.quantity} × ${p.product} : ${p.statusFr}.${p.delivery_date ? `\nLivraison : ${fmtFr(p.delivery_date)}.` : ''}${p.note ? `\nMessage : ${p.note}` : ''}\n\nSuivi dans la boutique : ${config.publicUrl}/boutique` }),
-    en: (p) => ({ subject: `Your order: ${p.statusEn}`, body: `Order of ${p.quantity} × ${p.product}: ${p.statusEn}.${p.delivery_date ? `\nDelivery: ${p.delivery_date}.` : ''}${p.note ? `\nMessage: ${p.note}` : ''}\n\nTrack it in the shop: ${config.publicUrl}/boutique` }),
+    fr: (p) => ({ subject: `Votre commande : ${p.statusFr}`, body: `Commande de ${p.quantity} × ${p.product} : ${p.statusFr}.${p.planned_date ? `\nLivraison prévue le ${fmtFr(p.planned_date)}${p.changed ? ' (autre que la date souhaitée)' : ''}.` : ''}${p.delivery_date ? `\nLivraison : ${fmtFr(p.delivery_date)}.` : ''}${p.note ? `\nMessage : ${p.note}` : ''}\n\nSuivi dans la boutique : ${config.publicUrl}/boutique` }),
+    en: (p) => ({ subject: `Your order: ${p.statusEn}`, body: `Order of ${p.quantity} × ${p.product}: ${p.statusEn}.${p.planned_date ? `\nDelivery planned on ${p.planned_date}${p.changed ? ' (not the requested date)' : ''}.` : ''}${p.delivery_date ? `\nDelivery: ${p.delivery_date}.` : ''}${p.note ? `\nMessage: ${p.note}` : ''}\n\nTrack it in the shop: ${config.publicUrl}/boutique` }),
   },
   vet_profile_submitted: {
     fr: (p) => ({ subject: 'Compte vétérinaire à vérifier', body: `${p.name} demande un compte vétérinaire (n° d’inscription à l’Ordre : ${p.ordinal}, ${p.clinic}).\nVérifiez son inscription dans l’annuaire de l’Ordre puis décidez dans Administration → Vétérinaires : ${config.publicUrl}/admin` }),
