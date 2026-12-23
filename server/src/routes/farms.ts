@@ -177,6 +177,9 @@ export async function alerts(c: Ctx, farmId: string, opts: { all?: boolean } = {
   // Stocks à commander
   const items = await c.db.query('select * from stock_items where farm_id = $1 and active', [farmId]);
   for (const it of items.rows) {
+    // commande passée : pas de rappel jusqu'à la livraison prévue (il revient si elle est dépassée)
+    const until = it.ordered_until ? (it.ordered_until instanceof Date ? it.ordered_until.toISOString().slice(0, 10) : String(it.ordered_until).slice(0, 10)) : null;
+    if (it.ordered_on && (!until || until >= t)) continue;
     const est = await itemEstimate(c.db, it, t);
     if (est.status === 'order' || est.status === 'empty')
       out.push({ type: est.status === 'empty' ? 'stock_empty' : 'stock_low', item_id: it.id, animal: it.name, qty: est.estimated, unit: it.unit, due_date: est.rupture_date ?? t });

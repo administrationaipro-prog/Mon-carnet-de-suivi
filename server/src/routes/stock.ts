@@ -5,7 +5,7 @@ import { bad, conflict, notFound } from '../lib/errors.js';
 import { audit } from '../lib/audit.js';
 import { checkStockAlert, itemEstimate } from '../lib/stockAlerts.js';
 import { sendMail, notify } from '../lib/mail.js';
-import { refreshPlanRates } from './feeding.js';
+import { refreshPlanRates, planConsumption, type Consumer } from './feeding.js';
 
 /** Stocks de l'exploitation et commandes passées dans la boutique (données privées de l'exploitation). */
 export const stockRouter = Router({ mergeParams: true });
@@ -50,19 +50,22 @@ async function checkCatalog(c: Ctx, code: string | null | undefined) {
   if (!code) return;
   if (!(await c.db.query('select 1 from feed_catalog where code = $1', [code])).rowCount) throw bad('unknown_catalog_code');
 }
-async function withEstimate(c: Ctx, item: any) {
+async function withEstimate(c: Ctx, item: any, consumers?: Map<string, Consumer[]>) {
   const product = item.product_id ? (await c.db.query(
     `select p.id, p.name, p.unit, p.price_eur, p.delivery_days, p.reserved_quantity - p.ordered_quantity as remaining, s.name as supplier
        from products p join suppliers s on s.id = p.supplier_id where p.id = $1`, [item.product_id])).rows[0] ?? null : null;
-  return { ...item, estimate: await itemEstimate(c.db, item, today()), product };
+  const last = (await c.db.query(
+    `select date, quantity::float as quantity, expected::float as expected from stock_movements where item_id = $1 and type = 'count' order by date desc, created_at desc limit 1`, [item.id])).rows[0] ?? null;
+  return { ...item, estimate: await itemEstimate(c.db, item, today()), product, last_count: last, consumers: consumers?.get(item.id) ?? [] };
 }
 
 stockRouter.get('/stock', h(async (c) => {
   const role = await farmAccess(c, fid(c), 'read');
-  if (role === 'owner' || role === 'collaborator') await refreshPlanRates(c); // consommation prévue par les rations
+  // consommation prévue par les rations (et qui mange quoi)
+  const consumers = role === 'owner' || role === 'collaborator' ? await refreshPlanRates(c) : (await planConsumption(c)).consumers;
   const { rows } = await c.db.query('select * from stock_items where farm_id = $1 and active order by name', [fid(c)]);
   const out = [];
-  for (const it of rows) out.push(await withEstimate(c, it));
+  for (const it of rows) out.push(await withEstimate(c, it, consumers));
   const rank: Record<string, number> = { empty: 0, order: 1, ok: 2, unknown: 3 };
   return out.sort((a, b) => rank[a.estimate.status] - rank[b.estimate.status] || a.name.localeCompare(b.name));
 }));
@@ -141,14 +144,49 @@ stockRouter.post('/stock/:id/movements', h(async (c) => {
   if (b.type !== 'count' && b.quantity <= 0) throw bad('quantity_not_positive');
   // Prix payé à l'entrée (pour « Mes comptes ») : celui saisi, sinon le prix unitaire de l'article
   const price = b.type === 'in' ? (pr.ttc ?? (it.unit_price !== null && it.unit_price !== undefined ? Number(it.unit_price) : null)) : null;
-  await c.db.query(`insert into stock_movements (farm_id, item_id, type, quantity, date, note, author_id, unit_price, unit_price_ht, vat_rate) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-    [fid(c), it.id, b.type, b.quantity, date, b.note, c.user.id, price, pr.ht, pr.rate]);
+  const expected = b.type === 'count' ? (await itemEstimate(c.db, it, date)).estimated : null;
+  await c.db.query(`insert into stock_movements (farm_id, item_id, type, quantity, date, note, author_id, unit_price, unit_price_ht, vat_rate, expected) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+    [fid(c), it.id, b.type, b.quantity, date, b.note, c.user.id, price, pr.ht, pr.rate, expected]);
+  if (b.type === 'in') await c.db.query('update stock_items set ordered_on = null, ordered_until = null where id = $1', [it.id]);
   if (b.type !== 'out') await c.db.query('update stock_items set last_alert_at = null where id = $1', [it.id]); // alerte réarmée
   if (b.type === 'in' && pr.ttc !== null) // dernier prix payé (TTC) et dernier taux de TVA
     await c.db.query('update stock_items set unit_price = $2, vat_rate = $3 where id = $1', [it.id, Math.round(pr.ttc * 100) / 100, pr.rate]);
   const fresh = (await c.db.query('select * from stock_items where id = $1', [it.id])).rows[0];
   await checkStockAlert(c.db, fresh);
   return withEstimate(c, (await c.db.query('select * from stock_items where id = $1', [it.id])).rows[0]);
+}));
+
+/** « Commande passée » : le rappel se met en pause jusqu'à l'arrivée (« J'ai acheté ») ; ordered=false l'annule. */
+stockRouter.post('/stock/:id/ordered', h(async (c) => {
+  await farmAccess(c, fid(c), 'write');
+  const it = await getItem(c, c.req.params.id as string);
+  const b = parse(z.object({ ordered: z.boolean(), until: zDate.nullable().optional() }), c.req.body);
+  if (b.ordered && b.until && b.until < today()) throw bad('date_in_past');
+  await c.db.query('update stock_items set ordered_on = $2, ordered_until = $3 where id = $1',
+    [it.id, b.ordered ? today() : null, b.ordered ? b.until ?? null : null]);
+  await audit(c.db, { actor: c.user.id, action: b.ordered ? 'stock.ordered' : 'stock.order_cleared', resource: 'stock_item', resourceId: it.id, farmId: fid(c), ip: c.ip });
+  return withEstimate(c, (await c.db.query('select * from stock_items where id = $1', [it.id])).rows[0]);
+}));
+
+/** Inventaire : plusieurs articles comptés d'un coup ; renvoie l'écart avec l'estimation (constat). */
+stockRouter.post('/stock/inventory', h(async (c) => {
+  await farmAccess(c, fid(c), 'write');
+  const b = parse(z.object({ date: zDate.optional(), counts: z.array(z.object({ id: z.string().uuid(), quantity: z.number().min(0).max(1000000) })).min(1).max(200) }), c.req.body);
+  const date = b.date ?? today();
+  if (date > today()) throw bad('date_in_future');
+  if (new Set(b.counts.map((x) => x.id)).size !== b.counts.length) throw bad('duplicate_item');
+  const out = [];
+  for (const x of b.counts) {
+    const it = await getItem(c, x.id);
+    const expected = (await itemEstimate(c.db, it, date)).estimated;
+    await c.db.query(`insert into stock_movements (farm_id, item_id, type, quantity, date, note, author_id, expected) values ($1,$2,'count',$3,$4,$5,$6,$7)`,
+      [fid(c), it.id, x.quantity, date, 'Inventaire', c.user.id, expected]);
+    await c.db.query('update stock_items set last_alert_at = null where id = $1', [it.id]);
+    await checkStockAlert(c.db, (await c.db.query('select * from stock_items where id = $1', [it.id])).rows[0]);
+    out.push({ id: it.id, name: it.name, unit: it.unit, quantity: x.quantity, expected, diff: expected === null ? null : Math.round((x.quantity - expected) * 100) / 100 });
+  }
+  await audit(c.db, { actor: c.user.id, action: 'stock.inventory', resource: 'stock_item', farmId: fid(c), details: { n: out.length }, ip: c.ip });
+  return { date, items: out };
 }));
 
 stockRouter.get('/stock/:id/movements', h(async (c) => {

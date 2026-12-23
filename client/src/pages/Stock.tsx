@@ -6,14 +6,17 @@ import { Card, ErrorMsg, Field, Loading, Modal, Notice, numOrNull, strOrNull, us
 import { Icon } from '../components/Icon';
 import { AlimTabs } from '../components/AlimTabs';
 import { useUndo } from '../components/Undo';
+import { unitWord } from '../lib/units';
 
 export const PRODUCT_CATEGORIES = ['hay', 'grain', 'feed', 'mineral', 'bedding', 'health', 'other'] as const;
 const STATUS_CHIP: Record<string, string> = { ok: 'ok', order: 'warn', empty: 'err', unknown: '' };
 
 /** Formulaire d'article de stock (création ou modification). */
 function ItemForm({ initial, products, onDone, onCancel }: { initial?: any; products: any[]; onDone: () => void; onCancel: () => void }) {
-  const { t, farm } = useApp();
+  const { t, farm, num } = useApp();
   const editing = !!initial;
+  // consommation déjà calculée d'après les rations : pas de saisie à la main
+  const fromPlans = editing && initial.plan_rate_per_day != null && Number(initial.plan_rate_per_day) > 0;
   const s0 = (v: any) => (v === null || v === undefined ? '' : String(v));
   const [f, setF] = useState({
     name: s0(initial?.name), category: initial?.category ?? 'hay', unit: s0(initial?.unit), quantity: '', date: todayIso(),
@@ -24,7 +27,7 @@ function ItemForm({ initial, products, onDone, onCancel }: { initial?: any; prod
   const perKg = /^(kg|kilos?|kilogrammes?)$/i.test(f.unit.trim());
   const s = useSubmit(async () => {
     const body: any = {
-      name: f.name.trim(), category: f.category, unit: f.unit.trim(), consumption_qty: numOrNull(f.consumption_qty), consumption_days: numOrNull(f.consumption_days),
+      name: f.name.trim(), category: f.category, unit: f.unit.trim(), consumption_qty: fromPlans ? numOrNull(s0(initial.consumption_qty)) : numOrNull(f.consumption_qty), consumption_days: fromPlans ? numOrNull(s0(initial.consumption_days)) : numOrNull(f.consumption_days),
       alert_units: numOrNull(f.alert_units) ?? 1, lead_days: Math.round(numOrNull(f.lead_days) ?? 7), product_id: strOrNull(f.product_id),
       // en kg, le poids d'une unité n'a pas de sens : on l'efface
       unit_kg: perKg ? null : numOrNull(f.unit_kg),
@@ -52,6 +55,7 @@ function ItemForm({ initial, products, onDone, onCancel }: { initial?: any; prod
         {!editing && <Field label={t('stock_quantity')} required><input required type="number" min={0} step="0.5" inputMode="decimal" value={f.quantity} onChange={up('quantity')} /></Field>}
         {!editing && <Field label={t('stock_count_date')}><input type="date" max={todayIso()} value={f.date} onChange={up('date')} /></Field>}
       </div>
+      {fromPlans ? <p className="small sk-line info" style={{ margin: 0 }}>{t('sk_rate_from_plans', { q: `${num(Number(initial.plan_rate_per_day), 2)} ${unitWord(f.unit || initial.unit, Number(initial.plan_rate_per_day))}` })}</p> : (
       <fieldset>
         <legend>{t('stock_consumption')}</legend>
         <div className="grid2">
@@ -59,10 +63,10 @@ function ItemForm({ initial, products, onDone, onCancel }: { initial?: any; prod
           <Field label={t('stock_cons_days')}><input type="number" min={0} step="1" inputMode="numeric" value={f.consumption_days} onChange={up('consumption_days')} /></Field>
         </div>
         <p className="small muted" style={{ margin: '.4rem 0 0' }}>{t('stock_consumption_hint')}</p>
-      </fieldset>
+      </fieldset>)}
       <div className="grid2">
-        <Field label={t('stock_alert_units')}><input type="number" min={0} step="0.5" value={f.alert_units} onChange={up('alert_units')} /></Field>
-        <Field label={t('stock_lead_days')}><input type="number" min={0} max={120} value={f.lead_days} onChange={up('lead_days')} /></Field>
+        <Field label={t('sk_lead_label')} hint={t('sk_lead_hint')}><input type="number" min={0} max={120} inputMode="numeric" value={f.lead_days} onChange={up('lead_days')} /></Field>
+        <Field label={t('sk_alert_label', { unit: f.unit.trim() || t('stock_unit_one') })} hint={t('sk_alert_hint')}><input type="number" min={0} step="0.5" inputMode="decimal" value={f.alert_units} onChange={up('alert_units')} /></Field>
       </div>
       {products.length > 0 && (
         <Field label={t('stock_product')}>
@@ -294,23 +298,212 @@ export function PurchaseSheet({ items, initial, onDone }: { items: any[]; initia
   );
 }
 
+type Consumer = { lot_id: string; lot: string; heads: number; every_days: number; per_day: number; per_give: number; auto: boolean; paused: boolean };
+const iso = (v: any): string | null => (v == null ? null : String(v).slice(0, 10));
+const addDaysIso = (d: string, n: number) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const isOrdered = (it: any) => !!it.ordered_on;
+/** Groupe d'urgence : à commander maintenant, bientôt (ou commandé), suffisant. */
+function groupOf(it: any): 'now' | 'soon' | 'ok' {
+  const e = it.estimate;
+  if (isOrdered(it)) return 'soon';
+  if (e.status === 'order' || e.status === 'empty') return 'now';
+  if (e.days_left !== null && e.days_left <= Math.max(14, it.lead_days * 2)) return 'soon';
+  return 'ok';
+}
+function useStockFmt() {
+  const { num, lang } = useApp();
+  const loc = lang === 'en' ? 'en-GB' : 'fr-FR';
+  const qty = (v: number | null, unit: string) => (v === null ? '—' : `${num(v, Number.isInteger(Math.round(v * 10) / 10) ? 0 : 1)} ${unitWord(unit, v)}`);
+  const day = (d: string, wd = true) => new Date(d + 'T12:00:00Z').toLocaleDateString(loc, { ...(wd ? { weekday: 'long' } : {}), day: 'numeric', month: 'short', timeZone: 'UTC' });
+  return { qty, day };
+}
+
+/** « Commandez dès aujourd'hui » / « À commander d'ici samedi 26 déc. » / « En commande ». */
+function OrderLine({ it }: { it: any }) {
+  const { t } = useApp();
+  const { day } = useStockFmt();
+  const e = it.estimate;
+  if (isOrdered(it)) return <p className="sk-line info">{iso(it.ordered_until) ? t('sk_ordered_until', { date: day(iso(it.ordered_until)!) }) : t('sk_ordered')}</p>;
+  if (e.status === 'empty') return <p className="sk-line warn"><b>{t('sk_empty')}</b></p>;
+  if (e.status !== 'order' || !e.order_by) return e.status === 'order' ? <p className="sk-line warn"><b>{t('sk_order_low')}</b></p> : null;
+  const today = todayIso();
+  if (e.order_by <= today) return <p className="sk-line warn"><b>{t('sk_order_now')}</b> {t('sk_order_now_why', { n: it.lead_days, date: day(e.rupture_date, false) })}</p>;
+  return <p className="sk-line warn">{t('sk_order_by', { date: day(e.order_by) })}</p>;
+}
+
+function Bar({ it, light }: { it: any; light?: boolean }) {
+  const e = it.estimate;
+  const horizon = 30;
+  const w = e.days_left === null ? 0 : Math.min(100, (e.days_left / horizon) * 100);
+  const lead = Math.min(100, (it.lead_days / horizon) * 100);
+  const g = groupOf(it);
+  return (
+    <span className={`sk-bar${light ? ' light' : ''}`} aria-hidden>
+      <span className={`sk-fill ${e.status === 'empty' || g === 'now' ? 'now' : g}`} style={{ width: `${w}%` }} />
+      <span className="sk-lead" style={{ left: `${lead}%` }} />
+    </span>
+  );
+}
+
+/** Fiche d'un article : quantité, deux gestes, « Commande passée », qui le mange, dernier inventaire. */
+function ItemSheet({ it, canWrite, onBuy, onCount, onOut, onEdit, onHistory, onRetire, onChanged }: {
+  it: any; canWrite: boolean; onBuy: () => void; onCount: () => void; onOut: () => void; onEdit: () => void; onHistory: () => void; onRetire: () => void; onChanged: () => void;
+}) {
+  const { t, farm, num, lang } = useApp();
+  const { qty, day } = useStockFmt();
+  const [menu, setMenu] = useState(false);
+  const [orderForm, setOrderForm] = useState(false);
+  const [until, setUntil] = useState(addDaysIso(todayIso(), it.lead_days || 7));
+  const e = it.estimate;
+  const kg = it.unit_kg != null && e.estimated !== null ? Number(it.unit_kg) * e.estimated : null;
+  const ordered = isOrdered(it);
+  const order = useSubmit(async (on: boolean) => {
+    await post(`/farms/${farm!.id}/stock/${it.id}/ordered`, on ? { ordered: true, until: until || null } : { ordered: false });
+    setOrderForm(false); onChanged();
+  });
+  const consumers: Consumer[] = it.consumers ?? [];
+  const total = consumers.filter((x) => !x.paused).reduce((a, x) => a + x.per_day, 0);
+  const lc = it.last_count;
+  return (
+    <div className="stack sk-sheet">
+      <div className="sk-head">
+        <span className="st-ic" aria-hidden>{CAT_EMOJI[it.category] ?? '📦'}</span>
+        <span className="sk-head-tx">
+          <small>{[it.unit_kg != null ? t('sk_unit_kg', { unit: it.unit, kg: num(Number(it.unit_kg), 1) }) : null, it.unit_price != null ? t('sk_last_price', { p: Number(it.unit_price).toLocaleString(lang === 'en' ? 'en-GB' : 'fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }) : null, it.product?.supplier].filter(Boolean).join(' · ')}</small>
+        </span>
+        <button type="button" className="icon-btn" aria-label={t('sk_more', { name: it.name })} aria-expanded={menu} onClick={() => setMenu((m) => !m)}>⋯</button>
+      </div>
+      {menu && (
+        <div className="sk-menu" role="group" aria-label={t('sk_more', { name: it.name })}>
+          {canWrite && <button type="button" onClick={onOut}>{t('sk_m_out')}</button>}
+          <Link to={it.product_id ? `/boutique?product=${it.product_id}` : `/boutique?category=${it.category}`}>{t('sk_m_shop')}</Link>
+          {canWrite && <button type="button" onClick={onEdit}>{t('sk_m_edit')}</button>}
+          <button type="button" onClick={onHistory}>{t('stock_history')}</button>
+          {canWrite && <button type="button" className="danger" onClick={onRetire}>{t('al_retire')}</button>}
+        </div>
+      )}
+      <section className="sk-qty-card">
+        <div className="row between" style={{ alignItems: 'baseline' }}>
+          <span><b className="sk-big">{qty(e.estimated, it.unit)}</b>{kg !== null && it.unit_kg != 1 && <small className="muted"> ≈ {num(kg, 0)} kg</small>}</span>
+          {e.days_left !== null && <b className={`sk-days ${groupOf(it)}`}>{t('sk_days', { n: num(e.days_left, 0) })}</b>}
+        </div>
+        {e.days_left !== null && <Bar it={it} />}
+        <small className="muted">{e.rupture_date ? t('sk_rupture', { date: day(e.rupture_date), n: it.lead_days }) : t('stock_no_rate')}</small>
+        <OrderLine it={it} />
+      </section>
+      {canWrite && (
+        <>
+          <div className="sk-two">
+            <button type="button" className="btn primary" onClick={onBuy}>{ordered ? t('sk_arrived') : t('al_buy')}</button>
+            <button type="button" className="btn sk-outline" onClick={onCount}>{t('al_count')}</button>
+          </div>
+          {ordered
+            ? <button type="button" className="btn ghost small" disabled={order.busy} onClick={() => order.run(false)}>{t('sk_order_cancel')}</button>
+            : !orderForm
+              ? <button type="button" className="btn sk-dashed" onClick={() => setOrderForm(true)}>{t('sk_order_placed')}</button>
+              : (
+                <form className="sk-order-form" onSubmit={(ev) => { ev.preventDefault(); order.run(true); }}>
+                  <Field label={t('sk_order_until')} hint={t('sk_order_until_hint')}><input type="date" min={todayIso()} value={until} onChange={(ev) => setUntil(ev.target.value)} /></Field>
+                  <div className="row"><button className="btn primary small" disabled={order.busy}>{t('sk_order_save')}</button><button type="button" className="btn small" onClick={() => setOrderForm(false)}>{t('cancel')}</button></div>
+                </form>
+              )}
+          <ErrorMsg error={order.error} />
+        </>
+      )}
+      <section className="sk-eaters" aria-label={t('sk_eaters')}>
+        <h3>{t('sk_eaters')}</h3>
+        {consumers.length ? (
+          <>
+            {consumers.map((x) => (
+              <Link key={x.lot_id} to="/feeding" className="sk-eater">
+                <span><b>{x.lot}</b> · {t(x.heads === 1 ? 'fd_head_1' : 'fd_heads', { n: x.heads })}{x.paused ? ` · ${t('sk_paused')}` : ''}</span>
+                <span>{x.every_days > 1 ? t('sk_per_days', { q: qty(x.per_give, it.unit), n: x.every_days }) : t('sk_per_day', { q: qty(x.per_day, it.unit) })} →</span>
+              </Link>
+            ))}
+            <div className="sk-eater total"><span>{t('sk_total')}</span><span>{t('sk_per_day', { q: `≈ ${qty(Math.round(total * 100) / 100, it.unit)}` })}</span></div>
+            <small className="muted">{t('sk_eaters_note')}</small>
+          </>
+        ) : <small className="muted">{it.consumption_qty ? t('stock_consumption_line', { qty: num(it.consumption_qty, 2), unit: it.unit, days: num(it.consumption_days, 0) }) : t('sk_no_eaters')}</small>}
+      </section>
+      {lc && (
+        <p className="sk-last small">{lc.expected === null || lc.expected === undefined
+          ? t('sk_last_count', { date: day(iso(lc.date)!, false), q: qty(lc.quantity, it.unit) })
+          : Math.abs(lc.quantity - lc.expected) < 0.05
+            ? t('sk_last_count_same', { date: day(iso(lc.date)!, false), q: qty(lc.quantity, it.unit) })
+            : t(lc.quantity < lc.expected ? 'sk_last_count_less' : 'sk_last_count_more', { date: day(iso(lc.date)!, false), q: qty(lc.quantity, it.unit), e: qty(lc.expected, it.unit), d: qty(Math.round(Math.abs(lc.quantity - lc.expected) * 10) / 10, it.unit) })}</p>
+      )}
+    </div>
+  );
+}
+
+/** Inventaire : tous les articles d'un coup, avec − / + ; seuls ceux touchés sont enregistrés. */
+function Inventory({ items, onDone }: { items: any[]; onDone: (n: number) => void }) {
+  const { t, farm, num } = useApp();
+  const { qty } = useStockFmt();
+  const stepOf = (it: any) => (/^(kg|kilos?)$/i.test(it.unit) ? 1 : 0.5);
+  const start = (it: any) => { const st = stepOf(it); const e = it.estimate.estimated ?? 0; return Math.round(e / st) * st; };
+  const [q, setQ] = useState<Record<string, number>>(() => Object.fromEntries(items.map((it) => [it.id, start(it)])));
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [typing, setTyping] = useState<string | null>(null);
+  const set = (id: string, v: number) => { setQ((x) => ({ ...x, [id]: Math.max(0, Math.round(v * 100) / 100) })); setTouched((x) => ({ ...x, [id]: true })); };
+  const changed = items.filter((it) => touched[it.id]);
+  const s = useSubmit(async () => {
+    await post(`/farms/${farm!.id}/stock/inventory`, { counts: changed.map((it) => ({ id: it.id, quantity: q[it.id] })) });
+    onDone(changed.length);
+  });
+  return (
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); s.run(); }}>
+      <p className="small muted" style={{ margin: 0 }}>{t('sk_inv_intro')}</p>
+      {items.map((it) => {
+        const v = q[it.id], est = it.estimate.estimated;
+        const diff = est === null ? null : Math.round((v - est) * 10) / 10;
+        return (
+          <article key={it.id} className={`sk-inv${touched[it.id] ? ' on' : ''}`}>
+            <div className="row between" style={{ alignItems: 'baseline', gap: '.5rem' }}>
+              <b>{it.name}</b>
+              <small className="muted">{t('sk_inv_est', { q: qty(est, it.unit) })}</small>
+            </div>
+            <div className="sk-step">
+              <button type="button" aria-label={t('sk_inv_minus', { name: it.name })} onClick={() => set(it.id, v - stepOf(it))}>−</button>
+              {typing === it.id
+                ? <input autoFocus type="number" min={0} step="0.1" inputMode="decimal" aria-label={t('sk_inv_count', { name: it.name })} defaultValue={v}
+                    onBlur={(e) => { const n = Number(e.target.value.replace(',', '.')); if (Number.isFinite(n)) set(it.id, n); setTyping(null); }} />
+                : <button type="button" className="sk-step-v" aria-label={t('sk_inv_count', { name: it.name })} onClick={() => setTyping(it.id)}>{qty(v, it.unit)}</button>}
+              <button type="button" aria-label={t('sk_inv_plus', { name: it.name })} onClick={() => set(it.id, v + stepOf(it))}>+</button>
+            </div>
+            {touched[it.id] && diff !== null && Math.abs(diff) >= 0.05 && (
+              <small className={`sk-diff ${diff < 0 ? 'less' : 'more'}`}>{t(diff < 0 ? 'sk_inv_less' : 'sk_inv_more', { q: qty(Math.abs(diff), it.unit) })}</small>
+            )}
+          </article>
+        );
+      })}
+      <small className="muted">{t('sk_inv_note')}</small>
+      <ErrorMsg error={s.error} />
+      <button className="btn primary block" disabled={s.busy || !changed.length}>{changed.length ? t(changed.length === 1 ? 'sk_inv_save_1' : 'sk_inv_save_n', { n: num(changed.length, 0) }) : t('sk_inv_nothing')}</button>
+    </form>
+  );
+}
+
 export function Stock() {
-  const { t, farm, d, num } = useApp();
+  const { t, farm, num } = useApp();
+  const { qty, day } = useStockFmt();
   const [params] = useSearchParams();
   const list = useLoad<any[]>(farm ? `/farms/${farm.id}/stock` : null);
   const products = useLoad<any[]>(farm ? `/shop/products?farm=${farm.id}` : null);
   const [adding, setAdding] = useState(false);
   const [buy, setBuy] = useState<{ item?: any } | null>(null);
-  const [openId, setOpenId] = useState<string | null | undefined>(params.get('item') ?? undefined);
+  const [openId, setOpenId] = useState<string | null>(params.get('item'));
   const [edit, setEdit] = useState<any | null>(null);
   const [mv, setMv] = useState<{ item: any; type: 'count' | 'in' | 'out' } | null>(null);
   const [hist, setHist] = useState<any | null>(null);
-  const [done, setDone] = useState(false);
+  const [inv, setInv] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
   const undo = useUndo();
   // « Je n'en utilise plus » : retiré de la liste (plus de rappel de commande), « Annuler » le remet
   const archive = useSubmit(async (it: any) => {
     const fid = farm!.id;
     await del(`/farms/${fid}/stock/${it.id}`);
+    setOpenId(null);
     list.reload();
     undo({ title: t('al_retired', { name: it.name }), sub: t('al_retired_sub'), undo: async () => { await post(`/farms/${fid}/stock/${it.id}/restore`); list.reload(); } });
   });
@@ -318,83 +511,86 @@ export function Stock() {
   const canWrite = farm.role !== 'referent' && farm.role !== 'vet';
   const prods = products.data ?? [];
   const items = list.data ?? [];
-  const alerts = items.filter((i) => i.estimate.status === 'order' || i.estimate.status === 'empty');
-  // ouvert par défaut : l'article demandé (lien d'alerte) sinon le premier à commander
-  const open = openId === undefined ? alerts[0]?.id ?? null : openId;
-  const summary = (it: any) => {
-    const e = it.estimate;
-    const qty = e.estimated === null ? '—' : `${num(e.estimated, 1)} ${it.unit}`;
-    return e.days_left !== null ? `${qty} · ${t('stock_days_left', { n: num(e.days_left, 0) })}` : qty;
-  };
+  const alerts = items.filter((i) => (i.estimate.status === 'order' || i.estimate.status === 'empty') && !isOrdered(i));
+  const opened = items.find((i) => i.id === openId) ?? null;
+  // autonomie : jusqu'à quand on tient, valeur en réserve
+  const known = items.filter((i) => i.estimate.rupture_date && groupOf(i) !== 'now');
+  const until = known.length ? known.map((i) => i.estimate.rupture_date as string).sort()[0] : null;
+  const priced = items.filter((i) => i.unit_price != null && i.estimate.estimated);
+  const value = priced.reduce((a, i) => a + Number(i.unit_price) * i.estimate.estimated, 0);
+  const bars = items.filter((i) => i.estimate.days_left !== null).sort((a, b) => a.estimate.days_left - b.estimate.days_left).slice(0, 6);
+  const groups = (['now', 'soon', 'ok'] as const).map((g) => ({ g, rows: items.filter((i) => groupOf(i) === g) })).filter((x) => x.rows.length);
   return (
     <div className="stack">
       <AlimTabs alerts={list.data ? alerts.length : undefined} />
-      {canWrite && <button className="btn primary buy-cta" onClick={() => { setDone(false); setBuy({}); }}><Icon name="plus" size={20} />{t('al_buy')}</button>}
-      {done && <Notice kind="ok">{t('al_buy_done')}</Notice>}
-      <div className="row between wrap" style={{ gap: '.4rem' }}>
-        <span className="small muted">{t('al_n_items', { n: items.length })}</span>
-        {canWrite && !adding && <button className="btn small ghost" onClick={() => setAdding(true)}><Icon name="box" size={16} />{t('al_add_existing')}</button>}
-      </div>
-      {adding && <Card title={t('al_add_existing')}><ItemForm products={prods} onDone={() => { setAdding(false); list.reload(); }} onCancel={() => setAdding(false)} /></Card>}
+      {done && <Notice kind="ok">{done}</Notice>}
       <ErrorMsg error={list.error || archive.error} />
-      {list.loading && !list.data ? <Loading /> : !items.length ? (!adding && <Notice>{t('al_empty')}</Notice>) : (
-        <div className="st-list">
-          {items.map((it) => {
-            const e = it.estimate;
-            const horizon = Math.max(30, it.lead_days * 3);
-            const isOpen = open === it.id;
-            const rate = it.consumption_qty ? t('stock_consumption_line', { qty: num(it.consumption_qty, 2), unit: it.unit, days: num(it.consumption_days, 0) })
-              : it.plan_rate_per_day ? t('al_rate_plan', { qty: num(Number(it.plan_rate_per_day), 2), unit: it.unit }) : null;
-            return (
-              <div key={it.id} className={`st-row ${STATUS_CHIP[e.status]}`} data-testid="stock-row">
-                <button type="button" className="st-sum" aria-expanded={isOpen} onClick={() => setOpenId(isOpen ? null : it.id)}>
-                  <span className="st-ic" aria-hidden>{CAT_EMOJI[it.category] ?? '📦'}</span>
-                  <span className="st-main"><b>{it.name}</b><small>{summary(it)}</small></span>
-                  <span className={`chip ${STATUS_CHIP[e.status]}`}>{t(`al_st.${e.status}`)}</span>
-                </button>
-                {isOpen && (
-                  <div className="st-body">
-                    {e.days_left !== null ? (
-                      <>
-                        <div className="meter" style={{ background: 'var(--primary-softer)' }}><span style={{ width: `${Math.min(100, (e.days_left / horizon) * 100)}%`, background: e.status === 'ok' ? 'var(--primary-bright)' : e.status === 'order' ? 'var(--mango)' : 'var(--danger)' }} /></div>
-                        <p className="small" style={{ margin: 0 }}>{t('stock_rupture', { date: d(e.rupture_date) })}{e.status !== 'empty' ? ` · ${t('stock_order_by', { date: d(e.order_by) }).toLowerCase()}` : ''}</p>
-                      </>
-                    ) : <p className="small muted" style={{ margin: 0 }}>{t('stock_no_rate')}</p>}
-                    <div className="row between" style={{ gap: '.4rem', flexWrap: 'nowrap', alignItems: 'center' }}>
-                      <p className="small muted" style={{ margin: 0, minWidth: 0 }}>{[t(`pcat.${it.category}`), it.product?.supplier, rate, it.unit_price != null ? t('hist_price', { ttc: num(Number(it.unit_price), 2), unit: it.unit }) : null].filter(Boolean).join(' · ')}</p>
-                      <span className="row" style={{ gap: '.3rem', flexWrap: 'nowrap' }}>
-                        {canWrite && <button className="icon-btn small" aria-label={t('edit')} onClick={() => setEdit(it)}><Icon name="edit" size={16} /></button>}
-                        <button className="icon-btn small" aria-label={t('stock_history')} onClick={() => setHist(it)}><Icon name="list" size={16} /></button>
-                      </span>
-                    </div>
-                    {canWrite && (
-                      <div className="st-actions">
-                        <button className="btn small primary" onClick={() => { setDone(false); setBuy({ item: it }); }}><Icon name="plus" size={16} />{t('al_buy')}</button>
-                        <button className="btn small" onClick={() => setMv({ item: it, type: 'count' })}>{t('al_count')}</button>
-                        <button className="btn small" onClick={() => setMv({ item: it, type: 'out' })}>{t('al_out')}</button>
-                        <Link className="btn small" to={it.product_id ? `/boutique?product=${it.product_id}` : `/boutique?category=${it.category}`}><Icon name="cart" size={16} />{t('stock_order_btn')}</Link>
-                      </div>
-                    )}
-                    {canWrite && (e.status === 'empty'
-                      ? <div className="st-retire">
-                          <span className="small">{t('al_retire_q')}</span>
-                          <button type="button" className="btn small" disabled={archive.busy} onClick={() => archive.run(it)}><Icon name="trash" size={16} />{t('al_retire')}</button>
-                        </div>
-                      : <button type="button" className="btn ghost small st-retire-link" disabled={archive.busy} onClick={() => { if (window.confirm(t('al_retire_confirm', { name: it.name }))) archive.run(it); }}><Icon name="trash" size={16} />{t('al_retire')}</button>)}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+      {list.loading && !list.data ? <Loading /> : (
+        <>
+          {items.length > 0 && (
+            <section className="sk-hero" aria-label={t('sk_autonomy')}>
+              <small>{t('sk_autonomy')}</small>
+              <b className="sk-hero-t">{alerts.length ? t(alerts.length === 1 ? 'sk_to_order_1' : 'sk_to_order_n', { n: alerts.length }) : until ? t('sk_fine_until', { date: day(until) }) : t('sk_fine')}</b>
+              {(alerts.length > 0 && until) || value > 0 ? <small>{[alerts.length > 0 && until ? t('sk_rest_until', { date: day(until, false) }) : null, value > 0 ? t('sk_value', { v: num(Math.round(value / 10) * 10, 0) }) : null].filter(Boolean).join(' · ')}</small> : null}
+              {bars.length > 0 && (
+                <div className="sk-bars">
+                  {bars.map((i) => (
+                    <div key={i.id} className="sk-bar-row"><span className="sk-bar-name">{i.name}</span><Bar it={i} light /><b>{i.estimate.days_left >= 60 ? t('sk_months', { n: num(Math.floor(i.estimate.days_left / 30), 0) }) : t('sk_d', { n: num(i.estimate.days_left, 0) })}</b></div>
+                  ))}
+                  <small>{t('sk_lead_legend')}</small>
+                </div>
+              )}
+            </section>
+          )}
+          {canWrite && (
+            <div className="sk-two">
+              <button className="btn primary" onClick={() => { setDone(null); setBuy({}); }}><Icon name="plus" size={18} />{t('al_buy')}</button>
+              {items.length > 0 && <button className="btn sk-outline" onClick={() => { setDone(null); setInv(true); }}><Icon name="list" size={18} />{t('sk_inventory')}</button>}
+            </div>
+          )}
+          {!items.length && !adding && <Notice>{t('al_empty')}</Notice>}
+          {groups.map(({ g, rows }) => (
+            <section key={g} className="stack" style={{ gap: '.5rem' }}>
+              <h2 className={`sk-group ${g}`}>{t(`sk_g.${g}`)}</h2>
+              {rows.map((it) => {
+                const e = it.estimate;
+                const eaters = (it.consumers ?? []) as Consumer[];
+                const sub = eaters.length ? `${eaters.map((x) => x.lot).join(', ')} · ${t('sk_per_day', { q: qty(Math.round(eaters.filter((x) => !x.paused).reduce((a, x) => a + x.per_day, 0) * 100) / 100, it.unit) })}` : t(`pcat.${it.category}`);
+                return (
+                  <button key={it.id} type="button" className={`sk-row ${g}`} data-testid="stock-row" onClick={() => setOpenId(it.id)}>
+                    <span className="sk-row-top">
+                      <span className="st-ic" aria-hidden>{CAT_EMOJI[it.category] ?? '📦'}</span>
+                      <span className="sk-row-tx"><b>{it.name}</b><small>{sub}</small></span>
+                      <span className="sk-row-q"><b>{qty(e.estimated, it.unit)}</b><small className={`sk-days ${g}`}>{e.days_left !== null ? (e.days_left >= 60 ? t('sk_about_months', { n: num(Math.floor(e.days_left / 30), 0) }) : t('sk_days', { n: num(e.days_left, 0) })) : t(`al_st.${e.status}`)}</small></span>
+                    </span>
+                    {(g === 'now' || isOrdered(it)) && <OrderLine it={it} />}
+                  </button>
+                );
+              })}
+            </section>
+          ))}
+          {canWrite && !adding && <button type="button" className="btn ghost small" style={{ alignSelf: 'center' }} onClick={() => setAdding(true)}>{t('al_add_existing')}</button>}
+          {adding && <Card title={t('al_add_existing')}><ItemForm products={prods} onDone={() => { setAdding(false); list.reload(); }} onCancel={() => setAdding(false)} /></Card>}
+          <p className="small muted" style={{ margin: 0 }}>{t('stock_intro')}</p>
+        </>
       )}
-      <p className="small muted" style={{ margin: 0 }}>{t('stock_intro')}</p>
-      {buy && <Modal title={buy.item ? `${t('al_buy')} — ${buy.item.name}` : t('al_buy')} onClose={() => setBuy(null)}><PurchaseSheet items={items} initial={buy.item} onDone={() => { setBuy(null); setDone(true); list.reload(); }} /></Modal>}
+      {opened && !buy && !mv && !edit && !hist && (
+        <Modal title={opened.name} onClose={() => setOpenId(null)}>
+          <ItemSheet it={opened} canWrite={canWrite}
+            onBuy={() => { setDone(null); setBuy({ item: opened }); }}
+            onCount={() => setMv({ item: opened, type: 'count' })}
+            onOut={() => setMv({ item: opened, type: 'out' })}
+            onEdit={() => setEdit(opened)} onHistory={() => setHist(opened)}
+            onRetire={() => { if (window.confirm(t('al_retire_confirm', { name: opened.name }))) archive.run(opened); }}
+            onChanged={() => list.reload()} />
+        </Modal>
+      )}
+      {buy && <Modal title={buy.item ? `${t('al_buy')} — ${buy.item.name}` : t('al_buy')} onClose={() => setBuy(null)}><PurchaseSheet items={items} initial={buy.item} onDone={() => { setBuy(null); setDone(t('al_buy_done')); list.reload(); }} /></Modal>}
       {mv && <Modal title={`${t(`mvt.${mv.type}`)} — ${mv.item.name}`} onClose={() => setMv(null)}><MovementForm item={mv.item} type={mv.type} onDone={() => { setMv(null); list.reload(); }} /></Modal>}
+      {inv && <Modal title={t('sk_inventory_title')} onClose={() => setInv(false)}><Inventory items={items} onDone={(n) => { setInv(false); setDone(t(n === 1 ? 'sk_inv_done_1' : 'sk_inv_done_n', { n })); list.reload(); }} /></Modal>}
       {edit && (
         <Modal title={`${t('edit')} — ${edit.name}`} onClose={() => setEdit(null)}>
           <ItemForm initial={edit} products={prods} onDone={() => { setEdit(null); list.reload(); }} onCancel={() => setEdit(null)} />
-          <button className="btn danger small" style={{ marginTop: '1rem' }} onClick={() => { if (window.confirm(`${t('stock_archive')} ?`)) { archive.run(edit); setEdit(null); } }}><Icon name="trash" size={16} />{t('stock_archive')}</button>
         </Modal>
       )}
       {hist && <Modal title={`${t('stock_history')} — ${hist.name}`} onClose={() => setHist(null)}><History item={hist} /></Modal>}
