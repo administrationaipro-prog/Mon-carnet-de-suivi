@@ -376,7 +376,7 @@ function ItemSheet({ it, canWrite, onBuy, onCount, onOut, onEdit, onHistory, onR
       {menu && (
         <div className="sk-menu" role="group" aria-label={t('sk_more', { name: it.name })}>
           {canWrite && <button type="button" onClick={onOut}>{t('sk_m_out')}</button>}
-          <Link to={it.product_id ? `/boutique?product=${it.product_id}` : `/boutique?category=${it.category}`}>{t('sk_m_shop')}</Link>
+          <Link to={it.product_id ? `/boutique?product=${it.product_id}` : `/boutique?category=${it.category}&item=${it.id}`}>{t('sk_m_shop')}</Link>
           {canWrite && <button type="button" onClick={onEdit}>{t('sk_m_edit')}</button>}
           <button type="button" onClick={onHistory}>{t('stock_history')}</button>
           {canWrite && <button type="button" className="danger" onClick={onRetire}>{t('al_retire')}</button>}

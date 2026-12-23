@@ -6,10 +6,19 @@ import { audit } from '../lib/audit.js';
 import { checkStockAlert, itemEstimate } from '../lib/stockAlerts.js';
 import { sendMail, notify } from '../lib/mail.js';
 import { refreshPlanRates, planConsumption, type Consumer } from './feeding.js';
+import { isAllowedDate, rulesOf } from '../lib/delivery.js';
 
 /** Stocks de l'exploitation et commandes passées dans la boutique (données privées de l'exploitation). */
 export const stockRouter = Router({ mergeParams: true });
 const fid = (c: Ctx) => c.req.params.farmId as string;
+const iso = (v: any) => (v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}` : String(v).slice(0, 10));
+
+/** Plus aucune commande en cours pour cet article : « En commande » est levé (le rappel revient si besoin). */
+export async function releaseOrdered(db: Ctx['db'], itemId: string) {
+  const left = (await db.query(`select 1 from orders where stock_item_id = $1 and status in ('requested','confirmed') limit 1`, [itemId])).rows.length;
+  if (!left) await db.query('update stock_items set ordered_on = null, ordered_until = null where id = $1', [itemId]);
+}
+
 const isUuid = (s: unknown) => typeof s === 'string' && /^[0-9a-f-]{36}$/i.test(s);
 export const CATEGORIES = ['hay', 'grain', 'feed', 'mineral', 'bedding', 'health', 'other'] as const;
 
@@ -202,26 +211,47 @@ stockRouter.get('/stock/:id/movements', h(async (c) => {
 stockRouter.get('/orders', h(async (c) => {
   await farmAccess(c, fid(c), 'read');
   const { rows } = await c.db.query(
-    `select o.*, p.name as product_name, p.unit, s.name as supplier_name from orders o join products p on p.id = o.product_id
+    `select o.*, p.name as product_name, p.unit, p.category, p.unit_weight_kg, p.active and s.active as product_active, s.name as supplier_name
+       from orders o join products p on p.id = o.product_id
        join suppliers s on s.id = p.supplier_id where o.farm_id = $1 order by o.created_at desc limit 200`, [fid(c)]);
-  return rows;
+  return rows.map((o) => ({ ...o, requested_date: o.requested_date ? iso(o.requested_date) : null, planned_date: o.planned_date ? iso(o.planned_date) : null,
+    delivery_date: o.delivery_date ? iso(o.delivery_date) : null }));
 }));
 
 stockRouter.post('/orders', h(async (c) => {
   await farmAccess(c, fid(c), 'write');
-  const b = parse(z.object({ product_id: z.string().uuid(), quantity: z.number().int().min(1).max(10000), note: zOptText(500) }), c.req.body);
+  // stock_item_id : article du stock lié (null = « c'est un autre aliment », absent = celui déjà lié au produit)
+  const b = parse(z.object({ product_id: z.string().uuid(), quantity: z.number().int().min(1).max(10000), note: zOptText(500),
+    stock_item_id: z.string().uuid().nullable().optional(), requested_date: zDate.nullable().optional() }), c.req.body);
   const farm = (await c.db.query('select name, territory_code from farms where id = $1', [fid(c)])).rows[0];
   // verrou sur le produit : deux commandes simultanées ne peuvent pas dépasser la réserve
   const { rows } = await c.db.query(
-    `select p.*, s.name as supplier_name from products p join suppliers s on s.id = p.supplier_id
+    `select p.*, s.name as supplier_name, s.delivery_weekdays, s.closed_dates::text[] as closed_dates, s.date_mode
+       from products p join suppliers s on s.id = p.supplier_id
       where p.id = $1 and p.active and s.active for update of p`, [b.product_id]);
   const p = rows[0];
   if (!p || (p.territory_code && p.territory_code !== farm.territory_code)) throw notFound('product_not_found');
   const remaining = p.reserved_quantity - p.ordered_quantity;
   if (b.quantity > remaining) throw conflict('reserve_insufficient', { remaining });
+  // date souhaitée : seulement si l'éleveur choisit, et un jour de livraison du fournisseur après son délai
+  const reqDate = p.date_mode === 'farmer' ? (b.requested_date ?? null) : null;
+  if (reqDate && !isAllowedDate(rulesOf(p, p.delivery_days), today(), reqDate)) throw bad('delivery_date_not_allowed');
+  let itemId: string | null = null;
+  if (b.stock_item_id) {
+    const it = (await c.db.query('select id from stock_items where id = $1 and farm_id = $2 and active', [b.stock_item_id, fid(c)])).rows[0];
+    if (!it) throw notFound('item_not_found');
+    itemId = it.id;
+  } else if (b.stock_item_id === undefined) {
+    itemId = (await c.db.query('select id from stock_items where farm_id = $1 and product_id = $2 and active order by created_at limit 1', [fid(c), p.id])).rows[0]?.id ?? null;
+  }
   const o = (await c.db.query(
-    `insert into orders (farm_id, product_id, quantity, unit_price_eur, note, requested_by) values ($1,$2,$3,$4,$5,$6) returning *`,
-    [fid(c), p.id, b.quantity, p.price_eur, b.note, c.user.id])).rows[0];
+    `insert into orders (farm_id, product_id, quantity, unit_price_eur, note, requested_by, requested_date, stock_item_id) values ($1,$2,$3,$4,$5,$6,$7,$8) returning *`,
+    [fid(c), p.id, b.quantity, p.price_eur, b.note, c.user.id, reqDate, itemId])).rows[0];
+  // l'article du stock passe « En commande » (rappel en pause jusqu'à la livraison) et reste lié au produit
+  if (itemId) await c.db.query(
+    `update stock_items set product_id = coalesce(product_id, $2), ordered_on = $3,
+            ordered_until = case when $4::date is null then ordered_until else greatest(coalesce(ordered_until, $4::date), $4::date) end, last_alert_at = null where id = $1`,
+    [itemId, p.id, today(), reqDate]);
   await c.db.query('update products set ordered_quantity = ordered_quantity + $2 where id = $1', [p.id, b.quantity]);
   await audit(c.db, { actor: c.user.id, action: 'shop.order_created', resource: 'order', resourceId: o.id, farmId: fid(c), details: { product: p.name, quantity: b.quantity }, ip: c.ip });
   const admins = (await c.db.query(`select id, email, lang from users where platform_role = 'admin' and status = 'active'`)).rows;
@@ -241,6 +271,7 @@ stockRouter.post('/orders/:id/cancel', h(async (c) => {
   if (o.status !== 'requested') throw conflict('order_not_cancellable');
   await c.db.query(`update orders set status = 'cancelled', updated_at = now() where id = $1`, [o.id]);
   await c.db.query('update products set ordered_quantity = greatest(0, ordered_quantity - $2) where id = $1', [o.product_id, o.quantity]);
+  if (o.stock_item_id) await releaseOrdered(c.db, o.stock_item_id);
   await audit(c.db, { actor: c.user.id, action: 'shop.order_cancelled', resource: 'order', resourceId: o.id, farmId: fid(c), ip: c.ip });
   return { ok: true };
 }));

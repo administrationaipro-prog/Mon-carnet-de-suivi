@@ -2090,3 +2090,46 @@ input.pm-switch:checked { background: var(--primary); }
 .sk-step input { border: 1px solid var(--border); border-radius: 12px; }
 .sk-diff { border-radius: 10px; padding: .4rem .6rem; }
 .sk-diff.less { background: var(--warn-soft); color: var(--warn); } .sk-diff.more { background: var(--info-soft); color: var(--text); }
+
+/* ---------- Boutique : à commander pour vous, suivi, catalogue, fiche produit */
+.sh-foryou { gap: .55rem; }
+.sh-fy-card { background: rgba(255,255,255,.1); border-radius: 16px; padding: .75rem; display: flex; flex-direction: column; gap: .35rem; }
+.sh-fy-days { color: #FFC79A; font-weight: 700; font-size: .85rem; }
+.sh-fy-btn { background: #fff; color: var(--primary-strong); font-weight: 800; min-height: 48px; justify-content: center; border: none; }
+.sh-order { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: .75rem .85rem; display: flex; flex-direction: column; gap: .5rem; }
+.sh-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+.sh-steps li { display: flex; flex-direction: column; gap: .25rem; color: var(--muted); }
+.sh-steps li > span { height: 6px; border-radius: 3px; background: var(--surface-2); }
+.sh-steps li.done { color: var(--ok); font-weight: 700; }
+.sh-steps li.done > span { background: var(--ok); }
+.sh-cancel { align-self: flex-start; color: var(--danger); }
+.sh-chips { display: flex; gap: .4rem; overflow-x: auto; padding-bottom: 2px; }
+.sh-chips button { min-height: 40px; padding: 0 .9rem; border-radius: 20px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.sh-chips button.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); font-weight: 700; }
+.sh-row { display: flex; align-items: center; gap: .75rem; width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: .7rem .85rem; color: var(--text); font: inherit; cursor: pointer; }
+.sh-row.warn { border-color: var(--mango); }
+.sh-row-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .1rem; }
+.sh-row-tx small { color: var(--muted); }
+.sh-row-q { display: flex; flex-direction: column; align-items: flex-end; flex: none; }
+.sh-row-q b { font-size: 1.05rem; } .sh-row-q small { color: var(--muted); }
+.sh-tag { font-weight: 600; }
+.sh-row-tx .sh-tag.warn { color: var(--warn); } .sh-row-tx .sh-tag.ok { color: var(--ok); } .sh-row-tx .sh-tag.info { color: var(--info); }
+.sh-past { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: .7rem .85rem; }
+.sh-past .sh-row-tx { flex: 1 1 200px; }
+.sh-sheet { gap: .8rem; }
+.sh-facts { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: .8rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem .9rem; font-size: .9rem; }
+.sh-facts small { display: block; color: var(--muted); }
+.sh-facts b { font-size: 1.05rem; }
+.sh-box { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: .8rem; display: flex; flex-direction: column; gap: .55rem; margin: 0; min-width: 0; }
+.sh-box legend { font-weight: 800; padding: 0 .3rem; }
+.sh-choice { display: flex; align-items: center; gap: .6rem; min-height: 48px; padding: .4rem .75rem; border: 2px solid var(--border); border-radius: 12px; cursor: pointer; font-weight: 600; }
+.sh-choice.on { border-color: var(--primary); background: var(--primary-softer); }
+.sh-dates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+.sh-dates button { min-height: 56px; border-radius: 12px; border: 2px solid var(--border); background: var(--surface); color: var(--text); font: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; cursor: pointer; padding: .2rem; }
+.sh-dates button.on { border-color: var(--primary); background: var(--primary-softer); }
+.sh-dates small { color: var(--muted); font-size: .75rem; }
+.sh-cta { min-height: 58px; flex-direction: column; justify-content: center; font-size: 1.05rem; font-weight: 800; gap: 0; }
+.sh-cta small { font-weight: 600; font-size: .8rem; opacity: .9; }
+.sh-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .3rem; max-width: 26rem; }
+.sh-week button { min-height: 46px; border-radius: 12px; border: 2px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-weight: 800; text-transform: uppercase; cursor: pointer; }
+.sh-week button.on { background: var(--primary); border-color: var(--primary); color: var(--primary-ink); }

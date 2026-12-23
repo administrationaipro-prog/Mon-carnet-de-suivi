@@ -327,7 +327,7 @@ try {
     const r = await fetch('/api' + p, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-requested-with': 'carnet' }, body: JSON.stringify(b) });
     return { status: r.status, body: await r.json().catch(() => ({})) };
   }, [path, body]);
-  const sup = (await adminPost('/admin/shop/suppliers', { name: `Coop fourrages ${RUN}`, territory_code: 'MQ' })).body;
+  const sup = (await adminPost('/admin/shop/suppliers', { name: `Coop fourrages ${RUN}`, territory_code: 'MQ', delivery_weekdays: [6], date_mode: 'farmer' })).body;
   const prod = await adminPost('/admin/shop/products', { supplier_id: sup.id, name: `Foin pangola ${RUN}`, category: 'hay', unit: 'botte', unit_weight_kg: 20, price_eur: 9.5, reserved_quantity: 20, delivery_days: 5, territory_code: 'MQ' });
   if (prod.status !== 200) throw new Error('produit non créé : ' + JSON.stringify(prod));
   const ago14 = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
@@ -351,25 +351,60 @@ try {
   await desk.locator('.sk-row', { hasText: 'Foin' }).first().click();
   await desk.getByRole('button', { name: 'Autres actions — Foin' }).click();
   await desk.getByRole('link', { name: 'Commander dans la boutique' }).click();
-  const card = desk.locator('.card', { hasText: `Foin pangola ${RUN}` });
-  await card.waitFor();
-  await card.getByLabel('Quantité').fill('4');
-  await card.getByRole('button', { name: 'Commander' }).click();
-  await expectText(desk, 'Commande envoyée');
-  await expectText(desk, 'Réserve éleveurs : 16 restant(s)');
+  // « À commander pour vous » : l'article du stock et le produit de la boutique, quantité proposée d'après la consommation
+  const fy = desk.locator('.sh-fy-card', { hasText: 'Foin' });
+  await fy.getByText('Proposé : 5 bottes').waitFor(); // 1 botte / 7 jours → ≈ 30 jours = 5 bottes
   await shot(desk, '08d-boutique');
-  // l'administrateur confirme puis livre
+  await fy.getByRole('button', { name: /Voir et commander/ }).click();
+  const shopSheet = desk.getByRole('dialog', { name: `Foin pangola ${RUN}` });
+  // relier le produit à l'article « Foin » du stock (une seule fois), quantité, date souhaitée (le samedi uniquement)
+  await shopSheet.getByText('C’est votre « Foin » du stock ?').waitFor();
+  await shopSheet.getByRole('radio', { name: /^Oui : la livraison s’ajoute à cet article/ }).check();
+  await shopSheet.getByLabel('Quantité', { exact: true }).fill('4');
+  await shopSheet.getByLabel('Quantité', { exact: true }).blur();
+  const wished = shopSheet.getByRole('radiogroup', { name: 'Livraison souhaitée' }).getByRole('radio');
+  if (await wished.count() !== 3) throw new Error('3 dates de livraison attendues');
+  for (const txt of await wished.allInnerTexts()) if (!/^sam\./.test(txt)) throw new Error('date hors des jours du fournisseur : ' + txt);
+  await wished.nth(1).click();
+  const wishedLabel = (await wished.nth(1).locator('b').innerText()).trim();
+  await shot(desk, '08e-boutique-fiche');
+  await shopSheet.getByRole('button', { name: /^Réserver 4 bottes · 38,00 €/ }).click();
+  await expectText(desk, 'Commande envoyée');
+  const oc = desk.getByTestId('order-card').filter({ hasText: `Foin pangola ${RUN}` });
+  await oc.getByText(`Souhaitée ${wishedLabel}`).waitFor();
+  await oc.getByText('En attente de confirmation').waitFor();
+  // le stock passe « En commande » (rappel en pause)
+  await desk.goto(`${BASE}/stock`);
+  await desk.locator('.sk-row', { hasText: 'Foin' }).first().getByText(/En commande · livraison vers le/).waitFor();
+  // l'administrateur confirme avec une autre date (jours du fournisseur), puis livre
   await admin.goto(`${BASE}/admin`);
   await admin.getByRole('tab', { name: 'Boutique' }).click();
   const li = admin.locator('li', { hasText: `4 × Foin pangola ${RUN}` });
+  await li.getByText(/^Date souhaitée :/).waitFor();
   await li.getByRole('button', { name: 'Confirmer' }).click();
+  const cf = admin.getByRole('dialog', { name: 'Confirmer la commande' });
+  const opts = cf.getByRole('radiogroup', { name: 'Date de livraison' }).getByRole('radio');
+  await opts.first().getByText('souhaitée').waitFor();
+  await opts.nth(1).click();
+  const fixedLabel = (await opts.nth(1).locator('b').innerText()).trim();
+  await cf.getByText('Ce n’est pas la date qu’il a souhaitée : il en est prévenu.').waitFor();
+  await cf.getByLabel('Message à l’éleveur (facultatif)').fill('Livraison le matin');
+  await cf.getByRole('button', { name: 'Confirmer' }).click();
+  await cf.waitFor({ state: 'detached' });
+  await li.getByText(/^Livraison fixée le/).waitFor();
+  const mail = await db.query(`select body from outbox_emails where to_email = $1 and subject like 'Votre commande%' order by id desc limit 1`, [FARMER.email]);
+  if (!/Livraison prévue le .*\(autre que la date souhaitée\)/.test(mail.rows[0]?.body ?? '')) throw new Error('courriel de confirmation sans la date fixée : ' + mail.rows[0]?.body);
+  await desk.goto(`${BASE}/boutique`);
+  await oc.getByText(`Livraison ${fixedLabel}`).waitFor();
+  await oc.getByText('« Livraison le matin »').waitFor();
   await li.getByRole('button', { name: 'Marquer livrée' }).click();
   await li.getByText('Livrée').waitFor();
-  // le stock de l'éleveur est crédité
+  // le stock de l'éleveur est crédité sur l'article relié (pas de doublon), « En commande » levé
   await desk.goto(`${BASE}/stock`);
-  const credited = desk.locator('.sk-row', { hasText: `Foin pangola ${RUN}` });
-  await credited.waitFor();
-  if (!(await credited.innerText()).includes('4')) throw new Error('stock non crédité après livraison');
+  if (await desk.locator('.sk-row', { hasText: `Foin pangola ${RUN}` }).count()) throw new Error('doublon créé à la livraison');
+  const credited = desk.locator('.sk-row', { hasText: 'Foin' }).filter({ hasNotText: 'luzerne' }).first();
+  await credited.getByText('5 bottes').waitFor();
+  if (await credited.getByText(/En commande/).count()) throw new Error('« En commande » non levé à la livraison');
   // « J'ai acheté » hors boutique : catalogue des aliments, conditionnement, prix, fournisseur
   await desk.getByRole('button', { name: 'J’ai acheté' }).first().click();
   const buy = desk.locator('.modal');
@@ -456,8 +491,12 @@ try {
   // onglets de la rubrique : Rations | Stock | Boutique
   await desk.locator('.al-tabs').getByRole('link', { name: 'Boutique' }).click();
   await desk.waitForURL(/\/boutique$/);
-  await expectText(desk, 'Livrée');
-  log('Stocks : autonomie, groupe « À commander maintenant », fiche (menu ⋯, commande passée), inventaire avec écart ; boutique : commande, confirmation, livraison et stock crédité ; « J’ai acheté » hors boutique depuis le catalogue des aliments');
+  await desk.getByRole('button', { name: /^Historique des commandes/ }).click();
+  await expectText(desk, 'Livrée le');
+  await desk.getByRole('button', { name: 'Commander à nouveau' }).first().click();
+  await desk.getByRole('dialog', { name: `Foin pangola ${RUN}` }).getByRole('button', { name: /^Réserver 4 bottes/ }).waitFor();
+  await desk.keyboard.press('Escape');
+  log('Stocks : autonomie, groupe « À commander maintenant », fiche (menu ⋯, commande passée), inventaire avec écart ; boutique : à commander pour vous, article relié, date souhaitée (jours du fournisseur), confirmation avec date fixée, livraison sur le bon article, commander à nouveau ; « J’ai acheté » hors boutique depuis le catalogue des aliments');
 
   // suppression de fournisseurs depuis l'administration
   await adminPost('/admin/shop/suppliers', { name: `Doublon ${RUN}` });
@@ -470,7 +509,8 @@ try {
   await admin.getByRole('button', { name: `Supprimer Coop fourrages ${RUN}` }).click();
   await expectText(admin, 'retiré de la boutique et archivé');
   await desk.goto(`${BASE}/boutique`);
-  await expectText(desk, 'Livrée'); // l'historique de commande de l'éleveur est conservé
+  await desk.getByRole('button', { name: /^Historique des commandes/ }).click();
+  await expectText(desk, 'Livrée le'); // l'historique de commande de l'éleveur est conservé
   if (await desk.getByText(`Foin pangola ${RUN}`, { exact: true }).count()) throw new Error('produit archivé encore en vente');
   log('Fournisseurs : suppression définitive (sans commande) et archivage (avec historique)');
 
@@ -1050,7 +1090,7 @@ try {
   await bp.getByRole('button', { name: 'Régler la ration' }).click();
   const fdlg = desk.getByRole('dialog');
   // aliments : ceux du stock, et « Autre aliment » pour ce qui n'y est pas (banane verte produite sur place)
-  await fdlg.locator('.fd-picks').first().getByRole('button', { name: /^Foin [\d,]+ botte$/ }).click();
+  await fdlg.locator('.fd-picks').first().getByRole('button', { name: /^Foin [\d,]+ bottes?$/ }).click();
   await fdlg.getByRole('button', { name: /Autre aliment/ }).click();
   await fdlg.locator('.fd-other-box .fd-pick', { hasText: 'Bananes vertes' }).click();
   if (!(await fdlg.locator('.fd-pick', { hasText: 'Bananes vertes' }).first().locator('svg').count())) throw new Error('la banane verte doit être dessinée (pas l’émoji jaune)');
@@ -1218,7 +1258,7 @@ try {
     const nl = desk.locator('.fd-lot', { hasText: 'Nursery E2E' });
     await nl.getByRole('button', { name: 'Régler la ration' }).click();
     const nd = desk.getByRole('dialog');
-    await nd.locator('.fd-picks').first().getByRole('button', { name: /^Foin [\d,]+ botte$/ }).click();
+    await nd.locator('.fd-picks').first().getByRole('button', { name: /^Foin [\d,]+ bottes?$/ }).click();
     await nd.getByRole('button', { name: /Autre aliment/ }).click();
     await nd.locator('.fd-other-box .fd-pick', { hasText: 'Granulé' }).click();
     // foin pour tout le lot : 1 botte de 20 kg dure 5 jours pour les 4 → partagé selon l'appétit

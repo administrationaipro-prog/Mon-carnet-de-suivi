@@ -5,7 +5,7 @@ import { del, patch, post, put } from '../api';
 import { useApp } from '../state';
 import { Icon } from '../components/Icon';
 import { AdminVets } from './Vet';
-import { Badge, Card, ErrorMsg, Field, Notice, Stat, useLoad, useSubmit } from '../components/ui';
+import { Badge, Card, ErrorMsg, Field, Modal, Notice, Stat, useLoad, useSubmit } from '../components/ui';
 
 const TABS = ['admin_stats', 'users', 'farms_admin', 'admin_vets', 'shop_admin', 'tk_admin_tab', 'referentials', 'settings', 'audit', 'outbox'] as const;
 
@@ -305,6 +305,7 @@ function AdminShop() {
     await post(`/admin/shop/orders/${id}/status`, { status, note: note || undefined });
     orders.reload(); products.reload();
   });
+  const [confirming, setConfirming] = useState<any>(null);
   const emptyP = { id: '', supplier_id: '', name: '', category: 'hay', unit: 'botte', unit_weight_kg: '', price_eur: '', reserved_quantity: '', delivery_days: '7', territory_code: 'MQ', description: '', active: true };
   const [p, setP] = useState<any>(emptyP);
   const sp = useSubmit(async () => {
@@ -314,10 +315,11 @@ function AdminShop() {
     if (p.id) await put(`/admin/shop/products/${p.id}`, body); else await post('/admin/shop/products', body);
     setP(emptyP); products.reload(); suppliers.reload();
   });
-  const emptyS = { id: '', name: '', contact_name: '', phone: '', email: '', territory_code: 'MQ', notes: '', active: true };
+  const emptyS = { id: '', name: '', contact_name: '', phone: '', email: '', territory_code: 'MQ', notes: '', active: true, delivery_weekdays: [] as number[], closed_dates: [] as string[], date_mode: 'farmer', newClosed: '' };
   const [sup, setSup] = useState<any>(emptyS);
   const ss = useSubmit(async () => {
-    const body = { name: sup.name, contact_name: sup.contact_name || null, phone: sup.phone || null, email: sup.email || null, territory_code: sup.territory_code || null, notes: sup.notes || null, active: sup.active };
+    const body = { name: sup.name, contact_name: sup.contact_name || null, phone: sup.phone || null, email: sup.email || null, territory_code: sup.territory_code || null, notes: sup.notes || null, active: sup.active,
+      delivery_weekdays: sup.delivery_weekdays ?? [], closed_dates: sup.closed_dates ?? [], date_mode: sup.date_mode ?? 'farmer' };
     if (sup.id) await put(`/admin/shop/suppliers/${sup.id}`, body); else await post('/admin/shop/suppliers', body);
     setSup(emptyS); suppliers.reload(); products.reload();
   });
@@ -344,8 +346,9 @@ function AdminShop() {
               <div className="row between"><b>{o.quantity} × {o.product_name}</b><Badge kind={ORDER_CHIP[o.status]}>{t(`ordst.${o.status}`)}</Badge></div>
               <div className="small muted">{o.farm_name} ({o.locality ?? o.territory_code}) · {o.requested_by_name ?? '—'} · {d(o.created_at)} · {o.supplier_name}{o.unit_price_eur !== null ? ` · ${num(o.quantity * o.unit_price_eur, 2)} €` : ''}</div>
               {o.note && <div className="small">« {o.note} »</div>}
+              {(o.requested_date || o.planned_date) && <div className="small">{o.planned_date ? t('shop_adm_planned', { date: d(o.planned_date) }) : t('shop_adm_wished', { date: d(o.requested_date) })}</div>}
               <div className="row">
-                {o.status === 'requested' && <button className="btn small primary" disabled={st.busy} onClick={() => st.run(o.id, 'confirmed')}>{t('order_confirm')}</button>}
+                {o.status === 'requested' && <button className="btn small primary" disabled={st.busy} onClick={() => setConfirming(o)}>{t('order_confirm')}</button>}
                 {o.status === 'confirmed' && <button className="btn small primary" disabled={st.busy} onClick={() => st.run(o.id, 'delivered')}>{t('order_deliver')}</button>}
                 {(o.status === 'requested' || o.status === 'confirmed') && <button className="btn small danger" disabled={st.busy} onClick={() => st.run(o.id, 'cancelled')}>{t('order_cancel')}</button>}
               </div>
@@ -410,11 +413,96 @@ function AdminShop() {
             <Field label={t('email')}><input type="email" value={sup.email} onChange={(e) => setSup({ ...sup, email: e.target.value })} /></Field>
             <Field label={t('territory')}><select value={sup.territory_code} onChange={(e) => setSup({ ...sup, territory_code: e.target.value })}>{terrOpts}</select></Field>
           </div>
+          <SupplierDelivery sup={sup} setSup={setSup} />
           {sup.id && <label className="check"><input type="checkbox" checked={sup.active} onChange={(e) => setSup({ ...sup, active: e.target.checked })} /> {t('active')}</label>}
           <ErrorMsg error={ss.error} />
           <div className="row"><button className="btn primary" disabled={ss.busy}>{sup.id ? t('save') : t('add')}</button>{sup.id && <button type="button" className="btn" onClick={() => setSup(emptyS)}>{t('cancel')}</button>}</div>
         </form>
       </Card>
+      {confirming && (
+        <Modal title={t('shop_adm_confirm_t')} onClose={() => setConfirming(null)}>
+          <ConfirmOrder o={confirming} onDone={() => { setConfirming(null); orders.reload(); products.reload(); }} />
+        </Modal>
+      )}
     </div>
+  );
+}
+
+const WEEK = [1, 2, 3, 4, 5, 6, 7];
+const dayName = (lang: string, w: number, style: 'long' | 'narrow' | 'short') => new Date(Date.UTC(2024, 0, w, 12)).toLocaleDateString(lang === 'en' ? 'en-GB' : 'fr-FR', { weekday: style, timeZone: 'UTC' });
+const fmtDay = (lang: string, iso: string) => new Date(iso + 'T12:00:00Z').toLocaleDateString(lang === 'en' ? 'en-GB' : 'fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+/** Jours de livraison d'un fournisseur, dates sans livraison, et qui choisit la date. */
+function SupplierDelivery({ sup, setSup }: { sup: any; setSup: (s: any) => void }) {
+  const { t, lang } = useApp();
+  const ws: number[] = (sup.delivery_weekdays ?? []).map(Number);
+  const closed: string[] = (sup.closed_dates ?? []).map((x: string) => String(x).slice(0, 10));
+  const toggle = (w: number) => setSup({ ...sup, delivery_weekdays: ws.includes(w) ? ws.filter((x) => x !== w) : [...ws, w].sort() });
+  const summary = !ws.length || ws.length === 7 ? t('shop_adm_every_day') : ws.length === 1 ? t('shop_adm_only', { d: dayName(lang, ws[0], 'long') })
+    : t('shop_adm_days', { d: ws.map((w) => dayName(lang, w, 'long')).join(', ') });
+  return (
+    <fieldset className="sh-box">
+      <legend>{t('shop_adm_delivery')}</legend>
+      <div className="sh-week" role="group" aria-label={t('shop_adm_weekdays')}>
+        {WEEK.map((w) => <button key={w} type="button" aria-pressed={ws.includes(w)} aria-label={dayName(lang, w, 'long')} className={ws.includes(w) ? 'on' : ''} onClick={() => toggle(w)}>{dayName(lang, w, 'narrow')}</button>)}
+      </div>
+      <small className="muted">{summary} {t('shop_adm_lead_hint')}</small>
+      <div role="radiogroup" aria-label={t('shop_adm_who')} className="stack-sm">
+        <b>{t('shop_adm_who')}</b>
+        {(['farmer', 'supplier'] as const).map((m) => (
+          <label key={m} className={`sh-choice ${sup.date_mode === m ? 'on' : ''}`}><input type="radio" name="date_mode" checked={sup.date_mode === m} onChange={() => setSup({ ...sup, date_mode: m })} />
+            <span><b>{t(`shop_adm_mode.${m}`)}</b><br /><small className="muted">{t(`shop_adm_mode_hint.${m}`)}</small></span></label>
+        ))}
+      </div>
+      <b>{t('shop_adm_closed')}</b>
+      <div className="row wrap" style={{ gap: '.4rem' }}>
+        {closed.map((c) => (
+          <span key={c} className="chip">{fmtDay(lang, c)}
+            <button type="button" className="btn ghost small" aria-label={t('shop_adm_closed_rm', { date: fmtDay(lang, c) })} onClick={() => setSup({ ...sup, closed_dates: closed.filter((x) => x !== c) })}>✕</button></span>
+        ))}
+      </div>
+      <div className="row">
+        <label className="field inline"><span className="sr-only">{t('shop_adm_closed_add')}</span>
+          <input type="date" aria-label={t('shop_adm_closed_add')} value={sup.newClosed ?? ''} onChange={(e) => setSup({ ...sup, newClosed: e.target.value })} /></label>
+        <button type="button" className="btn small" disabled={!sup.newClosed} onClick={() => setSup({ ...sup, closed_dates: [...new Set([...closed, sup.newClosed])].sort(), newClosed: '' })}>{t('shop_adm_closed_add')}</button>
+      </div>
+      <small className="muted">{t('shop_adm_closed_hint')}</small>
+    </fieldset>
+  );
+}
+
+/** Confirmer une commande : la date souhaitée d'abord, puis les jours de livraison du fournisseur ; une autre date reste possible. */
+function ConfirmOrder({ o, onDone }: { o: any; onDone: () => void }) {
+  const { t, lang, d, num } = useApp();
+  const dates: string[] = o.dates ?? [];
+  const [pick, setPick] = useState<string>(dates[0] ?? '');
+  const [other, setOther] = useState('');
+  const [note, setNote] = useState('');
+  const date = other || pick || null;
+  const s = useSubmit(async () => { await post(`/admin/shop/orders/${o.id}/status`, { status: 'confirmed', planned_date: date, note: note || undefined }); onDone(); });
+  return (
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); s.run(); }}>
+      <div className="sh-box">
+        <b>{o.quantity} × {o.product_name}</b>
+        <small className="muted">{o.farm_name} ({o.locality ?? o.territory_code}) · {d(o.created_at)}</small>
+        <small className="muted">{o.supplier_name}{o.unit_price_eur !== null ? ` · ${num(o.quantity * o.unit_price_eur, 2)} €` : ''}</small>
+        {o.note && <small>« {o.note} »</small>}
+      </div>
+      <b>{t('shop_adm_date')}</b>
+      {dates.length > 0 && (
+        <div className="sh-dates" role="radiogroup" aria-label={t('shop_adm_date')}>
+          {dates.map((x) => (
+            <button key={x} type="button" role="radio" aria-checked={!other && pick === x} className={!other && pick === x ? 'on' : ''} onClick={() => { setPick(x); setOther(''); }}>
+              <b>{fmtDay(lang, x)}</b><small>{x === o.requested_date ? t('shop_adm_wished_tag') : '\u00a0'}</small>
+            </button>
+          ))}
+        </div>
+      )}
+      <label className="field"><span>{t('shop_adm_other')}</span><input type="date" value={other} onChange={(e) => setOther(e.target.value)} /></label>
+      <label className="field"><span>{t('shop_adm_msg')}</span><textarea rows={3} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} /></label>
+      <p className="sk-line info">{date ? t('shop_adm_notice', { date: fmtDay(lang, date) }) + (o.requested_date && date !== o.requested_date ? ` ${t('shop_adm_changed')}` : '') : t('shop_adm_no_date')}</p>
+      <ErrorMsg error={s.error} />
+      <button className="btn primary" disabled={s.busy}>{t('order_confirm')}</button>
+    </form>
   );
 }
