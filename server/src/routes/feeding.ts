@@ -35,6 +35,7 @@ const zItem = z.object({
   nutri: z.object({ // valeur nutritive (facultative) : repère des tables ou analyse de l'éleveur
     ref: z.string().trim().max(20).nullable(),
     ms: z.number().min(5).max(100), ufl: z.number().min(0).max(2), mat: z.number().min(0).max(700),
+    age_w: z.number().int().min(1).max(20).nullable().optional(), // herbe des Antilles : âge de coupe choisi (semaines)
   }).nullable().optional(),
 });
 type Item = z.infer<typeof zItem>;

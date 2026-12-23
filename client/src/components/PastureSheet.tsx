@@ -4,6 +4,8 @@ import { post } from '../api';
 import { useApp } from '../state';
 import { ErrorMsg, Field, Modal, useLoad, useSubmit } from './ui';
 import type { Parcel, Pasture } from './sceneLayout';
+import { grassQuality, fmtUfl } from '../lib/grass';
+import { useForages, forageName } from './GrassSheet';
 
 /** Risques connus quand un lot reste trop longtemps sur la même parcelle (information générale, pas un diagnostic). */
 export const PASTURE_RISKS = ['strongyles', 'cocci', 'fluke', 'myiasis', 'overgrazing'] as const;
@@ -15,7 +17,8 @@ export function PastureSheet({ pastures, parcels, farmId, canWrite, rain7, wet, 
   pastures: Pasture[]; parcels: Parcel[]; farmId: string; canWrite: boolean; rain7: number | null; wet: boolean;
   onClose: () => void; onChanged: () => void;
 }) {
-  const { t, d, num } = useApp();
+  const { t, d, num, lang } = useApp();
+  const forages = useForages();
   const sorted = [...pastures].sort((a, b) => (b.pct ?? -1) - (a.pct ?? -1));
   const [lotId, setLotId] = useState(sorted[0]?.lot_id ?? '');
   const p = sorted.find((x) => x.lot_id === lotId) ?? sorted[0];
@@ -88,6 +91,11 @@ export function PastureSheet({ pastures, parcels, farmId, canWrite, rain7, wet, 
                 <span>{x.name}{x.area_ha ? <small> · {num(x.area_ha, 2)} ha</small> : null}</span>
                 <span className="small">
                   {x.occupation === 'occupied' ? `🐑 ${x.lot_name ?? t('occ.occupied')}` : x.rest_days !== null ? <>{rested(x) ? '✅' : '⏳'} {t('pz_rest_days', { n: x.rest_days })}</> : t(`occ.${x.occupation}`)}
+                  {(() => {
+                    const f = (forages.data ?? []).find((g) => g.key === x.herb);
+                    const q = x.occupation !== 'occupied' ? grassQuality(f, x.rest_days) : null;
+                    return f ? <small className="pt-grass"> · 🌿 {forageName(f, lang)}{q ? ` · ${t(`gr_zone.${q.zone}`)} (${fmtUfl(q.ufl, lang)} UFL)` : ''}</small> : null;
+                  })()}
                 </span>
               </li>
             ))}

@@ -190,6 +190,40 @@ try {
   await farmer.getByPlaceholder('Nom du lot').fill('Engraissement');
   await farmer.getByRole('button', { name: 'Ajouter' }).first().click();
   await expectText(farmer, 'Engraissement');
+  // Herbes des parcelles : herbe choisie, qualité selon les jours de repousse, carte de l'herbe
+  {
+    const ago = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+    const form = farmer.locator('#parcel-form');
+    await form.getByLabel(/^Nom de la parcelle/).fill('Morne E2E');
+    await form.getByLabel(/^Surface/).fill('0.8');
+    await form.getByLabel('Herbe de la parcelle').selectOption({ label: 'Pangola' });
+    await form.getByLabel(/^Occupation/).selectOption({ label: 'Au repos' });
+    await form.getByLabel(/^Au repos depuis/).fill(ago(32));
+    await form.getByRole('button', { name: 'Enregistrer' }).click();
+    const card = farmer.getByTestId('parcel-card').filter({ hasText: 'Morne E2E' });
+    await card.getByText('32 j de repousse').waitFor();
+    for (const x of ['Valeur haute · Classe 1', '0,72 UFL · 112 g']) if (!(await card.innerText()).includes(x)) throw new Error(`carte parcelle : « ${x} » attendu`);
+    await expectText(farmer, 'L’herbe la plus riche : Morne E2E, pangola, 32 jours de repousse');
+    await shot(farmer, '04b-parcelles-herbes');
+    await card.click();
+    const sheet = farmer.getByRole('dialog', { name: 'Morne E2E' });
+    await sheet.getByText('Petits ruminants : oui').waitFor();
+    await sheet.getByLabel('Jours de repousse').fill('50');
+    await sheet.getByText('Herbe âgée : moins d’énergie').waitFor();
+    await sheet.getByText(/Aucun passage enregistré/).waitFor();
+    await sheet.getByText(/1 000 à 1 500 kg de poids vif/).waitFor();
+    await shot(farmer, '04c-fiche-parcelle');
+    await sheet.getByRole('button', { name: /Voir la carte de l’herbe/ }).click();
+    const pick = farmer.getByRole('dialog', { name: 'Herbe de « Morne E2E »' });
+    await pick.getByRole('radio', { name: /Star grass/ }).click();
+    await pick.getByText(/risquent de s’y étrangler/).waitFor();
+    await shot(farmer, '04d-choisir-herbe');
+    await pick.getByRole('button', { name: 'Enregistrer : Star grass' }).click();
+    await farmer.getByRole('dialog', { name: 'Morne E2E' }).getByText('Petits ruminants : non').waitFor();
+    await farmer.getByRole('dialog', { name: 'Morne E2E' }).getByRole('button', { name: 'Fermer' }).click();
+    await card.getByText(/risquent de s’y étrangler/).waitFor();
+    log('Herbes des parcelles : qualité selon la repousse, fiche, carte de l’herbe');
+  }
   await farmer.goto(`${BASE}/feeding`);
   await farmer.getByRole('button', { name: /Autre distribution \(ponctuelle\)/ }).click();
   await farmer.getByLabel(/^Lot/).selectOption({ label: 'Engraissement' });

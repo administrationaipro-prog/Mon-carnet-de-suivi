@@ -1,3 +1,4 @@
+import { FORAGES } from './forages.js';
 /**
  * Valeurs nutritives moyennes (repères) : ms = matière sèche en % du brut, ufl = UFL par kg de MS,
  * mat = matières azotées totales (protéines) en g par kg de MS.
@@ -16,6 +17,16 @@ export type FeedLabel = {
 export type FeedValue = {
   code: string; group: 'hay' | 'fresh' | 'conc'; name_fr: string; name_en: string; ms: number; ufl: number; mat: number; dom?: boolean;
   label?: FeedLabel; est?: ('ms' | 'ufl' | 'mat')[]; // produits du commerce : chiffres absents de l'étiquette = estimés
+  /** Herbes des Antilles : valeurs mesurées selon l'âge de coupe (semaines), la valeur par défaut est celle de 6 semaines. */
+  ages?: { w: number; ufl: number; mat: number }[];
+  src?: 'antilles'; // INRA – Cemagref, Antilles, 2003
+};
+/** Fourrage frais d'après une herbe des Antilles : valeur à 6 semaines (ou à l'âge mesuré le plus proche) et tous les âges mesurés. */
+const grass = (code: string, key: string, name_fr: string, name_en: string): FeedValue => {
+  const f = FORAGES.find((x) => x.key === key)!;
+  const pts = f.points!;
+  const six = pts.find((x) => x.w === 6) ?? pts[Math.min(1, pts.length - 1)];
+  return { code, group: 'fresh', name_fr, name_en, ms: f.ms!, ufl: six.ufl, mat: six.mat, dom: true, src: 'antilles', ages: pts.map((x) => ({ w: x.w, ufl: x.ufl, mat: x.mat })) };
 };
 
 const v = (code: string, group: FeedValue['group'], name_fr: string, name_en: string, ms: number, ufl: number, mat: number, dom = false): FeedValue =>
@@ -36,11 +47,17 @@ export const FEED_VALUES: FeedValue[] = [
   v('HAY_LUZDES', 'hay', 'Luzerne déshydratée', 'Dehydrated alfalfa', 90, 0.65, 180),
   v('HAY_PAILLE', 'hay', 'Paille alimentaire', 'Feeding straw', 88, 0.42, 35),
   v('F_LUZ', 'fresh', 'Luzerne fraîche (verte)', 'Fresh alfalfa (green)', 20, 0.80, 200),
-  v('F_PANGOLA', 'fresh', 'Pangola (frais)', 'Pangola grass, fresh', 25, 0.62, 90, true),
-  v('F_GUINEE', 'fresh', 'Herbe de Guinée (fraîche)', 'Guinea grass, fresh', 25, 0.62, 100, true),
-  v('F_BRACH', 'fresh', 'Brachiaria (frais)', 'Brachiaria, fresh', 27, 0.60, 85, true),
+  grass('F_PANGOLA', 'pangola', 'Pangola (frais)', 'Pangola grass, fresh'),
+  grass('F_GUINEE', 'guinee', 'Herbe de Guinée (fraîche)', 'Guinea grass, fresh'),
+  grass('F_BRACH', 'bdec', 'Brachiaria decumbens (frais)', 'Brachiaria decumbens, fresh'),
+  grass('F_BHUM', 'bhum', 'Brachiaria humidicola (frais)', 'Brachiaria humidicola, fresh'),
+  grass('F_PFOIN', 'petitfoin', 'Petit foin (frais)', 'Petit foin (Dichanthium), fresh'),
+  grass('F_STAR', 'star', 'Star grass (frais)', 'Star grass, fresh'),
+  grass('F_MERKER', 'merker', 'Merker (frais)', 'Elephant grass (Merker), fresh'),
   v('F_CANNE', 'fresh', 'Canne fourragère', 'Forage sugarcane', 28, 0.55, 50, true),
-  v('F_GLYR', 'fresh', 'Feuilles de glyricidia', 'Gliricidia leaves', 25, 0.80, 220, true),
+  { code: 'F_GLYR', group: 'fresh', name_fr: 'Feuilles de glyricidia', name_en: 'Gliricidia leaves', ms: 35, ufl: 0.84, mat: 264, dom: true, src: 'antilles' },
+  { code: 'F_DESMO', group: 'fresh', name_fr: 'Desmodium (frais)', name_en: 'Desmodium, fresh', ms: 25, ufl: 0.65, mat: 181, dom: true, src: 'antilles', est: ['ms'] },
+  { code: 'F_POIS', group: 'fresh', name_fr: 'Pois d’angole (feuilles et gousses)', name_en: 'Pigeon pea (leaves and pods)', ms: 45, ufl: 0.75, mat: 160, dom: true, src: 'antilles', est: ['ufl'] },
   v('F_LEUC', 'fresh', 'Feuilles de leucaena', 'Leucaena leaves', 30, 0.80, 230, true),
   v('F_BANANE', 'fresh', 'Bananes vertes', 'Green bananas', 22, 1.05, 45, true),
   v('F_BAGASSE', 'fresh', 'Bagasse de canne', 'Sugarcane bagasse', 50, 0.30, 20, true),
