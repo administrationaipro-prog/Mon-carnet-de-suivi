@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { del, post, put, todayIso } from '../api';
 import { useApp } from '../state';
 import { Gestations, estimateLambing } from '../components/Gestations';
-import { ParcelSheet, GrassTag, grassVals, useForages, forageName, type ParcelRow } from '../components/GrassSheet';
+import { ParcelSheet, GrassTag, HerbThumb, grassVals, useForages, forageName, type ParcelRow } from '../components/GrassSheet';
 import { grassQuality, gaugePos, smallOk, fmtUfl } from '../lib/grass';
 import { Card, ErrorMsg, Field, Notice, numOrNull, strOrNull, useLoad, useSubmit, downloadUrl, Badge } from '../components/ui';
 
@@ -151,7 +151,7 @@ export function Parcels() {
           return (
             <button key={x.id} type="button" className="gr-card" data-testid="parcel-card" onClick={() => setOpen(x.id)}>
               <span className="row between nowrap"><b className="gr-name">{x.name}</b>{x.area_ha !== null && <small className="muted">{num(Number(x.area_ha), 2)} ha</small>}</span>
-              <span className="gr-line">🌿 <b>{f ? forageName(f, lang) : t('gr_no_herb')}</b> · {x.occupation === 'occupied' ? t('gr_on_lot_nod', { lot: x.lot_name ?? t('occ.occupied') }) : x.rest_days !== null ? t('gr_regrowth', { n: x.rest_days }) : t(`occ.${x.occupation}`)}</span>
+              <span className="gr-line">{f ? <HerbThumb k={f.key} /> : '🌿'} <b>{f ? forageName(f, lang) : t('gr_no_herb')}</b> · {x.occupation === 'occupied' ? t('gr_on_lot_nod', { lot: x.lot_name ?? t('occ.occupied') }) : x.rest_days !== null ? t('gr_regrowth', { n: x.rest_days }) : t(`occ.${x.occupation}`)}</span>
               {q && <>
                 <span className="gr-gauge" aria-hidden="true"><i style={{ left: `${gaugePos(q.days)}%` }} /></span>
                 <span className="row between nowrap small"><GrassTag q={q} /><span>{grassVals(q, t, lang)}</span></span>

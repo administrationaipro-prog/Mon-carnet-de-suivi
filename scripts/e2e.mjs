@@ -217,6 +217,8 @@ try {
     const pick = farmer.getByRole('dialog', { name: 'Herbe de « Morne E2E »' });
     await pick.getByRole('radio', { name: /Star grass/ }).click();
     await pick.getByText(/risquent de s’y étrangler/).waitFor();
+    await pick.getByText('Pour la reconnaître').waitFor();
+    await pick.getByText(/Nœuds de couleur pourpre/).waitFor();
     await shot(farmer, '04d-choisir-herbe');
     await pick.getByRole('button', { name: 'Enregistrer : Star grass' }).click();
     await farmer.getByRole('dialog', { name: 'Morne E2E' }).getByText('Petits ruminants : non').waitFor();
@@ -430,6 +432,7 @@ try {
   if (!/Livraison prévue le .*\(autre que la date souhaitée\)/.test(mail.rows[0]?.body ?? '')) throw new Error('courriel de confirmation sans la date fixée : ' + mail.rows[0]?.body);
   await desk.goto(`${BASE}/boutique`);
   await oc.getByText(`Livraison ${fixedLabel}`).waitFor();
+  if (await desk.getByText('Simulateur d’import de foin').count()) throw new Error('le simulateur d’import est réservé à l’administrateur');
   await oc.getByText('« Livraison le matin »').waitFor();
   await li.getByRole('button', { name: 'Marquer livrée' }).click();
   await li.getByText('Livrée').waitFor();
@@ -1917,6 +1920,26 @@ try {
   await admin.getByRole('link', { name: /Administration/ }).first().waitFor();
   await shot(admin, '11-admin-exploitation');
   log('Administrateur : « Créer mon exploitation » → espace éleveur + administration');
+  // Simulateur d'import de foin : dans la boutique, pour l'administrateur seulement
+  await admin.goto(`${BASE}/boutique`);
+  await admin.getByRole('button', { name: 'Ouvrir le simulateur' }).click();
+  {
+    const sim = admin.getByRole('dialog', { name: 'Simulateur d’import de foin' });
+    const res = sim.getByTestId('hi-result');
+    await res.getByText('8 406 €').waitFor(); // 20 pieds, 10 palettes de 750 kg à 324 € TTC
+    await res.getByText('Livré en Martinique · 7,5 t · 300 bottes').waitFor();
+    await sim.getByRole('radio', { name: '40 pieds' }).click();
+    await res.getByText('Livré en Martinique · 15 t · 600 bottes').waitFor();
+    await sim.getByLabel('Octroi de mer + régional').fill('5');
+    await sim.getByText('Octroi de mer (5 %)').waitFor();
+    await sim.getByLabel('Prix du foin local').fill('1.2');
+    await res.getByText(/de moins que le foin local \(18\s000\s€ pour le même poids\)/).waitFor();
+    await shot(admin, '11b-simulateur-import-foin');
+    await sim.getByRole('button', { name: 'Remettre les valeurs par défaut' }).click();
+    await res.getByText('Livré en Martinique · 15 t · 600 bottes').waitFor();
+    await sim.getByRole('button', { name: 'Fermer' }).click();
+  }
+  log('Administrateur : simulateur d’import de foin dans la boutique (20 / 40 pieds, octroi de mer, comparaison)');
 
   // Application installable (PWA) + page d’aide accessible sans compte
   const instCtx = await browser.newContext();

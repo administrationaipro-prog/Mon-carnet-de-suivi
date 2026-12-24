@@ -3,6 +3,7 @@ import { put } from '../api';
 import { useApp } from '../state';
 import { ErrorMsg, Modal, useLoad, useSubmit } from './ui';
 import { grassQuality, smallOk, fmtUfl, type Forage, type GrassQ } from '../lib/grass';
+import { HERB_PHOTOS } from '../lib/herbPhotos';
 
 export type ParcelRow = {
   id: string; name: string; area_ha: number | string | null; occupation: 'free' | 'occupied' | 'rest'; rest_since: string | null;
@@ -13,6 +14,34 @@ export const useForages = () => useLoad<Forage[]>('/ref/forages');
 export const forageName = (f: Forage | null | undefined, lang: string) => (f ? (lang === 'en' ? f.name_en : f.name_fr) : '');
 
 /** Pastille « zone · classe » et valeurs d'une herbe estimée. */
+/** Photo d'une herbe, avec son auteur et sa licence (Wikimedia Commons). */
+export function HerbPhoto({ k, alt }: { k: string; alt: string }) {
+  const { t } = useApp();
+  const [big, setBig] = useState(false);
+  const p = HERB_PHOTOS[k];
+  if (!p) return null;
+  return (
+    <figure className="gr-photo">
+      <button type="button" className={big ? 'big' : ''} onClick={() => setBig((b) => !b)} aria-label={t(big ? 'gr_photo_small' : 'gr_photo_big')}>
+        <img src={p.src} alt={alt} loading="lazy" width={640} height={480} />
+      </button>
+      <figcaption>{t('gr_photo_by', { by: p.by, lic: p.lic })}{p.where ? ` · ${p.where}` : ''}</figcaption>
+    </figure>
+  );
+}
+export const HerbThumb = ({ k }: { k: string | null | undefined }) => (k && HERB_PHOTOS[k] ? <img className="gr-thumb" src={HERB_PHOTOS[k].src} alt="" loading="lazy" width={64} height={64} /> : null);
+export function HerbLook({ f }: { f: Forage }) {
+  const { t, lang } = useApp();
+  const look = lang === 'en' ? f.look_en : f.look_fr;
+  if (!look?.length) return null;
+  return (
+    <div className="gr-look">
+      <b>{t('gr_look')}</b>
+      <ul className="gr-facts">{look.map((x) => <li key={x}>{x}</li>)}</ul>
+    </div>
+  );
+}
+
 export function GrassTag({ q }: { q: GrassQ }) {
   const { t } = useApp();
   return <span className={`gr-tag ${q.zone}`}>{t(`gr_zone.${q.zone}`)}{q.zone !== 'young' ? ` · ${t('gr_cls', { n: q.cls })}` : ''}</span>;
@@ -59,6 +88,7 @@ export function ParcelSheet({ parcel, forages, farmId, canWrite, onClose, onChan
             <option value="">{t('gr_herb_none')}</option>
             {forages.map((x) => <option key={x.key} value={x.key}>{forageName(x, lang)} ({x.latin})</option>)}
           </select>
+          {f && <HerbPhoto k={f.key} alt={forageName(f, lang)} />}
           {f && <div className="row wrap gr-chips">
             <span className={`gr-chip ${smallOk(f) ? 'ok' : 'warn'}`}>{t('gr_small', { v: t(`gr_small.${f.small}`) })}</span>
             {f.dry && <span className="gr-chip">{t('gr_dry', { v: t(`gr_lvl.${f.dry}`) })}</span>}
@@ -124,7 +154,8 @@ export function HerbPicker({ parcelName, forages, value, busy, onClose, onSave }
             const k = x?.key ?? 'none', on = sel === k, tag = tagOf(x);
             return (
               <button key={k} type="button" role="radio" aria-checked={on} className={on ? 'on' : ''} onClick={() => setSel(k)}>
-                <span><b>{x ? forageName(x, lang) : t('gr_herb_none')}</b>{x && <i>{x.latin}</i>}</span>
+                <HerbThumb k={x?.key} />
+                <span className="gr-pick-n"><b>{x ? forageName(x, lang) : t('gr_herb_none')}</b>{x && <i>{x.latin}</i>}</span>
                 <span className={`gr-chip ${okOf(x) ? 'ok' : tag === 'no' || tag === 'not_recommended' ? 'warn' : ''}`}>{t(`gr_tag_small.${tag}`)}</span>
               </button>
             );
@@ -132,6 +163,9 @@ export function HerbPicker({ parcelName, forages, value, busy, onClose, onSave }
         </div>
         <section className="gr-box" aria-live="polite">
           <b className="gr-h">{f ? forageName(f, lang) : t('gr_herb_none')}</b>
+          {f && <HerbPhoto key={f.key} k={f.key} alt={forageName(f, lang)} />}
+          {f && <HerbLook f={f} />}
+          {f && <b>{t('gr_good_to_know')}</b>}
           <ul className="gr-facts">{facts.map((x) => <li key={x}>{x}</li>)}</ul>
           {warn && <p className="gr-verdict declining">{warn}</p>}
           <small className="muted">{t('gr_source')}</small>
