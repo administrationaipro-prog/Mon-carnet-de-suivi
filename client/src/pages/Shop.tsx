@@ -7,6 +7,7 @@ import { Icon } from '../components/Icon';
 import { PRODUCT_CATEGORIES } from './Stock';
 import { AlimTabs } from '../components/AlimTabs';
 import { unitWord } from '../lib/units';
+import { HayImportCard } from '../components/HayImport';
 
 /** Quantité proposée : de quoi tenir environ 30 jours après la livraison, au rythme des rations (estimation). */
 const COVER_DAYS = 30;
@@ -289,6 +290,8 @@ export function Shop() {
           ))}
         </section>
       )}
+
+      <HayImportCard />
 
       <p className="sk-last small">{t('shop_payment_note')}</p>
 
